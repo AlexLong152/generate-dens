@@ -1,0 +1,226 @@
+!> Operators of one nucleon pair in the oscillator basis of its relative momentum p = (k1 - k2)/2:
+!> phi_nl(p) = b12^(3/2) R_nl(p b12), b12^2 = 2 hbar^2/(m omega).  Matrix elements in MeV (or dimensionless).
+module pairme
+  use kinds
+  use quadrature
+  use ho_lib
+  implicit none
+  private
+  public :: pairop, pair_alloc, pair_get, pair_kinetic, pair_r2, pair_coulomb, pair_from_file, pair_from_ufile, &
+            pair_add, hb2m, pair_radial_op, pair_isospin
+  real(dp), parameter :: mnuc = 938.918_dp, hb2m = hbarc**2 / mnuc
+  real(dp), parameter :: alpha_em = 1.0_dp / 137.03599_dp
+
+  !> v(n', n, il', il, s, j): <n' l' | O^(j s) | n l>, l = j - 2 + il (il = 1, 2, 3); s = 0: il = 2 only.
+  !> Only pair states allowed by the Pauli principle are meant: t follows from (-1)^(l+s+t) = -1.
+  type pairop
+    integer :: nq = -1, nm = -1, jmax = -1
+    real(dp), allocatable :: v(:, :, :, :, :, :)
+  end type pairop
+contains
+
+  subroutine pair_alloc(op, nq, jmax)
+    type(pairop), intent(out) :: op
+    integer, intent(in) :: nq, jmax
+    op%nq = nq; op%nm = nq / 2; op%jmax = jmax
+    allocate (op%v(0:op%nm, 0:op%nm, 3, 3, 0:1, 0:jmax))
+    op%v = 0.0_dp
+  end subroutine pair_alloc
+
+  pure real(dp) function pair_get(op, j, s, lp, np, l, n) result(x)
+    type(pairop), intent(in) :: op
+    integer, intent(in) :: j, s, lp, np, l, n
+    x = 0.0_dp
+    if (j > op%jmax .or. np > op%nm .or. n > op%nm) return
+    x = op%v(np, n, lp - j + 2, l - j + 2, s, j)
+  end function pair_get
+
+  pure integer function pair_isospin(l, s) result(t)
+    integer, intent(in) :: l, s
+    t = mod(l + s + 1, 2)
+  end function pair_isospin
+
+  subroutine pair_add(a, fac, b)
+    type(pairop), intent(inout) :: a
+    real(dp), intent(in) :: fac
+    type(pairop), intent(in) :: b
+    integer :: jm, nm
+    jm = min(a%jmax, b%jmax); nm = min(a%nm, b%nm)
+    if (a%nm > b%nm) stop 'pair_add: second operator has fewer quanta'
+    a%v(0:nm, 0:nm, :, :, :, 0:jm) = a%v(0:nm, 0:nm, :, :, :, 0:jm) + fac * b%v(0:nm, 0:nm, :, :, :, 0:jm)
+  end subroutine pair_add
+
+  !> Operator diagonal in l, s, j with the radial matrix m(n', n, l), for all pair states with 2 n + l <= nq
+  subroutine pair_radial_op(op, nq, m, tsel, fac)
+    type(pairop), intent(out) :: op
+    integer, intent(in) :: nq
+    real(dp), intent(in) :: m(0:, 0:, 0:)
+    integer, intent(in) :: tsel        !< -1: all pair states; 0 or 1: only those with this isospin
+    real(dp), intent(in) :: fac
+    integer :: j, s, il, l
+    call pair_alloc(op, nq, nq + 1)
+    do j = 0, nq + 1
+      do s = 0, 1
+        do il = 1, 3
+          l = j - 2 + il
+          if (l < 0 .or. l > nq) cycle
+          if (s == 0 .and. il /= 2) cycle
+          if (tsel >= 0 .and. pair_isospin(l, s) /= tsel) cycle
+          op%v(:, :, il, il, s, j) = fac * m(0:op%nm, 0:op%nm, l)
+        end do
+      end do
+    end do
+  end subroutine pair_radial_op
+
+  !> Kinetic operator hbar omega x^2 (x = p b12): the intrinsic kinetic energy of A nucleons is (A-1)/2 of its sum over
+  !> ... see a3basis; here just the operator hbar omega x^2 of one pair.
+  subroutine pair_kinetic(omega, nq, op)
+    real(dp), intent(in) :: omega
+    integer, intent(in) :: nq
+    type(pairop), intent(out) :: op
+    real(dp), allocatable :: m(:, :, :)
+    integer :: l, n
+    allocate (m(0:nq / 2, 0:nq / 2, 0:nq)); m = 0.0_dp
+    do l = 0, nq
+      do n = 0, nq / 2
+        m(n, n, l) = 2 * n + l + 1.5_dp
+        if (n < nq / 2) then
+          m(n + 1, n, l) = -sqrt((n + 1) * (n + l + 1.5_dp)); m(n, n + 1, l) = m(n + 1, n, l)
+        end if
+      end do
+    end do
+    call pair_radial_op(op, nq, m, -1, omega)
+  end subroutine pair_kinetic
+
+  !> r^2/b12^2 of the pair distance r = r1 - r2 (dimensionless), for tests with oscillator forces
+  subroutine pair_r2(nq, op)
+    integer, intent(in) :: nq
+    type(pairop), intent(out) :: op
+    real(dp), allocatable :: m(:, :, :)
+    integer :: l, n
+    allocate (m(0:nq / 2, 0:nq / 2, 0:nq)); m = 0.0_dp
+    do l = 0, nq
+      do n = 0, nq / 2
+        m(n, n, l) = 2 * n + l + 1.5_dp
+        if (n < nq / 2) then
+          m(n + 1, n, l) = sqrt((n + 1) * (n + l + 1.5_dp)); m(n, n + 1, l) = m(n + 1, n, l)
+        end if
+      end do
+    end do
+    call pair_radial_op(op, nq, m, -1, 1.0_dp)
+  end subroutine pair_r2
+
+  !> fac * alpha hbar c / r in the pair states with isospin 1
+  subroutine pair_coulomb(omega, nq, fac, op)
+    real(dp), intent(in) :: omega, fac
+    integer, intent(in) :: nq
+    type(pairop), intent(out) :: op
+    integer, parameter :: ng = 600
+    real(dp) :: xg(ng), wg(ng), b12, xmax
+    real(dp), allocatable :: m(:, :, :), r(:, :)
+    integer :: l, n, np, k, nm
+    nm = nq / 2; b12 = sqrt(2.0_dp * hb2m / omega); xmax = sqrt(2.0_dp * nq + 3.0_dp) + 9.0_dp
+    call gauleg(ng, xg, wg); xg = 0.5_dp * xmax * (xg + 1.0_dp); wg = 0.5_dp * xmax * wg
+    allocate (m(0:nm, 0:nm, 0:nq), r(0:nm, ng)); m = 0.0_dp
+    do l = 0, nq
+      do k = 1, ng
+        call ho_radial(nm, l, xg(k), r(:, k))
+      end do
+      do n = 0, nm
+        do np = 0, nm
+          m(np, n, l) = phase(n + np) * sum(wg * xg * r(np, :) * r(n, :))
+        end do
+      end do
+    end do
+    call pair_radial_op(op, nq, m, 1, fac * alpha_em * hbarc / b12)
+  end subroutine pair_coulomb
+
+  !> Potential file of SPEC Sec. 3 on radial_mesh(mesh) -> oscillator basis.  wt(-1:1): weights of the nn, np, pp
+  !> blocks in the pair states with isospin 1.
+  subroutine pair_from_file(fn, mesh, omega, nq, wt, op)
+    character(*), intent(in) :: fn
+    real(dp), intent(in) :: mesh(5), omega, wt(-1:1)
+    integer, intent(in) :: nq
+    type(pairop), intent(out) :: op
+    call project(fn, mesh, omega, nq, nq, wt, .false., op)
+  end subroutine pair_from_file
+
+  !> Transformation file of ../srg/srg_nn (matrix f <p|U|p'> f', f = p sqrt(w)) -> <n' l'|U|n l>, 2 n' + l' <= nq.
+  !> The second index of the oscillator matrix also runs to nq.
+  subroutine pair_from_ufile(fn, mesh, omega, nq, op)
+    character(*), intent(in) :: fn
+    real(dp), intent(in) :: mesh(5), omega
+    integer, intent(in) :: nq
+    type(pairop), intent(out) :: op
+    call project(fn, mesh, omega, nq, nq, [0.0_dp, 1.0_dp, 0.0_dp], .true., op)
+  end subroutine pair_from_ufile
+
+  subroutine project(fn, mesh, omega, nq, nqc, wt, isu, op)
+    character(*), intent(in) :: fn
+    real(dp), intent(in) :: mesh(5), omega, wt(-1:1)
+    integer, intent(in) :: nq, nqc
+    logical, intent(in) :: isu
+    type(pairop), intent(out) :: op
+    integer(4) :: npts4, nb4, hd(7)
+    integer :: u, npts, ib, np1, np2, j, s, t, mt, nc, l(2), ic, jc, n, np, nm, i, jmaxf
+    real(dp), allocatable :: p(:), w(:), pf(:), wf(:), v(:, :), phi(:, :, :), tmp(:, :), blk(:, :), lam(:)
+    real(dp) :: b12, f
+    nm = nq / 2; b12 = sqrt(2.0_dp * hb2m / omega)
+    np1 = nint(mesh(1)); np2 = nint(mesh(2))
+    allocate (p(np1 + np2), w(np1 + np2))
+    call radial_mesh(np1, np2, mesh(3), mesh(4), mesh(5), p, w)
+    open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
+    read (u) npts4; npts = npts4
+    if (npts /= np1 + np2) stop 'pairme: mesh of the file differs from the mesh given'
+    allocate (pf(npts), wf(npts), lam(1))
+    read (u) pf
+    if (isu) read (u) wf, lam(1)
+    if (maxval(abs(pf - p)) > 1.0e-10_dp) stop 'pairme: momenta of the file differ from the mesh given'
+    read (u) nb4
+    call pair_alloc(op, nq, 8)
+    allocate (phi(npts, 0:nm, 0:9))
+    do i = 1, npts
+      do ic = 0, 9
+        call ho_radial(nm, ic, p(i) * b12, phi(i, :, ic))
+      end do
+      f = p(i) * sqrt(w(i)) * b12**1.5_dp
+      if (.not. isu) f = f * p(i) * sqrt(w(i))
+      phi(i, :, :) = f * phi(i, :, :)      ! U files hold f U f already; potential files need p^2 w
+    end do
+    jmaxf = 0
+    do ib = 1, nb4
+      read (u) hd
+      j = hd(1); s = hd(2); t = hd(3); mt = hd(4); nc = hd(5); l(1) = hd(6); l(2) = hd(7)
+      allocate (v(nc * npts, nc * npts)); read (u) v
+      jmaxf = max(jmaxf, j)
+      if (j > 8) stop 'pairme: j > 8 in the file'
+      f = 1.0_dp
+      if (t == 1) f = wt(mt)
+      if (f /= 0.0_dp) then
+        do ic = 1, nc
+          do jc = 1, nc
+            allocate (blk(npts, npts), tmp(npts, 0:nm))
+            blk = v((ic - 1) * npts + 1:ic * npts, (jc - 1) * npts + 1:jc * npts)
+            if (isu .and. ic == jc) then
+              do i = 1, npts
+                blk(i, i) = blk(i, i) - 1.0_dp
+              end do
+            end if
+            tmp = matmul(blk, phi(:, :, l(jc)))
+            do n = 0, nm
+              do np = 0, nm
+                op%v(np, n, l(ic) - j + 2, l(jc) - j + 2, s, j) = op%v(np, n, l(ic) - j + 2, l(jc) - j + 2, s, j) &
+                  + f * sum(phi(:, np, l(ic)) * tmp(:, n))
+              end do
+              if (isu .and. ic == jc) op%v(n, n, l(ic) - j + 2, l(jc) - j + 2, s, j) = op%v(n, n, l(ic) - j + 2, l(jc) - j + 2, s, j) + f
+            end do
+            deallocate (blk, tmp)
+          end do
+        end do
+      end if
+      deallocate (v)
+    end do
+    close (u)
+    op%jmax = min(op%jmax, jmaxf)
+  end subroutine project
+end module pairme

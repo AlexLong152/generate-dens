@@ -1,0 +1,3 @@
+&input
+  nucleus = '3H', pot = 'MT13', hb2m_in = 41.47, j12max = 1, l12max = 0, e1 = -8.0, e2 = -8.5, write_files = .false., np1 = 80, np2 = 40, pa = 1.0, pb = 10.0, pc = 150.0, nq1 = 80, nq2 = 30, qa = 1.0, qb = 8.0, qc = 60.0, nx = 48, full_wf = .false.
+/

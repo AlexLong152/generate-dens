@@ -1,0 +1,3 @@
+&run ma=3, twoJ=1, par=0, twoT=1, twoMT=1, ntot=20, nact=3, omega=32.0, wcoul=0.0,
+ fpot='../he4/output/vnn_sms450_fine_4He_srg1.88.bin',
+ srg1='../he4/output/srg3_4He_sF', srg3='output/srg3_T3', out='output/he3_N20' /

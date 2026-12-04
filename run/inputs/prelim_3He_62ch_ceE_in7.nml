@@ -1,0 +1,8 @@
+&input
+  nucleus = '3He', pot = 'FILE', potfile = '../faddeev/output/vnn_sms450_44+20_1_7_35.bin', t32 = .true., coulomb = .true.,
+  e1 = -8.0, e2 = -7.5, check_h = .false., check3d = 0, write_files = .true., full_wf = .true., lsumout = 99,
+  prefix = 'output/prelim_3He_62ch_ceE_in7',
+  np1 = 44, np2 = 20, pa = 1.0, pb = 7.0, pc = 35.0, nq1 = 52, nq2 = 12, qa = 1.0, qb = 5.0, qc = 18.0, nx = 24,
+  j12max = 5,
+  tnf = .true., tnf_jmax = 7, tnf_lambda = 450.0, tnf_c1 = -1.23, tnf_c3 = -4.65, tnf_c4 = 3.28, tnf_cd = 0.8918, tnf_ce = -0.3848085
+/

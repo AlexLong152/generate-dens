@@ -1,0 +1,307 @@
+!> Faddeev equation for the three-nucleon bound state,
+!>   psi = G0 t P psi + (1 + G0 t) G0 V^(3) (1 + P) psi,
+!> on the meshes p (= mesh of the NN potential) and q, in the channels fset.
+!>
+!>   G0(p, q)   = 1 / (E - (hbar^2/m) (p^2 + 3 q^2 / 4))
+!>   t          = V + V G0 t at the pair energy E - (3/4)(hbar^2/m) q^2, for every pair block and for the np pair
+!>                and the pp (nn) pair separately; stored with the weights w p'^2 of the second momentum
+!>   <(t 1/2) T' | t | (t 1/2) T> = sum_mt <1 mt 1/2 M_T - mt|T' M_T> <1 mt 1/2 M_T - mt|T M_T> t^(mt)
+!>   P          : module perm_mod (source and target on the solver meshes)
+!> The eigenvalue eta(E) of the kernel is found by Arnoldi iteration; the bound state has eta(E) = 1.
+module faddeev
+  use kinds
+  use channels
+  use potential
+  use perm_mod
+  use tnf_mod, only: tnf_init, tnf_apply
+  implicit none
+
+  integer :: np = 0, nq = 0, twoMT = -1
+  real(dp), allocatable :: p(:), wp(:), q(:), wq(:), wpq(:, :), g0(:, :)
+  type(chset_t) :: fset, tset                 ! Faddeev channels; channels of (1 + P) psi handed to the 3N force
+  type(perm_t) :: pff, pft
+  logical :: use_tnf = .false., tnf_same = .true.
+  integer, allocatable :: f2t(:)
+  type tblk_t
+    real(dp), allocatable :: t(:, :, :, :)    ! (n, n, nq, imt)
+  end type tblk_t
+  type(tblk_t), allocatable :: tm(:)
+  real(dp) :: cmt(2, 2, 0:1) = 0.0_dp         ! cmt(iT, imt, t)
+  integer :: nkernel = 0
+  logical :: smooth_interp = .true.           ! interpolate (E - H0) psi instead of psi in the permutation operator
+
+contains
+
+  !> out = P psi. Because H0 is invariant under permutations, P psi = G0 P (E - H0) psi; with smooth_interp the
+  !> smoother function (E - H0) psi is interpolated. g0s, g0t: G0 on the source and target meshes.
+  subroutine papply(pm, psi, out, g0s, g0t)
+    type(perm_t), intent(in) :: pm
+    real(dp), intent(in) :: psi(pm%nps, pm%nqs, pm%src%nch), g0s(pm%nps, pm%nqs), g0t(pm%npt, pm%nqt)
+    real(dp), intent(out) :: out(pm%npt, pm%nqt, pm%tgt%nch)
+    real(dp), allocatable :: f(:, :, :)
+    integer :: k
+    if (.not. smooth_interp) then
+      call perm_apply(pm, psi, out)
+      return
+    end if
+    allocate (f(pm%nps, pm%nqs, pm%src%nch))
+    do k = 1, pm%src%nch
+      f(:, :, k) = psi(:, :, k) / g0s
+    end do
+    call perm_apply(pm, f, out)
+    do k = 1, pm%tgt%nch
+      out(:, :, k) = g0t * out(:, :, k)
+    end do
+    deallocate (f)
+  end subroutine papply
+
+  subroutine fad_init(np_in, p_in, wp_in, nq_in, q_in, wq_in, twoMT_in)
+    integer, intent(in) :: np_in, nq_in, twoMT_in
+    real(dp), intent(in) :: p_in(np_in), wp_in(np_in), q_in(nq_in), wq_in(nq_in)
+    integer :: ip, iq, ib, iT, imt, t
+    np = np_in; nq = nq_in; twoMT = twoMT_in
+    if (allocated(p)) deallocate (p, wp, q, wq, wpq, g0)
+    allocate (p(np), wp(np), q(nq), wq(nq), wpq(np, nq), g0(np, nq))
+    p = p_in; wp = wp_in; q = q_in; wq = wq_in
+    do iq = 1, nq
+      do ip = 1, np
+        wpq(ip, iq) = wp(ip) * p(ip)**2 * wq(iq) * q(iq)**2
+      end do
+    end do
+    if (allocated(tm)) deallocate (tm)
+    allocate (tm(nblk))
+    do ib = 1, nblk
+      if (bj(ib) > maxval(fset%j)) cycle
+      allocate (tm(ib)%t(bnc(ib) * np, bnc(ib) * np, nq, 1 + bt(ib)))
+    end do
+    do t = 0, 1
+      do imt = 1, 2
+        do iT = 1, 2
+          cmt(iT, imt, t) = iso_cmt(t, 2 * iT - 1, twoMT, imt)
+        end do
+      end do
+    end do
+  end subroutine fad_init
+
+  !> Free propagator and two-body t-matrices for the three-body energy e.
+  subroutine tmatrix(e)
+    real(dp), intent(in) :: e
+    integer :: ib, iq, imt, n, k, info, ip
+    real(dp), allocatable :: a(:, :), b(:, :)
+    integer, allocatable :: ipiv(:)
+    real(dp) :: eq, gk
+    do iq = 1, nq
+      g0(:, iq) = 1.0_dp / (e - hb2m * (p**2 + 0.75_dp * q(iq)**2))
+    end do
+    do ib = 1, nblk
+      if (.not. allocated(tm(ib)%t)) cycle
+      n = bnc(ib) * np
+      !$omp parallel private(a, b, ipiv, imt, iq, eq, k, ip, gk, info)
+      allocate (a(n, n), b(n, n), ipiv(n))
+      !$omp do collapse(2) schedule(dynamic)
+      do imt = 1, 1 + bt(ib)
+        do iq = 1, nq
+          eq = e - 0.75_dp * hb2m * q(iq)**2
+          do k = 1, n
+            ip = mod(k - 1, np) + 1
+            gk = wp(ip) * p(ip)**2 / (eq - hb2m * p(ip)**2)
+            b(:, k) = vnn(1:n, k, imt, ib)
+            if (imt == 2 .and. coulomb_on) b(:, k) = b(:, k) + vcoul(1:n, k, ib)
+            a(:, k) = -b(:, k) * gk
+            a(k, k) = a(k, k) + 1.0_dp
+          end do
+          call dgesv(n, n, a, n, ipiv, b, n, info)
+          if (info /= 0) stop 'tmatrix: dgesv failed'
+          do k = 1, n
+            ip = mod(k - 1, np) + 1
+            tm(ib)%t(:, k, iq, imt) = b(:, k) * wp(ip) * p(ip)**2
+          end do
+        end do
+      end do
+      !$omp end do
+      deallocate (a, b, ipiv)
+      !$omp end parallel
+    end do
+  end subroutine tmatrix
+
+  !> out = G0 t chi
+  subroutine apply_g0t(chi, out)
+    real(dp), intent(in) :: chi(np, nq, fset%nch)
+    real(dp), intent(out) :: out(np, nq, fset%nch)
+    integer :: iq, g, ib, nc, t, n, imt, ic, iT, k
+    real(dp) :: u(2 * np), v(2 * np)
+    out = 0.0_dp
+    !$omp parallel do schedule(dynamic) private(iq, g, ib, nc, t, n, imt, ic, iT, k, u, v)
+    do iq = 1, nq
+      do g = 1, fset%ngrp
+        ib = fset%gblk(g); nc = bnc(ib); t = bt(ib); n = nc * np
+        do imt = 1, 1 + t
+          u = 0.0_dp
+          do ic = 1, nc
+            do iT = 1, 2
+              k = fset%gch(ic, iT, g)
+              if (k == 0) cycle
+              u((ic - 1) * np + 1:ic * np) = u((ic - 1) * np + 1:ic * np) + cmt(iT, imt, t) * chi(:, iq, k)
+            end do
+          end do
+          call dgemv('N', n, n, 1.0_dp, tm(ib)%t(1, 1, iq, imt), n, u, 1, 0.0_dp, v, 1)
+          do ic = 1, nc
+            do iT = 1, 2
+              k = fset%gch(ic, iT, g)
+              if (k == 0) cycle
+              out(:, iq, k) = out(:, iq, k) + cmt(iT, imt, t) * g0(:, iq) * v((ic - 1) * np + 1:ic * np)
+            end do
+          end do
+        end do
+      end do
+    end do
+    !$omp end parallel do
+  end subroutine apply_g0t
+
+  !> out = V_12 psi for a function on the solver meshes in the channels of set.
+  !> mode = 1: strong potential, mode = 2: Coulomb potential of the pp pair,
+  !> mode = 3: strong 1S0 potential of the pp (nn) pair only.
+  subroutine vnn_apply(set, psi, out, mode)
+    type(chset_t), intent(in) :: set
+    real(dp), intent(in) :: psi(np, nq, set%nch)
+    real(dp), intent(out) :: out(np, nq, set%nch)
+    integer, intent(in) :: mode
+    integer :: iq, g, ib, nc, t, n, imt, ic, iT, k
+    real(dp) :: u(2 * np), v(2 * np)
+    out = 0.0_dp
+    if (mode == 2 .and. .not. coulomb_on) return
+    !$omp parallel do schedule(dynamic) private(iq, g, ib, nc, t, n, imt, ic, iT, k, u, v)
+    do iq = 1, nq
+      do g = 1, set%ngrp
+        ib = set%gblk(g); nc = bnc(ib); t = bt(ib); n = nc * np
+        if (mode == 3 .and. (bj(ib) /= 0 .or. bs(ib) /= 0)) cycle
+        do imt = 1, 1 + t
+          if (mode >= 2 .and. imt == 1) cycle
+          u = 0.0_dp
+          do ic = 1, nc
+            do iT = 1, 2
+              k = set%gch(ic, iT, g)
+              if (k == 0) cycle
+              u((ic - 1) * np + 1:ic * np) = u((ic - 1) * np + 1:ic * np) + cmt(iT, imt, t) * wp * p**2 * psi(:, iq, k)
+            end do
+          end do
+          if (mode /= 2) then
+            call dgemv('N', n, n, 1.0_dp, vnn(1, 1, imt, ib), 2 * np, u, 1, 0.0_dp, v, 1)
+          else
+            call dgemv('N', n, n, 1.0_dp, vcoul(1, 1, ib), 2 * np, u, 1, 0.0_dp, v, 1)
+          end if
+          do ic = 1, nc
+            do iT = 1, 2
+              k = set%gch(ic, iT, g)
+              if (k == 0) cycle
+              out(:, iq, k) = out(:, iq, k) + cmt(iT, imt, t) * v((ic - 1) * np + 1:ic * np)
+            end do
+          end do
+        end do
+      end do
+    end do
+    !$omp end parallel do
+  end subroutine vnn_apply
+
+  !> (1 + P) psi in the channels handed to the three-nucleon force; chi = P psi in the Faddeev channels.
+  subroutine tnf_wave(psi, chi, big)
+    real(dp), intent(in) :: psi(np, nq, fset%nch), chi(np, nq, fset%nch)
+    real(dp), intent(out) :: big(np, nq, tset%nch)
+    integer :: k
+    if (tnf_same) then
+      big = psi + chi
+    else
+      call papply(pft, psi, big, g0, g0)
+      do k = 1, fset%nch
+        big(:, :, f2t(k)) = big(:, :, f2t(k)) + psi(:, :, k)
+      end do
+    end if
+  end subroutine tnf_wave
+
+  !> out = K(E) psi = G0 t (P psi + G0 V3 Psi) + G0 V3 Psi,  Psi = (1 + P) psi.
+  subroutine kernel(psi, out)
+    real(dp), intent(in) :: psi(np, nq, fset%nch)
+    real(dp), intent(out) :: out(np, nq, fset%nch)
+    real(dp), allocatable :: chi(:, :, :), big(:, :, :), phi(:, :, :)
+    integer :: k
+    allocate (chi(np, nq, fset%nch))
+    call papply(pff, psi, chi, g0, g0)
+    if (use_tnf) then
+      allocate (big(np, nq, tset%nch), phi(np, nq, fset%nch))
+      call tnf_wave(psi, chi, big)
+      call tnf_apply(big, phi)
+      do k = 1, fset%nch
+        phi(:, :, k) = g0 * phi(:, :, k)
+      end do
+      chi = chi + phi
+    end if
+    call apply_g0t(chi, out)
+    if (use_tnf) out = out + phi
+    nkernel = nkernel + 1
+  end subroutine kernel
+
+  real(dp) function dotw(a, b) result(s)
+    real(dp), intent(in) :: a(np, nq, fset%nch), b(np, nq, fset%nch)
+    integer :: k
+    s = 0.0_dp
+    do k = 1, fset%nch
+      s = s + sum(wpq * a(:, :, k) * b(:, :, k))
+    end do
+  end function dotw
+
+  !> Largest positive eigenvalue eta of the kernel and its eigenvector by Arnoldi iteration.
+  !> psi: start vector on input, eigenvector on output.
+  subroutine arnoldi(psi, eta, kmax, tol, niter, resid)
+    real(dp), intent(inout) :: psi(np, nq, fset%nch)
+    real(dp), intent(out) :: eta, resid
+    integer, intent(in) :: kmax
+    real(dp), intent(in) :: tol
+    integer, intent(out) :: niter
+    real(dp), allocatable :: v(:, :, :, :), w(:, :, :), h(:, :), hc(:, :), wr(:), wi(:), vr(:, :), work(:)
+    real(dp) :: hij, eta_old, nrm, vl(1, 1)
+    integer :: k, i, info, ibest, pass
+    allocate (v(np, nq, fset%nch, kmax + 1), w(np, nq, fset%nch), h(kmax + 1, kmax), hc(kmax, kmax), &
+              wr(kmax), wi(kmax), vr(kmax, kmax), work(8 * kmax))
+    h = 0.0_dp
+    nrm = sqrt(dotw(psi, psi))
+    v(:, :, :, 1) = psi / nrm
+    eta_old = 0.0_dp; eta = 0.0_dp; resid = 1.0_dp; niter = 0
+    do k = 1, kmax
+      call kernel(v(:, :, :, k), w)
+      do pass = 1, 2
+        do i = 1, k
+          hij = dotw(v(:, :, :, i), w)
+          h(i, k) = h(i, k) + hij
+          w = w - hij * v(:, :, :, i)
+        end do
+      end do
+      h(k + 1, k) = sqrt(dotw(w, w))
+      v(:, :, :, k + 1) = w / h(k + 1, k)
+      hc(1:k, 1:k) = h(1:k, 1:k)
+      call dgeev('N', 'V', k, hc, kmax, wr, wi, vl, 1, vr, kmax, work, size(work), info)
+      if (info /= 0) stop 'arnoldi: dgeev failed'
+      ibest = 0
+      do i = 1, k
+        if (abs(wi(i)) > 1.0e-10_dp * max(1.0_dp, abs(wr(i)))) cycle
+        if (ibest == 0) then
+          ibest = i
+        else if (wr(i) > wr(ibest)) then
+          ibest = i
+        end if
+      end do
+      niter = k
+      if (ibest == 0) cycle
+      eta = wr(ibest)
+      resid = abs(h(k + 1, k) * vr(k, ibest)) / sqrt(sum(vr(1:k, ibest)**2))
+      if (k >= 3 .and. abs(eta - eta_old) < tol .and. resid < 100.0_dp * tol) exit
+      eta_old = eta
+    end do
+    k = niter
+    psi = 0.0_dp
+    do i = 1, k
+      psi = psi + vr(i, ibest) * v(:, :, :, i)
+    end do
+    psi = psi / sqrt(dotw(psi, psi))
+    deallocate (v, w, h, hc, wr, wi, vr, work)
+  end subroutine arnoldi
+end module faddeev

@@ -1,0 +1,7 @@
+&input
+  nucleus = '3H', pot = 'FILE', potfile = 'output/vnn_sms450_srg1.88.bin', t32 = .true., coulomb = .true.,
+  e1 = -8.8, e2 = -7.8, check_h = .false., check3d = 0, write_files = .true., full_wf = .true., lsumout = 99,
+  prefix = 'output/3H_nn_srg1.88_j5',
+  np1 = 44, np2 = 20, pa = 1.0, pb = 7.0, pc = 35.0, nq1 = 52, nq2 = 12, qa = 1.0, qb = 5.0, qc = 18.0, nx = 24,
+  j12max = 5, jout = 5, lamout = 7, npo1 = 44, npo2 = 20, poa = 1.0, pob = 7.0, poc = 35.0,
+/

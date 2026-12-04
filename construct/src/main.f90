@@ -1,0 +1,153 @@
+!> Command-line driver for constructPhi and constructRho (construct.f90).
+!>
+!>   construct --energy MeV --angle deg --Z z --N n [--n 1] [--n 2] [--save] [--save-phi] [--save-rho] [--fresh]
+!>             [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] [--out FILE] [--quiet]
+!>             [--inductive] [--omega NOMEGA] [--jdens J]
+!>
+!>   --inductive  Phi from the successor step C(Phi_1, Phi_1) (active pair (2,3), spectator 1) instead of eq. (uncoupled)
+!>   --omega      inductive route: Lebedev-Laikov points for the direction of the relative momentum of the new pair (434)
+!>   --jdens      pair partial waves of the densities: j12 <= J (5)
+!>   --allpairs   also the pair states forbidden by the Pauli principle (for a state that is not antisymmetric, ../srg);
+!>                not for results that are saved or read from the store
+!>   --n          number of active nucleons of the density; may be given twice; default 1
+!>   --save       write Phi and the densities to the store (--save-phi, --save-rho: only those); default: nothing is written
+!>   --fresh      do not read results from the store
+!>   --leb        number of points of the Lebedev-Laikov grid for the direction of p3 (default: chosen from |q|)
+!>   --mesh       product grid NTH x NPH instead (Gauss-Legendre in cos(theta), equidistant in phi)
+!>   --out FILE   write the densities in the layout of he3dens (read by ../dens/compare.py); implies --n 1
+program construct_main
+  use kinds
+  use construct_mod
+  use phi_rho, only: pauli_forbidden_pairs
+  implicit none
+  real(dp) :: energy = -1.0_dp, angle = -1.0_dp
+  integer :: Z = -1, N = -1, nb, i, ia, ip, iM, ip3, u, ios, row
+  logical :: want(2) = .false., save_phi = .false., save_rho = .false.
+  character(len=600) :: arg, outfile = ''
+  type(phi_t) :: Phi
+  type(rho_t) :: rho1, rho2
+  real(dp) :: nrm(2), f2(-1:1), wsh
+
+  i = 1
+  do while (i <= command_argument_count())
+    call get_command_argument(i, arg)
+    select case (trim(arg))
+    case ('--energy'); energy = real_arg(i)
+    case ('--angle'); angle = real_arg(i)
+    case ('--Z'); Z = int_arg(i)
+    case ('--N'); N = int_arg(i)
+    case ('--n')
+      nb = int_arg(i)
+      if (nb < 1 .or. nb > 2) call usage('--n: 1 or 2')
+      want(nb) = .true.
+    case ('--save'); save_phi = .true.; save_rho = .true.
+    case ('--save-phi'); save_phi = .true.
+    case ('--save-rho'); save_rho = .true.
+    case ('--fresh'); lookup = .false.
+    case ('--quiet'); verbose = .false.
+    case ('--wfset'); i = i + 1; call get_command_argument(i, wfset)
+    case ('--store'); i = i + 1; call get_command_argument(i, store)
+    case ('--out'); i = i + 1; call get_command_argument(i, outfile)
+    case ('--leb'); mesh_nleb = int_arg(i)
+    case ('--inductive'); route = 'inductive'
+    case ('--omega'); succ_nomega = int_arg(i)
+    case ('--jdens'); jdens = int_arg(i)
+    case ('--allpairs'); pauli_forbidden_pairs = .true.
+    case ('--mesh'); mesh_nth = int_arg(i); mesh_nph = int_arg(i)
+    case default; call usage('unknown argument '//trim(arg))
+    end select
+    i = i + 1
+  end do
+  if (energy < 0.0_dp .or. angle < 0.0_dp .or. Z < 0 .or. N < 0) call usage('--energy, --angle, --Z and --N are required')
+  if (len_trim(outfile) > 0) want(1) = .true.
+  if (.not. any(want)) want(1) = .true.
+
+  call constructPhi(energy, angle, Z, N, Phi, save=save_phi)
+  write (*, '(a,a)') ' generation: ', trim(route)
+  write (*, '(a,i0,a,i0,a,i0,a,i0,a,i0,a,i0,a)') ' Z = ', Z, ', N = ', N, ':  alpha_2 ', Phi%wf%na2, ', p12 ', Phi%wf%np, ', p3 ', Phi%np3, &
+    ', directions ', Phi%nang, merge(' (Lebedev-Laikov)', ' (product grid)  ', Phi%nleb > 0)
+  write (*, '(a,f10.7,a,f8.3,a,3f11.7,a,f10.7,a)') ' omega = ', Phi%omega, ' fm^-1,  angle = ', Phi%angle, ' deg,  q = ', Phi%q, &
+    ',  |q| = ', sqrt(sum(Phi%q**2)), ' fm^-1'
+  nrm = 0.0_dp
+  !$omp parallel do private(ip3, wsh, iM, ia, ip) reduction(+:nrm)
+  do ip3 = 1, Phi%np3
+    wsh = Phi%w3(ip3) * Phi%p3(ip3)**2
+    do iM = 1, 2
+      do ip = 1, Phi%wf%np
+        do ia = 1, Phi%wf%na2
+          nrm(iM) = nrm(iM) + wsh * Phi%wf%wpg(ip) * Phi%wf%pg(ip)**2 &
+                    * sum(Phi%wang * (abs(Phi%phi(ia, ip, :, 1, iM, 1, ip3))**2 + abs(Phi%phi(ia, ip, :, 2, iM, 1, ip3))**2))
+        end do
+      end do
+    end do
+  end do
+  !$omp end parallel do
+  write (*, '(a,2f13.9)') ' norm of Phi on the mesh (M = +1/2, -1/2) :', nrm
+
+  if (want(1)) then
+    call constructRho(energy, angle, Z, N, Phi, 1, rho1, save=save_rho)
+    write (*, '(a,f12.8,a,f12.8)') ' rho_1: sum over ms3 of the diagonal / (2J+1):  proton f1bp =', &
+      0.5_dp * real(rho1%r1(1, 1, 1, 1, 1) + rho1%r1(2, 2, 1, 1, 1) + rho1%r1(1, 1, 1, 2, 2) + rho1%r1(2, 2, 1, 2, 2), dp), &
+      '   neutron f1bn =', 0.5_dp * real(rho1%r1(1, 1, 2, 1, 1) + rho1%r1(2, 2, 2, 1, 1) + rho1%r1(1, 1, 2, 2, 2) + rho1%r1(2, 2, 2, 2, 2), dp)
+  end if
+  if (want(2)) then
+    call constructRho(energy, angle, Z, N, Phi, 2, rho2, save=save_rho)
+    f2 = 0.0_dp
+    do iM = 1, 2
+      do ia = 1, rho2%na2
+        do ip = 1, rho2%np
+          row = (ia - 1) * rho2%np + ip
+          f2(rho2%twomt12(ia) / 2) = f2(rho2%twomt12(ia) / 2) + 0.5_dp * rho2%w12(ip) * rho2%p12(ip)**2 * rho2%r2(row, row, iM, iM)
+        end do
+      end do
+    end do
+    write (*, '(a,f12.8,a,f12.8,a,f12.8)') ' rho_2: diagonal sums / (2J+1):  np f2bnp =', f2(0), '   pp f2bpp =', f2(1), '   nn f2bnn =', f2(-1)
+  end if
+
+  if (len_trim(outfile) > 0) then
+    open (newunit=u, file=trim(outfile), access='stream', form='unformatted', status='replace', iostat=ios)
+    if (ios /= 0) call usage('cannot write '//trim(outfile))
+    write (u) rho1%twoMT, rho1%np, rho1%na2, rho1%nc2, maxval(rho1%j12), merge(1, 0, want(2))
+    write (u) rho1%omega, rho1%theta_rad, rho1%q
+    write (u) rho1%p12, rho1%w12
+    write (u) rho1%l12, rho1%s12, rho1%j12, rho1%t12
+    write (u) rho1%chan, rho1%twom12, rho1%twomt12
+    write (u) rho1%r1
+    write (u) rho1%r1k
+    if (want(2)) write (u) rho2%r2
+    close (u)
+    write (*, '(a,a)') ' written: ', trim(outfile)
+  end if
+
+contains
+
+  real(dp) function real_arg(i) result(x)
+    integer, intent(inout) :: i
+    character(len=100) :: a
+    integer :: ios
+    i = i + 1
+    call get_command_argument(i, a)
+    read (a, *, iostat=ios) x
+    if (ios /= 0) call usage('number expected, found "'//trim(a)//'"')
+  end function real_arg
+
+  integer function int_arg(i) result(k)
+    integer, intent(inout) :: i
+    character(len=100) :: a
+    integer :: ios
+    i = i + 1
+    call get_command_argument(i, a)
+    read (a, *, iostat=ios) k
+    if (ios /= 0) call usage('integer expected, found "'//trim(a)//'"')
+  end function int_arg
+
+  subroutine usage(msg)
+    character(len=*), intent(in) :: msg
+    write (*, '(a,a)') ' construct: ', trim(msg)
+    write (*, '(a)') ' usage: construct --energy MeV --angle deg --Z z --N n [--n 1] [--n 2] [--save] [--save-phi] [--save-rho]'
+    write (*, '(a)') '                  [--fresh] [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] [--out FILE] [--quiet]'
+    write (*, '(a)') '                  [--inductive] [--omega NOMEGA] [--jdens J]'
+    stop 1
+  end subroutine usage
+
+end program construct_main

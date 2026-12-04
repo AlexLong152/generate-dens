@@ -1,0 +1,12 @@
+# energy angle dump fnorm   (the kinematics are taken from the dump; fnorm: diagonal sum of the files at q -> 0)
+50 1    densfiles/dumps/4He_srg_050_001.bin  1.00014
+50 180  densfiles/dumps/4He_srg_050_180.bin  1.00014
+80 180  densfiles/dumps/4He_srg_080_180.bin  1.00014
+100 90  densfiles/dumps/4He_srg_100_090.bin  1.00014
+120 180 densfiles/dumps/4He_srg_120_180.bin  1.00014
+131.857 0  densfiles/dumps/4He_bare_131_000.bin  0.998497
+50 180  densfiles/dumps/4He_bare_050_180.bin  0.998497
+50 180  densfiles/dumps/4He_bare_050_180b.bin 0.998497
+132.62 59.99 densfiles/dumps/4He_bare_132_060.bin 0.998497
+80 180  densfiles/dumps/4He_bare_080_180.bin  0.998497
+123.329 180 densfiles/dumps/4He_bare_123_180.bin 0.998497

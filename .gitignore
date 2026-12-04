@@ -1,0 +1,50 @@
+# Tracked: sources, Makefiles, input files, READMEs, run scripts. Everything a code writes is ignored.
+# Order matters: a later line overrides an earlier one.
+
+# --- executables: a file without extension directly in a code folder, except Makefile
+/*/*
+!/*/*.*
+!/*/*/
+!/*/Makefile
+bin/
+
+# --- build products
+build/
+build_*/
+*.o
+*.mod
+*.a
+*.so
+*.pyc
+__pycache__/
+
+# --- data written by the codes
+*.bin
+*.h5
+*.wf
+*.npy
+*.npz
+*.tar.gz
+*.log
+*.out
+*.err
+logs/
+results/
+
+# --- output folders: only the hand-written run records are tracked (README.md, run scripts)
+**/output/**
+!**/output/**/
+!**/output/**/README.md
+!**/output/**/*.sh
+
+# --- downloaded densities and lists made from them: only the scripts are tracked
+/densfiles/**
+!/densfiles/*.py
+/he4/densfiles/
+
+# --- downloaded papers and their sources (copyrighted; local reference only)
+/sources/
+
+# --- settings of this machine (PYTHON=...; read by the Makefiles and run scripts) and local notes
+/local.env
+CLAUDE.md

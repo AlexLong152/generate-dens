@@ -1,0 +1,7 @@
+&input
+  nucleus = '3H', pot = 'RSC', hb2m_in = 41.47,
+  j12max = 1, t32 = .false.,
+  np1 = 70, np2 = 40, pa = 1.0, pb = 12.0, pc = 120.0,
+  nq1 = 60, nq2 = 20, qa = 1.0, qb = 8.0, qc = 40.0, nx = 32,
+  e1 = -7.0, e2 = -7.5, prefix = 'output/rsc5', full_wf = .true., write_files = .false., jout = 5
+/

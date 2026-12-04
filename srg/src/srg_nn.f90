@@ -1,0 +1,159 @@
+!> SRG evolution of a two-nucleon potential file (SPEC Sec. 3) and of the unitary transformation U_lambda.
+!>
+!>   srg_nn POTFILE LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]
+!>
+!> POTFILE  potential file on the mesh radial_mesh(NP1, NP2, PA, PB, PC) (default 44 20 1 7 35)
+!> LAMBDA   flow parameter in fm^-1 (s = lambda^-4, units hbar^2/m_N = 1 with m_N of SPEC Sec. 1)
+!> OUTPOT   evolved potential, same format and blocks as POTFILE
+!> OUTU     transformation:  int32 npts; float64 p(npts), w(npts), lambda; int32 nblocks; per block the 7 integers
+!>          j, s, t, mt, ncoup, l1, l2 of the potential file and float64 u(n, n), n = ncoup*npts, column-major,
+!>          u(i, j) = f_i <p_i l_i| U_lambda |p_j l_j> f_j, f_i = p_i sqrt(w_i), index (ic - 1)*npts + ip.
+!>          H_lambda = U_lambda H_0 U_lambda^T;  a bare pair wave function is chi_0 = U_lambda^T chi_lambda with
+!>          chi(i) = f_i psi(p_i l_i).
+program srg_nn
+  use kinds
+  use quadrature
+  use srg_flow
+  use omp_lib
+  implicit none
+  real(dp), parameter :: mnuc = 938.918_dp, hb2m = hbarc**2 / mnuc
+  character(512) :: potfile, outpot, outu, arg
+  integer :: np1 = 44, np2 = 20, npts, nb, ib, u, uo, uu, n, nc, i, j, ic, jc, info, lwork, k
+  real(dp) :: pa = 1.0_dp, pb = 7.0_dp, pc = 35.0_dp, lambda, sfin, tol = 1.0e-12_dp, t0, t1
+  integer, allocatable :: hdr(:, :), nstep(:), nrej(:), nrhs(:)
+  real(dp), allocatable :: p(:), w(:), pf(:), f(:), vall(:, :, :), uall(:, :, :), v(:, :), um(:, :), t(:), h0(:, :), hs(:, :)
+  real(dp), allocatable :: e0(:), es(:), work(:), r(:, :), chk(:, :)
+  real(dp) :: ortho, simil, spec, vmax0, vmaxs
+
+  if (command_argument_count() < 4) then
+    write (*, '(a)') 'usage: srg_nn POTFILE LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]'; stop 1
+  end if
+  call get_command_argument(1, potfile)
+  call get_command_argument(2, arg); read (arg, *) lambda
+  call get_command_argument(3, outpot)
+  call get_command_argument(4, outu)
+  if (command_argument_count() >= 9) then
+    call get_command_argument(5, arg); read (arg, *) np1
+    call get_command_argument(6, arg); read (arg, *) np2
+    call get_command_argument(7, arg); read (arg, *) pa
+    call get_command_argument(8, arg); read (arg, *) pb
+    call get_command_argument(9, arg); read (arg, *) pc
+  end if
+  if (command_argument_count() == 5 .or. command_argument_count() >= 10) then
+    call get_command_argument(command_argument_count(), arg); read (arg, *) tol
+  end if
+  sfin = lambda**(-4)
+
+  open (newunit=u, file=trim(potfile), access='stream', form='unformatted', status='old', action='read')
+  read (u) npts
+  if (npts /= np1 + np2) stop 'mesh size of the file differs from NP1 + NP2'
+  allocate (p(npts), w(npts), pf(npts), f(npts))
+  read (u) pf
+  call radial_mesh(np1, np2, pa, pb, pc, p, w)
+  if (maxval(abs(p - pf)) > 1.0e-9_dp) stop 'mesh of the file differs from radial_mesh(NP1, NP2, PA, PB, PC)'
+  f = p * sqrt(w)
+  read (u) nb
+  allocate (hdr(7, nb), vall(2 * npts, 2 * npts, nb), uall(2 * npts, 2 * npts, nb), nstep(nb), nrej(nb), nrhs(nb))
+  vall = 0.0_dp; uall = 0.0_dp
+  do ib = 1, nb
+    read (u) hdr(:, ib)
+    n = hdr(5, ib) * npts
+    read (u) vall(1:n, 1:n, ib)
+  end do
+  close (u)
+  write (*, '(a,a)') ' potential file: ', trim(potfile)
+  write (*, '(a,i0,a,f9.4,a,i0,a,f8.4,a,es12.5,a,es8.1)') ' mesh points ', npts, ', largest momentum ', p(npts), ' fm^-1, blocks ', nb, &
+    ';  lambda = ', lambda, ' fm^-1, s = ', sfin, ' fm^4, tolerance ', tol
+  write (*, '(a)') '   j s t mt  l1 l2   steps  rejected    |U U^T - 1|   |U H0 U^T - Hs|  max |dE| (fm^-2)   max|V0|    max|Vs| (MeV fm^3)   lowest E0, Es (MeV)'
+
+  t0 = omp_get_wtime()
+  !$omp parallel do schedule(dynamic) default(shared) &
+  !$omp   private(ib, n, nc, v, um, t, h0, hs, e0, es, work, r, chk, i, j, ic, jc, info, lwork, ortho, simil, spec, vmax0, vmaxs)
+  do ib = 1, nb
+    nc = hdr(5, ib); n = nc * npts
+    allocate (v(n, n), um(n, n), t(n), h0(n, n), hs(n, n), e0(n), es(n), r(n, n), chk(n, n))
+    do ic = 1, nc
+      t((ic - 1) * npts + 1:ic * npts) = p**2
+    end do
+    do jc = 1, nc
+      do j = 1, npts
+        do ic = 1, nc
+          do i = 1, npts
+            v((ic - 1) * npts + i, (jc - 1) * npts + j) = f(i) * vall((ic - 1) * npts + i, (jc - 1) * npts + j, ib) * f(j) / hb2m
+          end do
+        end do
+      end do
+    end do
+    vmax0 = maxval(abs(vall(1:n, 1:n, ib)))
+    v = 0.5_dp * (v + transpose(v))
+    h0 = v
+    do i = 1, n
+      h0(i, i) = h0(i, i) + t(i)
+    end do
+    srg_rhs_count = 0
+    call srg_evolve(n, t, v, um, sfin, tol, nstep(ib), nrej(ib))
+    nrhs(ib) = srg_rhs_count
+    hs = v
+    do i = 1, n
+      hs(i, i) = hs(i, i) + t(i)
+    end do
+    ! checks: orthogonality, similarity, spectrum
+    call dgemm('N', 'T', n, n, n, 1.0_dp, um, n, um, n, 0.0_dp, chk, n)
+    do i = 1, n
+      chk(i, i) = chk(i, i) - 1.0_dp
+    end do
+    ortho = maxval(abs(chk))
+    call dgemm('N', 'N', n, n, n, 1.0_dp, um, n, h0, n, 0.0_dp, r, n)
+    call dgemm('N', 'T', n, n, n, 1.0_dp, r, n, um, n, 0.0_dp, chk, n)
+    simil = maxval(abs(chk - hs))
+    lwork = 8 * n
+    allocate (work(lwork))
+    r = h0; call dsyev('N', 'U', n, r, n, e0, work, lwork, info)
+    r = hs; call dsyev('N', 'U', n, r, n, es, work, lwork, info)
+    spec = maxval(abs(es - e0))
+    deallocate (work)
+    do jc = 1, nc
+      do j = 1, npts
+        do ic = 1, nc
+          do i = 1, npts
+            vall((ic - 1) * npts + i, (jc - 1) * npts + j, ib) = hb2m * v((ic - 1) * npts + i, (jc - 1) * npts + j) / (f(i) * f(j))
+          end do
+        end do
+      end do
+    end do
+    vmaxs = maxval(abs(vall(1:n, 1:n, ib)))
+    uall(1:n, 1:n, ib) = um
+    !$omp critical
+    write (*, '(1x,4i3,2i4,2i8,3es16.3,2f11.4,6x,2f13.6)') hdr(1:4, ib), hdr(6:7, ib), nstep(ib), nrej(ib), ortho, simil, spec, vmax0, vmaxs, &
+      hb2m * e0(1), hb2m * es(1)
+    !$omp end critical
+    deallocate (v, um, t, h0, hs, e0, es, r, chk)
+  end do
+  !$omp end parallel do
+  t1 = omp_get_wtime()
+  write (*, '(a,f8.1,a,i0)') ' evolved in ', t1 - t0, ' s;  evaluations of the flow, all blocks: ', sum(nrhs)
+
+  open (newunit=uo, file=trim(outpot), access='stream', form='unformatted', status='replace', action='write')
+  write (uo) npts
+  write (uo) pf
+  write (uo) nb
+  do ib = 1, nb
+    n = hdr(5, ib) * npts
+    write (uo) hdr(:, ib)
+    write (uo) vall(1:n, 1:n, ib)
+  end do
+  close (uo)
+  open (newunit=uu, file=trim(outu), access='stream', form='unformatted', status='replace', action='write')
+  write (uu) npts
+  write (uu) p, w, lambda
+  write (uu) nb
+  do ib = 1, nb
+    n = hdr(5, ib) * npts
+    write (uu) hdr(:, ib)
+    write (uu) uall(1:n, 1:n, ib)
+  end do
+  close (uu)
+  write (*, '(a,a)') ' written: ', trim(outpot)
+  write (*, '(a,a)') ' written: ', trim(outu)
+  k = 0
+end program srg_nn

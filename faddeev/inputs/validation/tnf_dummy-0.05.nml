@@ -1,0 +1,3 @@
+&input
+  nucleus = '3H', pot = 'OPEG', j12max = 2, np1 = 44, np2 = 20, pa = 1.0, pb = 7.0, pc = 35.0, nq1 = 52, nq2 = 12, qa = 1.0, qb = 5.0, qc = 18.0, nx = 24, t32 = .true., cd_like = 0.98, e1 = -8.0, e2 = -7.5, check_h = .true., full_wf = .false., tnf = .true., tnf_ce = -0.05
+/

@@ -1,0 +1,5 @@
+&dens
+  wffile = 'tests/model_3He.wf', outfile = 'tests/model_3He_dens.bin',
+  omega_fm = 0.668940388289489, theta_rad = 1.0471975511965976,      ! 132 MeV, 60 deg as in the test suite
+  jdens = 5, np3a = 16, np3b = 4, p3a = 1.0, p3b = 5.0, p3c = 15.0, nth = 6, nph = 12, write_rho2 = .false.
+/

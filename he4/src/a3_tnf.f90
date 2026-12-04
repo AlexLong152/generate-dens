@@ -1,0 +1,227 @@
+!> Matrix of the chiral N2LO three-nucleon force (../tnf, here tnf_modj) between the antisymmetric oscillator states
+!> of the channel J = TWOJ/2, parity PAR (0: +, 1: -), T = 1/2, N <= NMAX:   W(a', a) = 3 <a'| V^(3) |a>   (MeV).
+!>
+!> Partial waves with j12 <= JTNF.  Two-pion exchange: the matrix V_{alpha' alpha}(r, R) of the module is tabulated on
+!> its coordinate mesh and integrated with the oscillator functions (transformed with the Fourier-Bessel matrices of
+!> the module).  cD and cE terms: applied in momentum space to the basis functions with l12 = 0.
+!> MODE = direct: V^(3) is applied to every antisymmetric state with tnf_apply instead (slow; cross-check).
+!>
+!>   a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE]]]]        OUT: int32 d; float64 W(d, d)
+program a3_tnf
+  use kinds
+  use quadrature
+  use fastla
+  use ho_lib
+  use pairme, only: hb2m
+  use a3basis
+  use tnf_modj
+  use omp_lib
+  implicit none
+  character(400) :: arg, fout, mode
+  real(dp) :: omega, ce, pmax, qmax, b12, b3, t0, ph, dev
+  real(dp), parameter :: c1 = -1.23_dp, c3 = -4.65_dp, c4 = 3.28_dp, cd = 0.8918_dp, lam = 450.0_dp
+  integer :: nmax, twoJ, par, jtnf, np, nq, nch, g, gp, c, a, i, nm, u, k, lmx, lamx, io, ii, ir, is, n1, n2, n1p, n2p
+  integer :: nri, nsi, mi, mo, ka, kb
+  type(a3set) :: set
+  type(chan) :: ch
+  integer, allocatable :: gc(:), cl(:), cs(:), cj(:), ct(:), clam(:), ctwoi(:), ctwot(:), cnt(:), lst(:, :)
+  real(dp), allocatable :: p(:), wp(:), q(:), wq(:), x(:), wx(:), fp(:, :, :), fq(:, :, :), fpw(:, :, :), fqw(:, :, :)
+  real(dp), allocatable :: psi(:, :, :), vpsi(:, :, :), cm(:, :, :), cv(:, :), w(:, :), tmp(:, :), vjj(:, :)
+  real(dp), allocatable :: vtab(:, :, :, :), fpr(:, :, :), fqr(:, :, :), bpr(:, :, :), bqr(:, :, :), vr(:, :), xx(:, :, :), yy(:, :, :, :)
+  real(dp), allocatable :: t1(:, :), t2(:, :), c2(:, :)
+  call get_command_argument(1, arg); read (arg, *) omega
+  call get_command_argument(2, arg); read (arg, *) nmax
+  call get_command_argument(3, arg); read (arg, *) twoJ
+  call get_command_argument(4, arg); read (arg, *) par
+  call get_command_argument(5, fout)
+  ce = -0.38595_dp; jtnf = 5; np = 128; mode = 'table'
+  if (command_argument_count() >= 6) then; call get_command_argument(6, arg); read (arg, *) ce; end if
+  if (command_argument_count() >= 7) then; call get_command_argument(7, arg); read (arg, *) jtnf; end if
+  if (command_argument_count() >= 8) then; call get_command_argument(8, arg); read (arg, *) np; end if
+  if (command_argument_count() >= 9) call get_command_argument(9, mode)
+  nq = np; nm = nmax / 2
+  b12 = sqrt(2.0_dp * hb2m / omega); b3 = sqrt(1.5_dp * hb2m / omega)
+  pmax = (sqrt(2.0_dp * nmax + 3.0_dp) + 3.2_dp) / b12
+  qmax = (sqrt(2.0_dp * nmax + 3.0_dp) + 3.2_dp) / b3
+  call ho_init()
+  call a3_build(set, nmax, min(nmax, (twoJ + 3) / 2), 1, .false.)
+  call a3_chan(set, twoJ, par, nmax, ch)
+  ! ---- partial waves of the force
+  allocate (gc(ch%dj), cl(ch%dj), cs(ch%dj), cj(ch%dj), ct(ch%dj), clam(ch%dj), ctwoi(ch%dj), ctwot(ch%dj)); gc = 0; nch = 0
+  do g = 1, ch%dj
+    if (ch%j1(g) > jtnf) cycle
+    do c = 1, nch
+      if (cl(c) == ch%l1(g) .and. cs(c) == ch%s(g) .and. cj(c) == ch%j1(g) .and. clam(c) == ch%l2(g) .and. ctwoi(c) == ch%twoI(g)) gc(g) = c
+    end do
+    if (gc(g) == 0) then
+      nch = nch + 1; gc(g) = nch
+      cl(nch) = ch%l1(g); cs(nch) = ch%s(g); cj(nch) = ch%j1(g); ct(nch) = ch%t(g); clam(nch) = ch%l2(g); ctwoi(nch) = ch%twoI(g); ctwot(nch) = 1
+    end if
+  end do
+  lmx = maxval(cl(1:nch)); lamx = maxval(clam(1:nch))
+  allocate (cnt(nch)); cnt = 0
+  do g = 1, ch%dj
+    if (gc(g) > 0) cnt(gc(g)) = cnt(gc(g)) + 1
+  end do
+  allocate (lst(maxval(cnt), nch)); cnt = 0
+  do g = 1, ch%dj
+    if (gc(g) > 0) then
+      cnt(gc(g)) = cnt(gc(g)) + 1; lst(cnt(gc(g)), gc(g)) = g
+    end if
+  end do
+  ! ---- momentum mesh and oscillator functions
+  allocate (p(np), wp(np), q(nq), wq(nq), x(np), wx(np))
+  call gauleg(np, x, wx)
+  p = 0.5_dp * pmax * (x + 1.0_dp); wp = 0.5_dp * pmax * wx; q = 0.5_dp * qmax * (x + 1.0_dp); wq = 0.5_dp * qmax * wx
+  allocate (fp(np, 0:nm, 0:lmx), fq(nq, 0:nm, 0:lamx), fpw(np, 0:nm, 0:lmx), fqw(nq, 0:nm, 0:lamx))
+  do i = 1, np
+    do k = 0, lmx
+      call ho_radial(nm, k, p(i) * b12, fp(i, :, k))
+    end do
+    do k = 0, lamx
+      call ho_radial(nm, k, q(i) * b3, fq(i, :, k))
+    end do
+    fp(i, :, :) = b12**1.5_dp * fp(i, :, :); fq(i, :, :) = b3**1.5_dp * fq(i, :, :)
+    fpw(i, :, :) = wp(i) * p(i)**2 * fp(i, :, :); fqw(i, :, :) = wq(i) * q(i)**2 * fq(i, :, :)
+  end do
+  write (*, '(a,f7.2,a,i3,a,i2,a,a,a,i6,a,i6)') ' omega =', omega, ' MeV, N <=', nmax, ', J = ', twoJ, '/2', '+-'(par + 1:par + 1), ', antisymmetric states', ch%d, ', jj states', ch%dj
+  write (*, '(a,i4,a,i2,a,i4,a,f7.3,a,f7.3,a,a)') ' force:', nch, ' partial waves (j12 <=', jtnf, '), mesh', np, ' Gauss-Legendre points, p <', pmax, ', q <', qmax, ' fm^-1, mode ', trim(mode)
+  write (*, '(a,f8.2,a,3f7.3,a,f8.4,a,f10.6)') ' Lambda =', lam, ' MeV, c1 c3 c4', c1, c3, c4, ', cD', cd, ', cE', ce
+  write (*, '(a,es9.2)') ' norm of the oscillator functions n = nmax/2, l = 0 on the mesh, deviation from 1:', &
+    max(abs(sum(fpw(:, nm, 0) * fp(:, nm, 0)) - 1.0_dp), abs(sum(fqw(:, nm, 0) * fq(:, nm, 0)) - 1.0_dp))
+  t0 = omp_get_wtime()
+  tnf_twoJ = twoJ
+  call tnf_init(lam, c1, c3, c4, cd, ce, np, p, wp, nq, q, wq, nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), &
+                nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), -1)
+  write (*, '(a,f8.1,a)') ' force initialised in', omp_get_wtime() - t0, ' s'; flush (6)
+  allocate (psi(np, nq, nch), vpsi(np, nq, nch), w(ch%d, ch%d))
+
+  if (trim(mode) == 'direct') then
+    allocate (cm(0:nm, 0:nm, nch), cv(ch%dj, ch%d), tmp(np, 0:nm))
+    cv = 0.0_dp
+    do a = 1, ch%d
+      cm = 0.0_dp
+      do g = 1, ch%dj
+        if (gc(g) > 0) cm(ch%n1(g), ch%n2(g), gc(g)) = ch%B(g, a)
+      end do
+      !$omp parallel do private(c, tmp)
+      do c = 1, nch
+        tmp = matmul(fp(:, :, cl(c)), cm(:, :, c))
+        psi(:, :, c) = matmul(tmp, transpose(fq(:, :, clam(c))))
+      end do
+      !$omp end parallel do
+      call tnf_apply(psi, vpsi)
+      !$omp parallel do private(c, tmp)
+      do c = 1, nch
+        tmp = matmul(vpsi(:, :, c), fqw(:, :, clam(c)))
+        cm(:, :, c) = matmul(transpose(fpw(:, :, cl(c))), tmp(:, 0:nm))
+      end do
+      !$omp end parallel do
+      do g = 1, ch%dj
+        if (gc(g) > 0) cv(g, a) = cm(ch%n1(g), ch%n2(g), gc(g))
+      end do
+    end do
+    call tmm(ch%B, cv, w)
+  else
+    ! ---- two-pion exchange: table of V(r, R) and integrals with the oscillator functions
+    nri = tnf_nr; nsi = tnf_ns
+    allocate (vtab(nch, nch, nri, nsi))
+    !$omp parallel do collapse(2) private(ir, is) schedule(dynamic, 16)
+    do is = 1, nsi
+      do ir = 1, nri
+        call tnf_coord_matrix(tnf_rg(ir), tnf_sg(is), [1.0_dp, 1.0_dp, 1.0_dp], vtab(:, :, ir, is))
+      end do
+    end do
+    !$omp end parallel do
+    write (*, '(a,i4,a,i4,a,f8.1,a,es10.3,a)') ' table of V(r, R) on', nri, ' x', nsi, ' points:', omp_get_wtime() - t0, ' s; largest element', maxval(abs(vtab)), ' MeV'; flush (6)
+    allocate (fpr(nri, 0:nm, 0:lmx), fqr(nsi, 0:nm, 0:lamx), bpr(0:nm, nri, 0:lmx), bqr(0:nm, nsi, 0:lamx))
+    dev = 0.0_dp
+    do k = 0, lmx
+      fpr(:, :, k) = matmul(Tp(:, :, k), fp(:, :, k)); bpr(:, :, k) = matmul(transpose(fpw(:, :, k)), Bp(:, :, k))
+      allocate (c2(0:nm, 0:nm)); c2 = matmul(bpr(:, :, k), fpr(:, :, k))
+      do i = 0, (nmax - k) / 2
+        c2(i, i) = c2(i, i) - 1.0_dp
+      end do
+      dev = max(dev, maxval(abs(c2(0:(nmax - k) / 2, 0:(nmax - k) / 2)))); deallocate (c2)
+    end do
+    do k = 0, lamx
+      fqr(:, :, k) = matmul(Tq(:, :, k), fq(:, :, k)); bqr(:, :, k) = matmul(transpose(fqw(:, :, k)), Bq(:, :, k))
+      allocate (c2(0:nm, 0:nm)); c2 = matmul(bqr(:, :, k), fqr(:, :, k))
+      do i = 0, (nmax - k) / 2
+        c2(i, i) = c2(i, i) - 1.0_dp
+      end do
+      dev = max(dev, maxval(abs(c2(0:(nmax - k) / 2, 0:(nmax - k) / 2)))); deallocate (c2)
+    end do
+    write (*, '(a,es9.2)') ' oscillator functions transformed to coordinate space and back: max deviation from the unit matrix', dev
+    allocate (vjj(ch%dj, ch%dj)); vjj = 0.0_dp
+    !$omp parallel private(ii, io, vr, xx, yy, t1, t2, is, n1, n1p, n2, n2p, mi, mo, ka, kb, g, gp, ph)
+    allocate (vr(nri, nsi), xx(0:nm, 0:nm, nsi), yy(0:nm, 0:nm, 0:nm, 0:nm), t1(nri, 0:nm), t2(nsi, 0:nm))
+    !$omp do collapse(2) schedule(dynamic)
+    do ii = 1, nch
+      do io = 1, nch
+        vr = vtab(io, ii, :, :)
+        if (maxval(abs(vr)) == 0.0_dp) cycle
+        mi = (nmax - cl(ii) - clam(ii)) / 2; mo = (nmax - cl(io) - clam(io)) / 2
+        do is = 1, nsi
+          do n1 = 0, mi
+            t1(:, n1) = vr(:, is) * fpr(:, n1, cl(ii))
+          end do
+          xx(0:mo, 0:mi, is) = matmul(bpr(0:mo, :, cl(io)), t1(:, 0:mi))
+        end do
+        do n1 = 0, mi
+          do n1p = 0, mo
+            do n2 = 0, mi - n1
+              t2(:, n2) = xx(n1p, n1, :) * fqr(:, n2, clam(ii))
+            end do
+            yy(n1p, 0:mo - n1p, n1, 0:mi - n1) = matmul(bqr(0:mo - n1p, :, clam(io)), t2(:, 0:mi - n1))
+          end do
+        end do
+        ph = pho_ph(io) * phi_ph(ii)
+        do ka = 1, cnt(ii)
+          g = lst(ka, ii)
+          do kb = 1, cnt(io)
+            gp = lst(kb, io)
+            vjj(gp, g) = ph * yy(ch%n1(gp), ch%n2(gp), ch%n1(g), ch%n2(g))
+          end do
+        end do
+      end do
+    end do
+    !$omp end do
+    deallocate (vr, xx, yy, t1, t2)
+    !$omp end parallel
+    deallocate (vtab)
+    write (*, '(a,f8.1,a)') ' two-pion exchange between the jj states:', omp_get_wtime() - t0, ' s'; flush (6)
+    ! ---- cD and cE terms
+    allocate (tmp(np, 0:nm), c2(0:nm, 0:nm))
+    do ii = 1, nch
+      if (cl(ii) /= 0) cycle
+      do ka = 1, cnt(ii)
+        g = lst(ka, ii)
+        psi = 0.0_dp
+        do i = 1, nq
+          psi(:, i, ii) = fp(:, ch%n1(g), 0) * fq(i, ch%n2(g), clam(ii))
+        end do
+        call tnf_apply_terms([0.0_dp, 0.0_dp, 0.0_dp, 1.0_dp, 1.0_dp], psi, vpsi)
+        do io = 1, nch
+          if (cl(io) /= 0) cycle
+          tmp = matmul(vpsi(:, :, io), fqw(:, :, clam(io)))
+          c2 = matmul(transpose(fpw(:, :, 0)), tmp)
+          do kb = 1, cnt(io)
+            gp = lst(kb, io)
+            vjj(gp, g) = vjj(gp, g) + c2(ch%n1(gp), ch%n2(gp))
+          end do
+        end do
+      end do
+    end do
+    write (*, '(a,f8.1,a,es9.2)') ' cD and cE terms:', omp_get_wtime() - t0, ' s; asymmetry of the matrix between the jj states', maxval(abs(vjj - transpose(vjj)))
+    allocate (cv(ch%dj, ch%d))
+    call mm(vjj, ch%B, cv)
+    call tmm(ch%B, cv, w)
+  end if
+  w = 3.0_dp * w
+  write (*, '(a,es10.3,a,es9.2,a,f12.6,a)') ' W: largest element', maxval(abs(w)), ' MeV, asymmetry', maxval(abs(w - transpose(w))), ', W(1,1) =', w(1, 1), ' MeV'
+  open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
+  write (u) int(ch%d, 4); write (u) w
+  close (u)
+  write (*, '(a,a,a,f9.1,a)') ' wrote ', trim(fout), ' (', omp_get_wtime() - t0, ' s)'
+end program a3_tnf

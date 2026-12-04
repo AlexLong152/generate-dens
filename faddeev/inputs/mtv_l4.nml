@@ -1,0 +1,7 @@
+&input
+  nucleus = '3H', pot = 'MTVL', hb2m_in = 41.47,
+  j12max = 5, l12max = 4, t32 = .false.,
+  np1 = 60, np2 = 30, pa = 1.0, pb = 10.0, pc = 80.0,
+  nq1 = 60, nq2 = 20, qa = 1.0, qb = 8.0, qc = 40.0, nx = 32,
+  e1 = -7.0, e2 = -7.5, prefix = 'output/mtv_s', full_wf = .false.
+/

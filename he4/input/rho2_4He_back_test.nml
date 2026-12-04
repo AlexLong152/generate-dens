@@ -1,0 +1,8 @@
+&run
+  provider = 'he4'
+  wf = 'output/wf_4He_sC_om32_N16.bin'
+  srg = 'output/srg3_4He_sC'
+  ufile = 'output/u_sms450_fine_4He_srg1.88.bin'
+  jdens = 5
+  dump = 'densfiles/dumps/4He_bare_050_180.bin'
+/

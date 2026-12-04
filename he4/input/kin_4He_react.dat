@@ -1,0 +1,4 @@
+# points of the reaction tests (kinematics from the dumps)
+131.857 0  densfiles/dumps/4He_bare_131_000.bin  0.998497
+132.62 59.99 densfiles/dumps/4He_bare_132_060.bin 0.998497
+50 1    densfiles/dumps/4He_srg_050_001.bin  1.00014
