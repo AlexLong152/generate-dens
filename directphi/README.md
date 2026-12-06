@@ -1,0 +1,406 @@
+# directphi: the ground state solved for the amplitude Φ_n
+
+The standard route of this repository to the amplitudes and densities of ⁶Li. `phi3_solve` finds the ground state
+(J = 1⁺, T = 0) as the amplitude Φ₃(a | s, n_r l_r) with three active nucleons, without building the six-nucleon
+basis or Hamiltonian; `phi3_dens` then gives ρ₃(q), Φ₂ = SᵀΦ₃, ρ₂(q), Φ₁ = SᵀΦ₂ and ρ₁(q). Only Φ₃ is solved for;
+the other amplitudes are one transposed step each. The idea and its algebra are in `IDEA.md`.
+
+The route it replaced on 5 Dec 2026 goes through the wave function of all six nucleons and the chain
+Φ₁ → Φ₂ → Φ₃. It is in `../inductiveN` and is called the inductive route below. It is the reference for the tests
+here.
+
+At every N cut the energy, and at N ≤ 8 and N ≤ 10 the stored Φ₃ of the inductive route, are reproduced to
+rounding. N ≤ 10 (N_max 8) takes 51 s and 1.7 GB from scratch, against 19.5 min and 54 GB on the inductive route.
+N ≤ 12 (N_max 10): E = −28.8506 MeV in 4 min and 5.7 GB; N ≤ 14 (N_max 12): E = −29.1988 MeV in 26 min and
+25.9 GB. Both come with ρ₂(q), ρ₃(q) and two-nucleon density files at ten angles, which are filed, and with the
+Compton cross section computed from them (below).
+
+## What is in this folder
+
+The modules that both routes use are here; `../inductiveN` compiles them from `src/`.
+
+| file | content |
+|---|---|
+| `src/jtower.f90` | tables of antisymmetric states of 2 … A nucleons (coefficients of fractional parentage) |
+| `src/clusterop.f90`, `src/h3mod.f90` | operators of a cluster carried through the tables; the Hamiltonian h₃ of three nucleons |
+| `src/sstep.f90` | layout of Φ_n, the step Φ_n → Φ_{n+1}, ρ_n at q = 0 |
+| `src/step3.f90` | the step and its transpose, in parallel, with the coefficients kept |
+| `src/phi3_solve.f90` | the solver for Φ₃ (A = 5, 6, 7; run for ⁶Li) |
+| `src/rhoq.f90`, `src/rhoq_stream.f90` | ρ_n(q) for all q as q-independent moments; the same written one channel after the other |
+| `src/phi3_dens.f90` | ρ₃, ρ₃(q), Φ₂, ρ₂(q), Φ₁ and ρ₁(q) from a Φ₃ file |
+| `src/rho3_export.f90` | natural states of ρ₃ with the SRG transformation undone, ρ₃(q) between them (files of `INTERFACE.md`) |
+| `src/rho2_from3.f90` | pair density inside the transformed triples |
+| `src/a3_srg_t.f90`, `src/srg_dp.f90`, `run_srg_om.sh` | three-nucleon SRG in the oscillator basis; files `output/om<ħω>/` |
+| `src/tower_test.f90`, `tools/count_states.py`, `tools/compare_towers.py` | tests of the tables against the exact numbers of states |
+| `tools/` | readers and checks of the density files, conversion to the layout of the two-nucleon files |
+| `run_rho2.sh`, `run_compton2n.sh` | two-nucleon density file at one angle; Compton run on the filed densities |
+| `run_timing.sh` | the whole chain from nothing, every step timed (table of `../README.md`) |
+| `checks/`, `compare.sh` | comparison of the two routes |
+| `exchange/` | the exchange operator between the two triples from three-nucleon tables only (not used by the solver) |
+
+Also needed: the modules `kinds`, `quadrature`, `angmom` of `../faddeev/src`, `fastla`, `ho_lib`, `pairme`,
+`a3basis` of `../he4/src` and `srg_flow` of `../srg/src` (compiled from their place), the NN potential in the
+oscillator basis and the programs `a3_tnf` and `rho2_ind` of `../he4`.
+
+## What the program does
+
+- **Tables.** `tower_build` of `src/jtower.f90` builds levels 1–4 of the tower (antisymmetric states of two,
+  three and four nucleons), with the isospins of the six-nucleon tower (`twoTA = 2T + A − 4`). Then `tw%amax` is set to
+  A = 6, so that the step uses the kinematics of six nucleons. No table of five or six nucleons is made.
+- **h₃.** `h3_build` of `src/h3mod.f90`: T₃ / 8 + (V_NN + V_C) / 4 + V_3N per three-nucleon channel,
+  N ≤ N_cut. It acts on the active index a; the truncation N_a + N_s + 2n_r + l_r ≤ N_cut is the one of V, so h₃ is cut
+  to the model space as on the inductive route.
+- **V and W.** V = sectors of Φ₃ (`phi_alloc` for n = 3), W = sectors of Φ₄ (n = 4). Vectors are flat arrays.
+- **S and Sᵀ.** `src/step3.f90` is the step of `src/sstep.f90` (same coefficients). It is split into units
+  (spectator frame, active block) that run in parallel, largest first; every thread adds into its own copy of the
+  output. Sᵀ uses the same coefficients and runs the contraction with the two tables in the opposite direction. The
+  coefficients (lists, 6j/9j, rotation, isospin) are computed once and kept (`cache = .true.`, 22 MB at N ≤ 8, 0.58 GB at
+  N ≤ 12). Without them 85 % of an application is spent recomputing them.
+- **Q, P, H.** Q = SᵀS, P = Q(1 − 2Q)(1 − 6Q)/5 (three applications of Q), H = 20 P (h₃ ⊗ 1) P. For other A:
+  Q has the eigenvalues Q_k = 1 − k(A − k + 1)/((n + 1)(A − n)), k = 0 … min(n, A − n), with n = 3. On a vector
+  antisymmetric in the active nucleons and in the spectators, Q = (1 − X/(A − n))/(n + 1), with X the sum of the
+  exchanges of an active nucleon and a spectator. X is fixed on each representation [2^k 1^(A−2k)] of S_A that occurs,
+  and k = 0 is the antisymmetric one. P = ∏_(k≥1) (Q − Q_k)/(1 − Q_k), H = C(A, 3) P (h₃ ⊗ 1) P. `phi3_solve` takes
+  A = 5, 6, 7 (spectators of Φ₃ and Φ₄ in the tables of levels 1–4); A = 5: Q_k = 1, 3/8, 0; A = 7: 1, 9/16, 1/4,
+  1/16.
+- **mode = 'dense'.** S, Q and 20 h₃ ⊗ 1 are applied to unit vectors to give matrices. The program then prints:
+  - the spectrum of Q, with the multiplicities of 0, 1/6, 1/2, 1;
+  - P² − P and the trace of P;
+  - the lowest eigenvalues of P H P on all of V, and of H on the eigenspace Q = 1;
+  - Sᵀ against the transpose of S.
+- **mode = 'lanczos'.** Lanczos iteration for P H P, started from P r (r random), with full reorthogonalisation; one
+  step = one h₃ and three Q (six step applications). It stops when the residual estimate is below `tol` (MeV). Then
+  it checks the vector (|Qφ − φ|, 20⟨φ|h₃ ⊗ 1|φ⟩, |P H φ − E φ|) and compares it sector by sector with the Φ₃ file
+  `refphi`.
+- **Output.** `OUT_phi.bin`, the eigenvector in the layout of `OUT_phi.bin` of `../inductiveN/src/nucl_rho.f90`. It can be
+  read by everything that reads that file.
+
+`src/step3.f90` copies `phiset`, `pkey`, `phi_find`, `phi_alloc` (public here; private in `sstep`) and the body of
+`step_frames` from `src/sstep.f90`, under a new name. `sstep` itself is used by `phi3_dens` and by the inductive
+route.
+
+## How to run
+
+    make
+    ./phi3_solve input/li6_om24_N4_dense.nml      # dense test (N <= 2, 4, 6)
+    ./run_watch.sh input/li6_om24_N10.nml output/li6_om24_N10.log   # Lanczos, 12 threads, stopped above 19 GB / 30 min
+
+Namelist `&run`:
+
+| variable | meaning |
+|---|---|
+| `ma`, `twoJ`, `par`, `twoT` | the nucleus |
+| `ntot` | N cut |
+| `omega`, `wcoul` | oscillator energy in MeV; weight of the Coulomb force in the isospin-1 pairs (1/3 for T = 0) |
+| `fpot` | NN potential in the oscillator basis (`../he4/output/vnn_sms450_fine_4He_srg1.88.bin`) |
+| `srg1`, `srg3` | prefixes of the three-nucleon SRG files for T₃ = 1/2 and 3/2 (`output/om24/srg3_T1`, `output/om24/srg3_T3`, written by `run_srg_om.sh`) |
+| `cfpdir`, `towerdir` | caches of the three- and four-nucleon tables, `output/cfp` and `output/tower`. Never a tower folder of `../inductiveN/output`: the five-nucleon tables there refer to their own four-nucleon states |
+| `out` | prefix of the output files |
+| `mode` | `dense` or `lanczos` |
+| `nlanc`, `every`, `tol` | Lanczos: largest number of iterations, steps between convergence checks, residual in MeV |
+| `refphi` | Φ₃ file to compare with |
+| `eref` | reference energy, only printed |
+| `cache` | keep the coefficients of the step |
+| `nthreads` | number of threads |
+
+Paths are relative to this folder. The level-4 tables in `output/tower` take 4.0 GB for N ≤ 12 and 20 GB for
+N ≤ 14. They can be deleted and are rebuilt in 78 s and 14 min.
+
+## Tests (ħω = 24 MeV, SRG 1.88 fm⁻¹ at the three-nucleon level; logs in `output/`)
+
+Dense test, Q and H as matrices:
+
+| N ≤ | dim V | dim W | multiplicities of Q = 0, 1/6, 1/2, 1 | largest distance from {0, 1/6, 1/2, 1} | ⁶Li states (`../inductiveN`) | \|P² − P\| |
+|---|---|---|---|---|---|---|
+| 2 | 64 | 49 | 15, 34, 12, **3** | 2.9e-15 | 3 | 2.6e-15 |
+| 4 | 1 071 | 801 | 270, 510, 243, **48** | 3.6e-15 | 48 | 2.5e-15 |
+| 6 | 9 356 | 6 983 | 2 373, 4 317, 2 231, **435** | 4.0e-15 | 435 | 2.5e-15 |
+
+Other A, with the general P (6 Dec 2026; exact counts from `tools/count_states.py`):
+
+| nucleus | N ≤ | dim V | multiplicities of the Q_k (ascending) | largest distance | exact number of states = tr P | E (MeV), `../inductiveN` |
+|---|---|---|---|---|---|---|
+| ⁵He, 3/2⁻, T = 1/2 | 3 | 294 | 154, 114, **26** (0, 3/8, 1) | 3.8e-15 | 26 | |
+| ⁵He | 5 | 2 407 | 1 228, 952, **227** | 4.7e-15 | 227 | −22.11641321, same |
+| ⁷Li, 3/2⁻, T = 1/2 | 3 | 526 | 252, 208, 61, **5** (1/16, 1/4, 9/16, 1) | 2.2e-15 | 5 | |
+
+For A = 6 the general P gives the numbers above to all digits printed.
+
+Further dense checks:
+- Sᵀ e_j against row j of S: 5.6e-17.
+- \|Q − SᵀS\| ≤ 2.8e-16.
+- ⟨y, Sx⟩ = ⟨Sᵀy, x⟩ to 2e-15 at every N (random vectors; also with the kept coefficients).
+
+Energies (MeV) against `../inductiveN` (`../inductiveN/logs/li6_om24_Nmax8q.log`, printed to 8 decimals):
+
+| N ≤ | method | three lowest levels / E | `../inductiveN` | Lanczos iterations | \|Qφ − φ\| | residual (MeV) |
+|---|---|---|---|---|---|---|
+| 2 | dense | −9.07275943, 4.40843269, 18.73930440 | same three | | | |
+| 4 | dense | −19.71390327, −9.58295783, −0.76237468 | same three | | | |
+| 6 | dense | −24.89037725, −15.87230149, −8.48665525 | same three | | | |
+| 6 | Lanczos | −24.8903772481 | −24.89037725 | 35 | 2.2e-15 | 8.6e-10 |
+| 8 | Lanczos | −27.1562907431 | −27.15629074 | 45 | 2.4e-15 | 8.9e-8 |
+| 10 | Lanczos | −28.2549502469 | −28.25495025 | 55 | 2.6e-15 | 4.6e-9 |
+| 12 | Lanczos | **−28.8506192978** | — | 65 | 3.0e-15 | 1.0e-8 |
+
+The lowest eigenvalue of P H P on all of V is the ground-state energy as well (dense test). The other eigenvalues of
+P H P there are 0, for the part of V outside Q = 1.
+
+Eigenvector against the stored Φ₃ (same sector labels; the three-nucleon states of level 3 are deterministic, the
+four-nucleon tables of this folder were computed independently of those of `../inductiveN`):
+
+| N ≤ | reference | sectors | 1 − \|overlap\| | largest \|φ − sign·φ_ref\| (largest entry) |
+|---|---|---|---|---|
+| 6 | dense eigenvector of this program | 960 | < 2e-15 | 1.0e-12 (0.29) |
+| 8 | `../inductiveN/output/li6_om24_Nmax6q_phi.bin` | 2 970 | 1.6e-14 | 7.1e-11 (0.26) |
+| 10 | `../inductiveN/output/li6_om24_Nmax8q_phi.bin` | 7 488 | < 2e-15 | 4.2e-12 (0.25) |
+
+E for N ≤ 2 … 12: −9.073, −19.714, −24.890, −27.156, −28.255, −28.851 MeV; the steps are 2.27, 1.10, 0.60 MeV
+(experiment −31.99).
+
+## Cost (12 threads, wall time, peak resident memory)
+
+| N ≤ | dim V | level-4 states | tables (levels 2–4) | coefficients of S | one Q | Lanczos | total | peak memory |
+|---|---|---|---|---|---|---|---|---|
+| 6 | 9 356 | 2 542 | 0.2 s | 2.8 MB | 0.001 s | 0.1 s | 0.3 s | 0.06 GB |
+| 8 | 55 690 | 10 494 | 1.1 s | 22 MB | 0.007 s | 1.2 s | 1.6 s (tables cached) | 0.17 GB |
+| 10 | 256 127 | 34 628 | 18–22 s | 126 MB | 0.07–0.15 s | 13–27 s | 51 s from scratch (14 s with tables cached) | 1.7 GB |
+| 12 | 976 337 | 97 306 | 78 s (4.0 GB) | 578 MB | 0.71 s | 151 s | 3 min 55 s | 5.7 GB |
+| 14 | 3 222 644 | 242 156 | 14 min 4 s (20.3 GB) | 2227 MB | 3.1 s | 11 min 32 s (70 steps) | 25 min 55 s | 25.9 GB |
+
+The ranges at N ≤ 10 come from two runs on a shared machine. N ≤ 14 ran with 16 threads next to ten one-thread
+jobs (`input/cmp_new_N14.nml`, log `output/compare/new_N14_scratch.log`).
+
+Inductive route (`../inductiveN/README.md`):
+- N ≤ 8: tables A = 4, 5, 6 take 21 s and 1.4 GB; the ⁶Li run 14 s and 3.6 GB.
+- N ≤ 10: tables take 11 min 20 s, 21 GB on disk and 31 GB at peak; the run 8 min 13 s and 54 GB at peak (the
+  Hamiltonian).
+
+At N ≤ 10 the direct route is about 23 times faster with about 1/30 of the memory. The time of the inductive route is
+the five- and six-nucleon tables and the 12 348² Hamiltonian, neither of which exists here.
+
+## Both routes run one after the other (`compare.sh`, 4 Dec 2026)
+
+The same calculation by `../inductiveN/nucl_rho` (`input/cmp_old_N*.nml`, `qmom = .false.`) and by `phi3_solve`
+(`input/cmp_new_N*.nml`), 16 threads, nothing else running, `/usr/bin/time -v`. "From scratch" = empty table
+folders. Logs and files in `output/compare/`.
+
+    ./compare.sh old 8 scratch;  ./compare.sh new 8 scratch      # then "cached" for the second run
+    ./compare.sh new 10 scratch; ./compare.sh old 10 cached
+    python checks/compare_phi.py output/compare/old_N10_phi.bin output/compare/new_N10_phi.bin
+
+| N ≤ | route | tables | E (MeV) | wall time | peak memory |
+|---|---|---|---|---|---|
+| 8 | inductive | from scratch | −27.15629074 | 30.0 s | 4.58 GB |
+| 8 | inductive | cached | −27.15629074 | 11.4 s | 3.49 GB |
+| 8 | direct | from scratch | −27.1562907431 | 5.9 s | 0.69 GB |
+| 8 | direct | cached | −27.1562907431 | 4.8 s | 0.17 GB |
+| 10 | inductive | cached (`../inductiveN/output/tower_n10`) | −28.25495025 | 9 min 31 s | 51.2 GB |
+| 10 | direct | from scratch | −28.2549502469 | 40.8 s | 1.78 GB |
+| 10 | direct | cached | −28.2549502469 | 23.0 s | 1.03 GB |
+
+The tables of the inductive route at N ≤ 10 were not rebuilt (11 min 20 s and 31 GB at peak on 3 Dec 2026).
+
+Φ₃ of the two routes (`checks/compare_phi.py`; differences relative to the largest element):
+
+| N ≤ | entries | 1 − \|overlap\| | Φ₃ | ρ₃(q = 0), summed over the spectators |
+|---|---|---|---|---|
+| 8 | 55 690 | < 1e-14 | 2.7e-10 | 8.9e-11 |
+| 10 | 256 127 | 2.9e-15 | 1.7e-11 | 4.4e-12 |
+
+The differences are those of the Lanczos tolerance (1e-7 MeV in the residual). The rerun of the inductive route
+reproduces its stored Φ₃ files to 3e-15.
+
+## Densities at q ≠ 0 from Φ₃, N ≤ 12 and N ≤ 14 (N_max 10, 12) (`phi3_dens`, `run_rho2.sh`, 5 Dec 2026)
+
+`phi3_dens` reads a Φ₃ file and writes the files that `../inductiveN/nucl_rho` writes after its chain, with the
+modules `sstep` and `rhoq`:
+
+- `OUT_rho.bin`: ρ₃ at q = 0; printed: trace, E = 20 ⟨h₃⟩ and ⟨T⟩ from it.
+- `OUT_rhoq_n3.bin` (`qmom`): ρ₃(q) for all q as moments.
+  - With `stream = .true.` the moments are written one outgoing channel after the other (`src/rhoq_stream.f90`),
+    so only the blocks of one outgoing channel are in memory. The file holds the same blocks in another order.
+  - Test at N ≤ 10 (`checks/compare_rhoq_any.py`): all 8651 blocks equal bit for bit, 0.7 GB in place of 10.9 GB;
+    `rho3_export` and `rho2_from3` on that file give the two-nucleon table to 1e-16.
+- `OUT_phi2.bin`, `OUT_rhoq_n2.bin` (`pair`): Φ₂ = SᵀΦ₃ with S the step Φ₂ → Φ₃ (SᵀS = 1; `ctx_make` of
+  `src/step3.f90` with `nfrom = 2`, which needs the level-4 table for the four spectators), and ρ₂(q) as moments.
+- `OUT_phi1.bin`, `OUT_rhoq_n1.bin` (`single`, with `pair`): Φ₁ = SᵀΦ₂, with S the step Φ₁ → Φ₂. Its spectators
+  are five nucleons. They are written in the product basis [antisymmetric state of four nucleons] × [nucleon],
+  the rows of a level-5 table, and are not antisymmetrised. The tower is built with `product = .true.`: level 5
+  is then the unit matrix and is not stored (`jblock%ident`), so no table of five nucleons is needed. The
+  amplitudes are those of the antisymmetric basis multiplied by the level-5 table B (an isometry), and every density
+  summed over the spectators is the same. The antisymmetry is not imposed; it follows from that of Φ₂. Its test is
+  that the Pauli-forbidden product states (N_s = 0) carry nothing: their moment of ρ₁(q) is 2e-39.
+
+`run_rho2.sh PREFIX NTOT THETA` then makes the two-nucleon density file from these files (natural states with the
+SRG transformation undone, ρ₂[U₃], ρ₂[U₂], `back3N`, HDF5 file in the layout of the downloaded file). It files
+nothing. `../inductiveN/run_rho2_back3N.sh` is the same chain for the files of the inductive route.
+
+    ./phi3_solve input/cmp_new_N12.nml                       # Phi_3
+    ./phi3_dens input/dens_N12_pair.nml                      # Phi_2, rho_2(q)       (level 4 in memory)
+                                                             # with single = .true. also Phi_1, rho_1(q)
+    ./run_guard.sh output/compare/dens_N12.log ./phi3_dens input/dens_N12.nml     # rho_3(q): 29 GB
+    ./run_rho2.sh output/compare/new_N12 12 125              # two-nucleon density file at 60 MeV, 125 deg
+
+    ./run_guard.sh output/compare/new_N14_scratch.log ./phi3_solve input/cmp_new_N14.nml     # N <= 14
+    ./run_guard.sh output/compare/dens_N14_pair.log ./phi3_dens input/dens_N14_pair.nml
+    ./run_guard.sh output/compare/dens_N14.log ./phi3_dens input/dens_N14.nml      # stream: 131 GB on disk
+    ./run_rho2.sh output/compare/new_N14 14 125
+
+Against the inductive route (stored files of `../inductiveN/output`; differences relative to the largest element):
+
+| quantity | N ≤ 8 | N ≤ 10 |
+|---|---|---|
+| moments of ρ₂(q), all blocks (`checks/compare_rhoq.py`) | 2.6e-10 | 2.1e-11 |
+| moments of ρ₁(q), all blocks (Φ₁ = SᵀΦ₂, 6 Dec 2026) | | 8.8e-12 |
+| ⟨T⟩ from Φ₁ − ⟨T⟩ from ρ₃ (MeV) | | 2.3e-13 |
+| moments of ρ₃(q), all blocks | 3.4e-10 | 5.6e-11 |
+| ρ₃ at q = 0 (`OUT_rho.bin`) | | 4e-12 |
+| \|Φ₂\|² − 1; largest \|S Φ₂ − Φ₃\| | 2.7e-15; 6.9e-16 | −6.1e-15; 6.4e-16 |
+| two-nucleon density file, 60 MeV, 125°, `back3N` (`checks/compare_h5.py`) | | 8.4e-12 |
+
+`run_rho2.sh` on the stored files of the inductive route gives the stored HDF5 file to 1.8e-15.
+
+N ≤ 12 (16 threads; the inductive route does not reach it: its ⁶Li run takes 51 GB at N ≤ 10):
+
+| step | wall time | peak memory | output |
+|---|---|---|---|
+| tables, levels 2–4 | 78 s | 4.6 GB | 4.0 GB |
+| Φ₃ (65 Lanczos steps, tables cached) | 1 min 37 s | 5.6 GB | 8 MB |
+| Φ₂ and ρ₂(q) | 26 s | 4.5 GB | 12 MB |
+| ρ₃(q) | 66 s | 28.8 GB | 29.3 GB |
+| natural states and ρ₃(q) between them (`rho3_export`) | 23 s | 0.5 GB | 2.6 GB |
+| two-nucleon density at one angle (`rho2_from3` and the rest) | 64 s | 2.5 GB | 34 MB |
+
+N ≤ 14 (16 to 30 threads):
+
+| step | wall time | peak memory | output |
+|---|---|---|---|
+| tables, levels 2–4 | 14 min 4 s | 20.4 GB | 20 GB |
+| Φ₃ (70 Lanczos steps) | 11 min 32 s | 25.9 GB | 27 MB |
+| Φ₂ and ρ₂(q) | 82 s | 21.7 GB | 47 MB |
+| ρ₃(q), `stream` | 7 min 24 s | 10.4 GB | 130.7 GB |
+| natural states and ρ₃(q) between them (`rho3_export`) | 2 min 36 s | 0.6 GB | 10.7 GB |
+| two-nucleon density at one angle (`rho2_from3` and the rest) | 3 min 20 s (30 threads) | 4.9 GB | 41 MB |
+
+| quantity | N ≤ 8 | N ≤ 10 | N ≤ 12 | N ≤ 14 |
+|---|---|---|---|---|
+| E (MeV) | −27.1563 | −28.2550 | −28.8506 | −29.1988 |
+| ⟨T⟩ (MeV) | 90.917 | 87.322 | 84.792 | 83.006 |
+| natural states of ρ₃ | 432 | 932 | 1834 | 3293 |
+| ⟨exp(i q·(R₂ − R))⟩ at q = 0.5, 1, 2, 3 fm⁻¹ | 0.9383, 0.7769, 0.3780, 0.1288 | 0.9342, 0.7642, 0.3586, 0.1179 | 0.9308, 0.7539, 0.3439, 0.1100 | 0.9280, 0.7455, 0.3327, 0.1041 |
+| ⟨exp(i q·(R₃ − R))⟩ at the same q | 0.9686, 0.8809, 0.6088, 0.3436 | 0.9665, 0.8734, 0.5910, 0.3272 | 0.9647, 0.8672, 0.5771, 0.3155 | 0.9632, 0.8622, 0.5664, 0.3073 |
+| 60 MeV, 125° file against the downloaded one (Ntotmax 14, ħω 18): correlation; fit ours = c × file | 0.99419; 0.732 | 0.99667; 0.781 | 0.99820; 0.824 | 0.99908; 0.860 |
+
+Checks at N ≤ 12: norm of Φ₂ − 1 = 3.6e-14, |S Φ₂ − Φ₃| = 6.7e-16, ⟨T⟩ from ρ₂ and from ρ₃ equal to 1.1e-13 MeV,
+ρ_n(q = 0) of the moments against ρ_n to 1.4e-15, part of ρ₃(q) outside the natural states 1.7e-10.
+At N ≤ 14: |Q φ − φ| = 3.6e-15, residual 3.1e-8 MeV, norm of Φ₂ − 1 = 7.8e-14, |S Φ₂ − Φ₃| = 6.4e-16, ⟨T⟩ from ρ₂
+and from ρ₃ equal to 3.3e-13 MeV, ρ₂(q = 0) of the moments against ρ₂ to 3.2e-14, part of ρ₃(q) outside the natural
+states 5.1e-9. The 125° files of N ≤ 14 and N ≤ 12 have the correlation 0.99983.
+
+### Filed files and the Compton cross section (5 Dec 2026)
+
+Filed with `../file_generated.py` (`GENERATED.md` of `densities-6Li` and of `results-6Li` lists every file):
+
+| what | where | N_max 10 | N_max 12 |
+|---|---|---|---|
+| two-nucleon densities, 60 MeV, ten angles (1, 40, 55, 75, 90, 110, 125, 145, 159, 180°) | `densities-6Li/2Ndensities/60MeV/generated-back3N/` | `…setNtotmax12omegaH24.denshash=….v2.0.h5` | `…setNtotmax14omegaH24.denshash=….v2.0.h5` |
+| Φ₃, Φ₂ | `densities-6Li/Phi/` | `li6_om24_Nmax10_phi3direct_{phi,phi2}.bin` | `li6_om24_Nmax12_phi3direct_{phi,phi2}.bin` |
+| moments of ρ₂(q) | `densities-6Li/2Ndensities/generated-store/` | `…Nmax10_phi3direct_rhoq_n2.bin` | `…Nmax12_phi3direct_rhoq_n2.bin` |
+| ρ₃ at q = 0, natural states, ρ₃ and moments of ρ₃(q) between them | `densities-6Li/3Ndensities/generated-store/` | `…Nmax10_phi3direct_{rho,nat_states,nat_rho3,nat_rho3q}.bin` (2.5 GB) | `…Nmax12_phi3direct_{…}.bin` (10.5 GB) |
+| two-body Compton amplitudes, Odelta2, ten angles | `results-6Li/2bod/60MeV/generated-back3N/` | `…setNtotmax12omegaH24.Odelta2-j12max=2-.denshash=….v2.0.kernel=2026-12b.dat` | `…setNtotmax14omegaH24.…kernel=2026-12b.dat` |
+
+Not filed: the moments of ρ₃(q) in the basis of the tower (`output/compare/new_N12_rhoq_n3.bin`, 29 GB, and
+`new_N14_rhoq_n3.bin`, 131 GB). `phi3_dens` writes them again from the Φ₃ file in 1 and 7.5 min, and they can be
+deleted. The names in `output/filed-names/` are hard links to the files of `output/compare/`.
+
+`run_compton2n.sh NTOT [file]` runs `Compton.2n/twobodyvia2Ndensity.Compton` of DensityScattering (kernel revision
+`2026-12b`) on the filed densities with the settings of the stored results, one thread per angle (260–530 s), and
+files the results; run folders `output/compton60/twobody-N<NTOT>/`.
+
+Cross section of ⁶Li at 60 MeV in nb/sr (`tools/Compton/DiffCC-60-Nmax.py` of DensityScattering, figure
+`tools/Compton/figures/6Li-60MeV-Nmax.pdf`): one body Odelta3 from the downloaded densities, three body on the
+generated N_max 8 density, and two body Odelta2 with the downloaded density (Ntotmax 14, ħω 18) or with the
+generated ones (ħω 24); in brackets the deviation from the first column in percent.
+
+| θ (deg) | 2N downloaded | N_max 8 | N_max 10 | N_max 12 |
+|---|---|---|---|---|
+| 1 | 329.211 | 333.185 (+1.21) | 330.587 (+0.42) | 328.311 (−0.27) |
+| 40 | 249.285 | 252.994 (+1.49) | 250.835 (+0.62) | 248.960 (−0.13) |
+| 55 | 201.307 | 204.747 (+1.71) | 202.876 (+0.78) | 201.261 (−0.02) |
+| 75 | 153.023 | 156.146 (+2.04) | 154.563 (+1.01) | 153.212 (+0.12) |
+| 90 | 137.498 | 140.650 (+2.29) | 139.110 (+1.17) | 137.804 (+0.22) |
+| 110 | 144.768 | 148.584 (+2.64) | 146.794 (+1.40) | 145.290 (+0.36) |
+| 125 | 164.710 | 169.478 (+2.89) | 167.310 (+1.58) | 165.496 (+0.48) |
+| 145 | 196.855 | 203.135 (+3.19) | 200.375 (+1.79) | 198.077 (+0.62) |
+| 159 | 215.183 | 222.358 (+3.33) | 219.254 (+1.89) | 216.675 (+0.69) |
+| 180 | 226.700 | 234.449 (+3.42) | 231.126 (+1.95) | 228.367 (+0.74) |
+
+- The cross section falls with the model space, by 0.8 % (1°) to 1.4 % (180°) from N_max 8 to 10 and by 0.7 % to
+  1.2 % from N_max 10 to 12. The steps shrink slowly, so the result at ħω 24 is not converged at N_max 12.
+- The downloaded density has another model space and ħω 18. That the N_max 12 result lies within 0.8 % of it does
+  not mean that either is converged.
+- The N_max 8 results were written by kernel revision `2026-12`, the others by `2026-12b`; Odelta2 on a T = 0
+  target is the same in both.
+
+### The folder of three-nucleon blocks must be the one of the SRG files
+
+A block `cfp_T*_N*_L*_S*.bin` is an orthonormal basis of the antisymmetric states of that block, the eigenvectors
+of a degenerate eigenvalue. A block that is computed again can be another basis of the same space
+(`checks/compare_cfp.py`: all blocks with N ≤ 16 came out equal to rounding, 129 blocks with N ≥ 17 with other
+signs or rotated). The SRG files (`output/om24/srg3_*`) refer to the states of the folder they were made
+with, in H(λ) (low space, used by `h3_build`) and in U (full space N ≤ 36, used by `rho3_export`). So:
+
+- `output/cfp` holds the blocks the SRG files were made with (949 files; `../inductiveN/output/cfp` is an identical
+  copy of them, left from before the folders were rearranged) plus the 22 blocks (T₃ = 3/2, N = 11, 12, L ≥ 7) that the
+  N ≤ 12 run added and the 30 blocks (T₃ = 3/2, N = 13, 14) of the N ≤ 14 run; `output/cfp_fresh` is the folder
+  that was computed from nothing on 4 Dec and can be deleted.
+- The energies above are not affected: every block with N ≤ 12 of `output/cfp_fresh` equals the one of
+  `output/cfp` to rounding. The first export with `output/cfp_fresh` was wrong by 4e-3 in the density file.
+- `h3_build` and `rho3_export` compare labels only; they cannot detect another basis.
+- `output/cfp` is the default of every program that reads three-nucleon blocks: `a3_srg_t`, `rho3_export` and
+  `../inductiveN/nucl_rho`.
+
+`src/rhoq.f90` was changed in one place (5 Dec 2026): the blocks that stay zero are removed by moving the moments, not
+by copying them (the copy doubled the memory: 58 GB at N ≤ 12). The files are identical bit for bit.
+
+## What limits the next N cut
+
+N ≤ 14 (N_max 12) fits: the four-nucleon tables take 20.3 GB in memory and the moments of ρ₃(q) in the basis of the
+tower go to disk (130.7 GB; 0.68, 5.1, 29.3 GB at N ≤ 8, 10, 12). For N ≤ 16 (N_max 14) both grow by a factor 5–6:
+
+- four-nucleon tables, kept in memory as dense matrices B per block: 0.08, 0.67, 4.0, 20.3 GB at N ≤ 8, 10, 12, 14,
+  so roughly 100 GB at N ≤ 16, with a build time of more than an hour (1, 20, 78, 844 s);
+- moments of ρ₃(q) in the basis of the tower: roughly 600 GB; between the natural states 0.07, 0.48, 2.5, 10.5 GB;
+- dim V 3.2 million at N ≤ 14, roughly 10 million at N ≤ 16: 80 MB per vector, no limit.
+
+Ways around, not tried:
+- read the level-4 blocks from disk per application;
+- keep only the column blocks that the step touches;
+- the direct exchange P₃₄ between the triples (`IDEA.md`, folder `exchange/`), which needs three-nucleon tables only;
+- the moments of ρ₃(q) between the natural states directly, block by block, without the file in the basis of the
+  tower.
+
+## What is not done
+
+- Only the ground state, and only ⁶Li (J = 1⁺, T = 0). Excited states need a block Lanczos or deflation (the dense
+  test gives the three lowest at N ≤ 6).
+- Φ₁ in the antisymmetric basis of the five spectators (it would need their table, 16 GB at N ≤ 10 on the
+  inductive route); the product basis gives the same densities. Φ₁ is made for A = 6 only.
+- No three-nucleon Compton run on the N ≤ 12 and N ≤ 14 densities; the filed natural states and moments are its
+  input.
+- The multiplicity test (Q = 1 eigenspace = number of ⁶Li states) is dense, so it was made at N ≤ 6 only. At N ≤ 8
+  and above, Q φ = φ holds for the eigenvector and the energy agrees, but the dimension of the space is not
+  counted.
+
+## Differences from IDEA.md
+
+- The algebra holds exactly as stated: Q = (3 − X)/12 has the eigenvalues 1, 1/2, 1/6, 0 to 4e-15, and the factor
+  20 and the truncation of h₃ give the existing energies to all digits.
+- dim V ≈ 21 × the number of ⁶Li states, as estimated (22, 21.5, 21.0, 20.7 at N ≤ 4 … 10).
+- The cost is not in the projection: the four-nucleon table is needed for S and is the memory limit (N ≤ 16).
+- Each Lanczos step is one h₃ and three Q = six step applications. h₃ is 1–3 % of the time.
+- Recomputing the angular coefficients of the step at every application would dominate the time (85 %), so they
+  are kept.
+- The tower needed no change: level 4 is built with `amax = 4` and `tw%amax` is then set to 6.
+- Lanczos needs only 35–65 iterations from a random start inside the space.

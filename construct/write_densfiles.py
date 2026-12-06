@@ -1,18 +1,25 @@
 # Write densities computed by ./construct (option --out FILE) in the formats of the downloaded
 # density files, so that the scattering codes can read them:
 #
-#   python write_densfiles.py OURS.bin DOWNLOADED_1N DOWNLOADED_2N OUTDIR        (DOWNLOADED_2N = - : one-nucleon file only)
+#   python write_densfiles.py OURS.bin DOWNLOADED_1N DOWNLOADED_2N OUTDIR [exact]   (DOWNLOADED_2N = - : one-nucleon file only)
 #
 # The downloaded files serve as templates: index tables, kinematics, momentum mesh and names are copied, the density
 # values are replaced.  One-nucleon file: ASCII, same layout and formats (10 digits).  Two-nucleon file: HDF5 with the same groups and
-# datasets; RHO is written as float64 with lossless gzip compression (the downloaded RHO is float32 with lossy ZFP).
+# datasets; RHO is stored as in the downloaded file, float32 with its ZFP filter and settings (fixed accuracy 1e-8);
+# with `exact`, or if the template has no ZFP filter, as float64 with lossless gzip (about 5 times larger).
 # Orientation of RHO as established for the downloaded files: RHO[rhoindx[alpha, alpha'] - 1][p, p'] (h5py), primed =
 # outgoing.  Blocks of the file for which we have no entry are written as zero.
-import sys, os, numpy as np, hdf5plugin, h5py
+import sys, os
+# only the filters that hdf5plugin registers (a ZFP plugin of a system HDF5 can belong to another HDF5 library and
+# fail on writing); set before hdf5plugin, which imports h5py
+os.environ['HDF5_PLUGIN_PATH'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'no-hdf5-plugins')
+import numpy as np, hdf5plugin, h5py
+ZFP = 32013
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dens'))
 import compare
 
 ours, f1, f2, out = sys.argv[1:5]
+exact = len(sys.argv) > 5 and sys.argv[5] == 'exact'
 d = compare.read_dens(ours)
 os.makedirs(out, exist_ok=True)
 
@@ -66,5 +73,13 @@ with h5py.File(f2, 'r') as hf, h5py.File(o2, 'w') as ho:
     G = max(np.abs(frho).max(), np.abs(new).max())
     print(f'two-nucleon file: {o2}\n   blocks {frho.shape[0]}, filled from ours {int(done.sum())}; in the remaining {int((~done).sum())} blocks the downloaded '
           f'values are at most {np.abs(frho[~done]).max():.3e};  max |ours - downloaded| / G = {np.abs(new - frho).max() / G:.3e} (G = {G:.4f})')
-    g.create_dataset('RHO', data=new, chunks=(256, npp, npp), compression='gzip', compression_opts=1, shuffle=True)
+    pl = hf[gname]['RHO'].id.get_create_plist()
+    zfp = [pl.get_filter(i)[2] for i in range(pl.get_nfilters()) if pl.get_filter(i)[0] == ZFP]
+    if zfp and not exact:
+        g.create_dataset('RHO', data=new.astype(np.float32), chunks=hf[gname]['RHO'].chunks, compression=ZFP,
+                         compression_opts=tuple(zfp[0]))
+    else:
+        g.create_dataset('RHO', data=new, chunks=(256, npp, npp), compression='gzip', compression_opts=1, shuffle=True)
+    print(f"   RHO {'float32, ZFP as the download' if zfp and not exact else 'float64, gzip'}; "
+          f"max |stored - ours| = {np.abs(g['RHO'][()] - new).max():.2e}")
 print(f'   size {os.path.getsize(o2) / 1e6:.0f} MB (downloaded {os.path.getsize(f2) / 1e6:.0f} MB)')

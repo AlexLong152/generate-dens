@@ -1,0 +1,4 @@
+&run ma=6, twoJ=2, par=0, twoT=0, twoMT=0, ntot=10, omega=24.0, wcoul=0.3333333333333333,
+ fpot='../he4/output/vnn_sms450_fine_4He_srg1.88.bin', srg1='output/om24/srg3_T1', srg3='output/om24/srg3_T3',
+ cfpdir='output/compare/cfp_new_N10', towerdir='output/compare/tower_new_N10',
+ phi='output/compare/new_N10_phi.bin', out='output/compare/new_N10', qmom=.true., pair=.true. /

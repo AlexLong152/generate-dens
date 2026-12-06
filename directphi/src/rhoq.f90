@@ -1,0 +1,393 @@
+!> Density of the active cluster (n nucleons, any n) at momentum transfer q, from Phi_n of module sstep, for operators
+!> of any rank, as q-independent moments.
+!>
+!> The operator given to the cluster carries exp(i q.(R_a - R)), R_a - R = ((A-n)/A) rho, rho = R_a - R_s (cluster
+!> relative to the spectators).  It acts on the oscillator state (n_r l_r) of rho only.  Reduced densities, with the
+!> conventions of ../../he4/src/ind2n.f90 (pair -> cluster state a, spectator gamma -> s, Ic -> G, l_y -> l_r):
+!>
+!>   R^{K L k}_{T_s}(a', a; q) = sum Phi'(a') Phi(a) (-1)^(J_s+G+J+k) (2J+1) {G' J J_s; J G k} G'^ k^ G^
+!>        {J_a' J_a K; l_r' l_r L; G' G k} K^ <l_r'||Y_L||l_r> (-1)^((l_r-l_r'-L)/2) (-1)^(n_r+n_r')
+!>        int R_{n_r' l_r'}(x) j_L(s x) R_{n_r l_r}(x) x^2 dx,        s = q b sqrt((A-n)/(n A)),
+!>
+!> summed over the spectator states s (equal on both sides), n_r, l_r, G; Phi in the coupling order [J_s, (J_a l_r) G]
+!> (the amplitudes of sstep, coupled (l_r J_a) G, are multiplied by (-1)^(l_r+J_a-G)).  The radial integral is exactly
+!>   exp(-Y) s^L sum_p d_p Y^p,  Y = s^2/4,  p <= (N_r + N_r' - L)/2,
+!> so  R^{K L k}(q) = exp(-Y) s^L sum_p Y^p C_p  with q-independent matrices C_p (this module).
+!>
+!> Entry of the density (primed: outgoing; a = state of the n nucleons with J_a, M_a; isospin of the spectators fixed):
+!>   rho^{M'M}(a' M_a' MT_a', a M_a MT_a; q) = sum_{K L k} (-1)^(J_a-M_a) <J_a' M_a' J_a -M_a|K kappa> 4 pi (-1)^L
+!>        sum_mu conj(Y_L mu(qhat)) <K kappa L mu|k nu> (-1)^(J-M') (J k J; -M' nu M)
+!>        sum_{T_s} <T_s MT-MT_a' T_a' MT_a'|T MT> <T_s MT-MT_a T_a MT_a|T MT> R^{K L k}_{T_s}(a', a; q)
+!> (MT_a' = MT_a: the spectators are unchanged).  At q = 0: sum_{T_s} R^{000}_{T_s}(a', a) = J^/(J_a^ sqrt(4 pi)) rho(a', a)
+!> summed over MT_a; the scalar form factor <exp(i q.(R_a - R))> = sqrt(4 pi) sum_a (J_a^/J^) sum_{T_s} R^{000}_{T_s}(a, a).
+module rhoq
+  use kinds
+  use ho_lib
+  use jtower
+  use sstep
+  use omp_lib
+  implicit none
+  private
+  public :: rqblk, rqset, rhoq_moments, rhoq_eval, rhoq_write, rhoq_ff, radpoly
+  integer, parameter :: i8 = selected_int_kind(18)
+
+  type rqblk
+    integer :: cb = 0, ck = 0, K = 0, L = 0, kk = 0, twoTs = 0, np = 0
+    real(dp), allocatable :: c(:, :, :)        !< (d of channel cb, d of channel ck, 0:np-1)
+  end type rqblk
+
+  type rqset
+    integer :: n = 0, A = 0, twoJ = 0, nb = 0
+    real(dp) :: scale = 0.0_dp                 !< s = q * scale
+    type(rqblk), allocatable :: b(:)
+  end type rqset
+contains
+
+  !> d(0:np-1): (-1)^(n1+n) int R_{n1 l1} j_L(s x) R_{n l} x^2 dx = exp(-s^2/4) s^L sum_p d_p (s^2/4)^p
+  subroutine radpoly(n1, l1, n0, l0, lm, d, np)
+    integer, intent(in) :: n1, l1, n0, l0, lm
+    real(dp), intent(out) :: d(0:)
+    integer, intent(out) :: np
+    real(dp) :: c1(0:n1), c2(0:n0), cp(0:n1 + n0), f
+    integer :: i, m, p
+    call lagc(n1, l1 + 0.5_dp, c1); call lagc(n0, l0 + 0.5_dp, c2)
+    cp = 0.0_dp
+    do i = 0, n1
+      cp(i:i + n0) = cp(i:i + n0) + c1(i) * c2
+    end do
+    f = sqrt(2.0_dp * exp(log_gamma(n1 + 1.0_dp) - log_gamma(n1 + l1 + 1.5_dp))) &
+        * sqrt(2.0_dp * exp(log_gamma(n0 + 1.0_dp) - log_gamma(n0 + l0 + 1.5_dp))) * phase(n1 + n0)
+    np = (l1 + l0 - lm) / 2 + n1 + n0 + 1
+    d(0:np - 1) = 0.0_dp
+    do m = 0, n1 + n0
+      p = (l1 + l0 + 2 * m - lm) / 2
+      ! int x^(L + 2p + 2) exp(-x^2) j_L(s x) dx = sqrt(pi)/2^(L+2) p! s^L exp(-s^2/4) L_p^(L+1/2)(s^2/4)
+      call lagc(p, lm + 0.5_dp, c1(0:0), d, cp(m) * f * sqrt(pi) / 2.0_dp**(lm + 2) * exp(log_gamma(p + 1.0_dp)))
+    end do
+  contains
+    !> coefficients of the generalised Laguerre polynomial L_k^a(y); with dd and w: dd(0:k) += w * coefficients
+    subroutine lagc(k, a, c, dd, w)
+      integer, intent(in) :: k
+      real(dp), intent(in) :: a
+      real(dp), intent(out) :: c(0:)
+      real(dp), intent(inout), optional :: dd(0:)
+      real(dp), intent(in), optional :: w
+      integer :: j
+      real(dp) :: x
+      do j = 0, k
+        x = phase(j) * exp(log_gamma(k + a + 1.0_dp) - log_gamma(k - j + 1.0_dp) - log_gamma(a + j + 1.0_dp) &
+                           - log_gamma(j + 1.0_dp))
+        if (present(dd)) then
+          dd(j) = dd(j) + w * x
+        else
+          c(j) = x
+        end if
+      end do
+    end subroutine lagc
+  end subroutine radpoly
+
+  !> Moments C_p of R^{K L k}_{T_s} for multipoles L <= lmaxq.  b: oscillator length (fm).
+  subroutine rhoq_moments(tw, twoJ, ps, b, lmaxq, rq)
+    type(tower), intent(in) :: tw
+    integer, intent(in) :: twoJ, lmaxq
+    type(phiset), intent(in) :: ps
+    real(dp), intent(in) :: b
+    type(rqset), intent(out) :: rq
+    integer :: na, ms, nch, i0, i1, s1, s2, pass, nb, ib, L, K, kk, np, nrp, lrp, twoGp, cap, nr, lr, twoG, ca, ob, ok
+    integer :: twoJs, twoJap, twoJa, twoTs, its, ntsmax, kmax, pmax, ip
+    integer(i8) :: nel
+    integer :: nseg, iseg, js
+    real(dp) :: t0, t1, t2
+    integer, allocatable :: g0(:), g1(:), perm(:), seg(:)
+    integer(i8), allocatable :: rkey(:)
+    integer, allocatable :: idx(:, :, :, :, :, :), npx(:)
+    real(dp), allocatable :: pr(:, :)
+    real(dp) :: d(0:64), ry, c1, c2, f
+    na = ps%n; ms = tw%amax - na; nch = tw%lev(na)%nch
+    rq%n = na; rq%A = tw%amax; rq%twoJ = twoJ
+    rq%scale = b * sqrt(real(tw%amax - na, dp) / (real(na, dp) * tw%amax))
+    kmax = 0
+    do ca = 1, nch
+      kmax = max(kmax, tw%lev(na)%c(ca)%twoJ)
+    end do
+    ntsmax = 0
+    do ca = 1, tw%lev(ms)%nch
+      ntsmax = max(ntsmax, tw%lev(ms)%c(ca)%twoT)
+    end do
+    pmax = tw%ntot + 1
+    allocate (npx(0))
+    allocate (idx(nch, nch, 0:kmax, 0:lmaxq, 0:twoJ, 0:ntsmax)); idx = 0
+    t0 = omp_get_wtime()
+    ! pass 1 (serial): blocks allowed by the triangle rules (blocks that stay zero are removed at the end)
+    pass = 1
+    block
+      nb = 0
+      i0 = 1
+      do while (i0 <= ps%ns)
+        i1 = i0
+        do while (i1 < ps%ns)
+          if (any(ps%lab(1:2, i1 + 1) /= ps%lab(1:2, i0))) exit
+          i1 = i1 + 1
+        end do
+        twoJs = tw%lev(ms)%c(ps%lab(1, i0))%twoJ; twoTs = tw%lev(ms)%c(ps%lab(1, i0))%twoT; its = twoTs
+        do s1 = i0, i1
+          nrp = ps%lab(3, s1); lrp = ps%lab(4, s1); twoGp = ps%lab(5, s1); cap = ps%lab(6, s1)
+          twoJap = tw%lev(na)%c(cap)%twoJ; ob = tw%lev(na)%c(cap)%off(ps%lab(7, s1))
+          do s2 = i0, i1
+            nr = ps%lab(3, s2); lr = ps%lab(4, s2); twoG = ps%lab(5, s2); ca = ps%lab(6, s2)
+            twoJa = tw%lev(na)%c(ca)%twoJ; ok = tw%lev(na)%c(ca)%off(ps%lab(7, s2))
+            if (pass == 2) then
+              if (allocated(pr)) deallocate (pr)
+              allocate (pr(size(ps%s(s1)%m, 1), size(ps%s(s2)%m, 1)))
+              pr = matmul(ps%s(s1)%m, transpose(ps%s(s2)%m))
+              ! coupling order [J_s, (J_a l_r) G]
+              pr = pr * phase((2 * lrp + twoJap - twoGp) / 2 + (2 * lr + twoJa - twoG) / 2)
+            end if
+            do L = abs(lrp - lr), min(lrp + lr, lmaxq), 2
+              if (pass == 2) then
+                ry = redy3(lrp, L, lr) * phase((lr - lrp - L) / 2)
+                if (ry == 0.0_dp) cycle
+                call radpoly(nrp, lrp, nr, lr, L, d, np)
+              end if
+              do kk = 0, twoJ
+                if (.not. tri(twoGp, twoG, 2 * kk)) cycle
+                do K = abs(twoJap - twoJa) / 2, (twoJap + twoJa) / 2
+                  if (.not. tri(2 * K, 2 * L, 2 * kk)) cycle
+                  if (pass == 1) then
+                    if (idx(cap, ca, K, L, kk, its) == 0) then
+                      nb = nb + 1; idx(cap, ca, K, L, kk, its) = nb
+                      if (nb > size(npx)) npx = [npx, [(0, ip = 1, max(64, nb))]]
+                    end if
+                    ib = idx(cap, ca, K, L, kk, its)
+                    npx(ib) = max(npx(ib), (lrp + lr - L) / 2 + nrp + nr + 1)
+                  else
+                    ib = idx(cap, ca, K, L, kk, its)
+                    f = c1 * c2 * ry
+                    do ip = 0, np - 1
+                      if (d(ip) == 0.0_dp) cycle
+                      associate (m => rq%b(ib)%c(ob + 1:ob + size(pr, 1), ok + 1:ok + size(pr, 2), ip))
+                        m = m + (f * d(ip)) * pr
+                      end associate
+                    end do
+                  end if
+                end do
+              end do
+            end do
+          end do
+        end do
+        i0 = i1 + 1
+      end do
+      if (pass == 1) then
+        rq%nb = nb; allocate (rq%b(nb))
+        do cap = 1, nch; do ca = 1, nch; do K = 0, kmax; do L = 0, lmaxq; do kk = 0, twoJ; do its = 0, ntsmax
+          ib = idx(cap, ca, K, L, kk, its)
+          if (ib == 0) cycle
+          rq%b(ib)%cb = cap; rq%b(ib)%ck = ca; rq%b(ib)%K = K; rq%b(ib)%L = L; rq%b(ib)%kk = kk; rq%b(ib)%twoTs = its
+          rq%b(ib)%np = npx(ib)
+          allocate (rq%b(ib)%c(tw%lev(na)%c(cap)%d, tw%lev(na)%c(ca)%d, 0:npx(ib) - 1)); rq%b(ib)%c = 0.0_dp
+        end do; end do; end do; end do; end do; end do
+      end if
+    end block
+    t1 = omp_get_wtime()
+    ! pass 2 (parallel): every row range (channel, quanta of a') is written by the sectors with these labels only
+    allocate (g0(ps%ns), g1(ps%ns), perm(ps%ns), rkey(ps%ns))
+    i0 = 1
+    do while (i0 <= ps%ns)
+      i1 = i0
+      do while (i1 < ps%ns)
+        if (any(ps%lab(1:2, i1 + 1) /= ps%lab(1:2, i0))) exit
+        i1 = i1 + 1
+      end do
+      g0(i0:i1) = i0; g1(i0:i1) = i1
+      i0 = i1 + 1
+    end do
+    do s1 = 1, ps%ns
+      rkey(s1) = int(ps%lab(6, s1), i8) * 1000 + ps%lab(7, s1); perm(s1) = s1
+    end do
+    call sort_perm(rkey, perm)
+    nseg = 0
+    allocate (seg(ps%ns + 1))
+    do s1 = 1, ps%ns
+      if (s1 == 1) then
+        nseg = 1; seg(1) = 1
+      else if (rkey(perm(s1)) /= rkey(perm(s1 - 1))) then
+        nseg = nseg + 1; seg(nseg) = s1
+      end if
+    end do
+    seg(nseg + 1) = ps%ns + 1
+    !$omp parallel do schedule(dynamic, 1) private(iseg, js, s1, s2, i0, i1, twoJs, its, nrp, lrp, twoGp, cap, twoJap, ob, nr, lr, &
+    !$omp   twoG, ca, twoJa, ok, pr, L, ry, d, np, kk, c1, K, c2, ib, f, ip)
+    do iseg = 1, nseg
+      do js = seg(iseg), seg(iseg + 1) - 1
+        s1 = perm(js); i0 = g0(s1); i1 = g1(s1)
+        twoJs = tw%lev(ms)%c(ps%lab(1, i0))%twoJ; its = tw%lev(ms)%c(ps%lab(1, i0))%twoT
+        nrp = ps%lab(3, s1); lrp = ps%lab(4, s1); twoGp = ps%lab(5, s1); cap = ps%lab(6, s1)
+        twoJap = tw%lev(na)%c(cap)%twoJ; ob = tw%lev(na)%c(cap)%off(ps%lab(7, s1))
+        do s2 = i0, i1
+          nr = ps%lab(3, s2); lr = ps%lab(4, s2); twoG = ps%lab(5, s2); ca = ps%lab(6, s2)
+          twoJa = tw%lev(na)%c(ca)%twoJ; ok = tw%lev(na)%c(ca)%off(ps%lab(7, s2))
+          if (allocated(pr)) deallocate (pr)
+          allocate (pr(size(ps%s(s1)%m, 1), size(ps%s(s2)%m, 1)))
+          pr = matmul(ps%s(s1)%m, transpose(ps%s(s2)%m))
+          ! coupling order [J_s, (J_a l_r) G]
+          pr = pr * phase((2 * lrp + twoJap - twoGp) / 2 + (2 * lr + twoJa - twoG) / 2)
+          do L = abs(lrp - lr), min(lrp + lr, lmaxq), 2
+            ry = redy3(lrp, L, lr) * phase((lr - lrp - L) / 2)
+            if (ry == 0.0_dp) cycle
+            call radpoly(nrp, lrp, nr, lr, L, d, np)
+            do kk = 0, twoJ
+              if (.not. tri(twoGp, twoG, 2 * kk)) cycle
+              c1 = phase((twoJs + twoG + twoJ + 2 * kk) / 2) * (twoJ + 1) * sixj(twoGp, twoJ, twoJs, twoJ, twoG, 2 * kk) &
+                   * sqrt(real((twoGp + 1) * (2 * kk + 1) * (twoG + 1), dp))
+              if (c1 == 0.0_dp) cycle
+              do K = abs(twoJap - twoJa) / 2, (twoJap + twoJa) / 2
+                if (.not. tri(2 * K, 2 * L, 2 * kk)) cycle
+                c2 = ninej(twoJap, twoJa, 2 * K, 2 * lrp, 2 * lr, 2 * L, twoGp, twoG, 2 * kk) * sqrt(2.0_dp * K + 1.0_dp)
+                if (c2 == 0.0_dp) cycle
+                ib = idx(cap, ca, K, L, kk, its)
+                f = c1 * c2 * ry
+                do ip = 0, np - 1
+                  if (d(ip) == 0.0_dp) cycle
+                  rq%b(ib)%c(ob + 1:ob + size(pr, 1), ok + 1:ok + size(pr, 2), ip) = &
+                    rq%b(ib)%c(ob + 1:ob + size(pr, 1), ok + 1:ok + size(pr, 2), ip) + (f * d(ip)) * pr
+                end do
+              end do
+            end do
+          end do
+        end do
+      end do
+    end do
+    !$omp end parallel do
+    t2 = omp_get_wtime()
+    nel = 0
+    do ib = 1, rq%nb
+      nel = nel + size(rq%b(ib)%c, kind=i8)
+    end do
+    write (*, '(a,i2,a,i7,a,f9.3,a,a,f7.2,a,f7.2)') '    rho_', na, '(q): ', rq%nb, ' blocks (K, L, k, T_s), moments', nel * 8.0_dp / 1.0e9_dp, ' GB', &
+      '; seconds: blocks', t1 - t0, ', moments', t2 - t1
+    ! trim trailing zero moments
+    do ib = 1, rq%nb
+      np = rq%b(ib)%np
+      do while (np > 1)
+        if (any(rq%b(ib)%c(:, :, np - 1) /= 0.0_dp)) exit
+        np = np - 1
+      end do
+      if (np < rq%b(ib)%np) then
+        rq%b(ib)%c = rq%b(ib)%c(:, :, 0:np - 1); rq%b(ib)%np = np
+      end if
+    end do
+    ! remove the blocks that stayed zero; the moments are moved, not copied (they can fill half of the memory)
+    nb = 0
+    do ib = 1, rq%nb
+      if (.not. any(rq%b(ib)%c /= 0.0_dp)) cycle
+      nb = nb + 1
+      if (nb < ib) call blk_move(rq%b(ib), rq%b(nb))
+    end do
+    if (nb < rq%nb) then
+      block
+        type(rqblk), allocatable :: keep(:)
+        allocate (keep(nb))
+        do ib = 1, nb
+          call blk_move(rq%b(ib), keep(ib))
+        end do
+        call move_alloc(keep, rq%b)
+      end block
+    end if
+    rq%nb = nb
+  contains
+    subroutine blk_move(from, to)
+      type(rqblk), intent(inout) :: from, to
+      to%cb = from%cb; to%ck = from%ck; to%K = from%K; to%L = from%L; to%kk = from%kk; to%twoTs = from%twoTs; to%np = from%np
+      call move_alloc(from%c, to%c)
+    end subroutine blk_move
+    real(dp) function redy3(lp, lk, l0) result(y)
+      integer, intent(in) :: lp, lk, l0
+      y = phase(lk) * sqrt((2 * lp + 1) * (2 * lk + 1) / (4.0_dp * pi)) * cgc(2 * lp, 0, 2 * lk, 0, 2 * l0, 0)
+    end function redy3
+  end subroutine rhoq_moments
+
+  !> perm sorted by key(perm) (stable insertion of a merge sort)
+  recursive subroutine sort_perm(key, perm)
+    integer(i8), intent(in) :: key(:)
+    integer, intent(inout) :: perm(:)
+    integer, allocatable :: tmp(:)
+    integer :: n, m, i, j, k
+    n = size(perm)
+    if (n <= 1) return
+    m = n / 2
+    call sort_perm(key, perm(1:m)); call sort_perm(key, perm(m + 1:n))
+    allocate (tmp(n)); i = 1; j = m + 1; k = 0
+    do while (i <= m .and. j <= n)
+      k = k + 1
+      if (key(perm(j)) < key(perm(i))) then
+        tmp(k) = perm(j); j = j + 1
+      else
+        tmp(k) = perm(i); i = i + 1
+      end if
+    end do
+    tmp(k + 1:k + m - i + 1) = perm(i:m); k = k + m - i + 1
+    tmp(k + 1:k + n - j + 1) = perm(j:n)
+    perm = tmp
+  end subroutine sort_perm
+
+  !> R^{K L k}(q) of block ib
+  subroutine rhoq_eval(rq, ib, q, r)
+    type(rqset), intent(in) :: rq
+    integer, intent(in) :: ib
+    real(dp), intent(in) :: q
+    real(dp), allocatable, intent(out) :: r(:, :)
+    real(dp) :: s, y
+    integer :: ip
+    s = q * rq%scale; y = 0.25_dp * s * s
+    associate (b => rq%b(ib))
+      r = b%c(:, :, b%np - 1)
+      do ip = b%np - 2, 0, -1
+        r = r * y + b%c(:, :, ip)
+      end do
+      r = r * (exp(-y) * s**b%L)
+    end associate
+  end subroutine rhoq_eval
+
+  !> Scalar form factor <exp(i q.(R_a - R))> (rank 0)
+  real(dp) function rhoq_ff(tw, rq, q) result(f)
+    type(tower), intent(in) :: tw
+    type(rqset), intent(in) :: rq
+    real(dp), intent(in) :: q
+    real(dp), allocatable :: r(:, :)
+    integer :: ib, i
+    f = 0.0_dp
+    do ib = 1, rq%nb
+      associate (b => rq%b(ib))
+        if (b%K /= 0 .or. b%L /= 0 .or. b%kk /= 0 .or. b%cb /= b%ck) cycle
+        call rhoq_eval(rq, ib, q, r)
+        do i = 1, size(r, 1)
+          f = f + sqrt(4.0_dp * pi) * sqrt(real(tw%lev(rq%n)%c(b%cb)%twoJ + 1, dp) / (rq%twoJ + 1)) * r(i, i)
+        end do
+      end associate
+    end do
+  end function rhoq_ff
+
+  !> File: int32 27183, 1, A, n, twoJ, par, twoT, twoMT, ntot, nch, nb;  float64 omega, b, scale, E;
+  !>       per channel of level n: int32 twoJ, par, twoT, d;
+  !>       per block: int32 cb, ck, K, L, k, twoTs, np;  float64 C(d_cb, d_ck, np)   (C_p, p = 0 .. np-1)
+  subroutine rhoq_write(fn, tw, rq, par, twoT, twoMT, omega, b, e0)
+    character(*), intent(in) :: fn
+    type(tower), intent(in) :: tw
+    type(rqset), intent(in) :: rq
+    integer, intent(in) :: par, twoT, twoMT
+    real(dp), intent(in) :: omega, b, e0
+    integer :: u, ic, ib
+    open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
+    write (u) int([27183, 1, rq%A, rq%n, rq%twoJ, par, twoT, twoMT, tw%ntot, tw%lev(rq%n)%nch, rq%nb], 4)
+    write (u) omega, b, rq%scale, e0
+    do ic = 1, tw%lev(rq%n)%nch
+      write (u) int([tw%lev(rq%n)%c(ic)%twoJ, tw%lev(rq%n)%c(ic)%par, tw%lev(rq%n)%c(ic)%twoT, tw%lev(rq%n)%c(ic)%d], 4)
+    end do
+    do ib = 1, rq%nb
+      associate (bb => rq%b(ib))
+        write (u) int([bb%cb, bb%ck, bb%K, bb%L, bb%kk, bb%twoTs, bb%np], 4); write (u) bb%c
+      end associate
+    end do
+    close (u)
+  end subroutine rhoq_write
+end module rhoq
