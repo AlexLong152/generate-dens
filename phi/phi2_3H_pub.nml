@@ -1,5 +1,0 @@
-&dens
- wffile = '../run/output/sms450_3H_pub_full.wf', outfile = 'phi2_3H_pub_dens.bin', phifile = 'Phi2_sms450_3H_pub.bin',
- omega_fm = 0.0, theta_rad = 0.0, jdens = 99, np3a = 20, np3b = 6, p3a = 1.0, p3b = 4.0, p3c = 10.0, nth = 8, nph = 16,
- write_rho2 = .false., rho2_diag = .false.
-/

@@ -3,7 +3,7 @@
 !>
 !> The operator given to the cluster carries exp(i q.(R_a - R)), R_a - R = ((A-n)/A) rho, rho = R_a - R_s (cluster
 !> relative to the spectators).  It acts on the oscillator state (n_r l_r) of rho only.  Reduced densities, with the
-!> conventions of ../../he4/src/ind2n.f90 (pair -> cluster state a, spectator gamma -> s, Ic -> G, l_y -> l_r):
+!> conventions of ../../hobasis/src/ind2n.f90 (pair -> cluster state a, spectator gamma -> s, Ic -> G, l_y -> l_r):
 !>
 !>   R^{K L k}_{T_s}(a', a; q) = sum Phi'(a') Phi(a) (-1)^(J_s+G+J+k) (2J+1) {G' J J_s; J G k} G'^ k^ G^
 !>        {J_a' J_a K; l_r' l_r L; G' G k} K^ <l_r'||Y_L||l_r> (-1)^((l_r-l_r'-L)/2) (-1)^(n_r+n_r')

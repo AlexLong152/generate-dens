@@ -1,7 +1,0 @@
-&run
-  provider = 'he4'
-  wf = 'output/wf_4He_sC_om32_N16.bin'
-  jdens = 5
-  dump = 'densfiles/dumps/4He_srg_050_180.bin'
-  checkswap = .true.
-/

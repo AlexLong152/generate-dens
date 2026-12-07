@@ -1,3 +1,0 @@
-&run ma=6, twoJ=2, par=0, twoT=0, twoMT=0, ntot=8, nact=3, omega=18, wcoul=0.3333333333333333,
- fpot='../he4/output/vnn_sms450_fine_4He_srg1.88.bin',
- srg1='none', srg3='none', out='output/scan/li6_om18' /

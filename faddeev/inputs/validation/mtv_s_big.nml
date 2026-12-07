@@ -1,3 +1,0 @@
-&input
-  nucleus = '3H', hb2m_in = 41.47, e1 = -7.0, e2 = -7.5, full_wf = .false., pot = 'MTV', j12max = 1, l12max = 0, np1 = 60, np2 = 30, pa = 1.0, pb = 10.0, pc = 80.0, nq1 = 60, nq2 = 20, qa = 1.0, qb = 8.0, qc = 40.0, nx = 32
-/

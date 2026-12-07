@@ -6,8 +6,8 @@ basis or Hamiltonian; `phi3_dens` then gives ρ₃(q), Φ₂ = SᵀΦ₃, ρ₂(
 the other amplitudes are one transposed step each. The idea and its algebra are in `IDEA.md`.
 
 The route it replaced on 5 Dec 2026 goes through the wave function of all six nucleons and the chain
-Φ₁ → Φ₂ → Φ₃. It is in `../inductiveN` and is called the inductive route below. It is the reference for the tests
-here.
+Φ₁ → Φ₂ → Φ₃. It is called the inductive route below and is the reference for the tests here. Its code
+(`inductiveN/`) was removed from the repository on 7 Dec 2026; `../inductiveApproach/` describes it.
 
 At every N cut the energy, and at N ≤ 8 and N ≤ 10 the stored Φ₃ of the inductive route, are reproduced to
 rounding. N ≤ 10 (N_max 8) takes 51 s and 1.7 GB from scratch, against 19.5 min and 54 GB on the inductive route.
@@ -17,7 +17,12 @@ Compton cross section computed from them (below).
 
 ## What is in this folder
 
-The modules that both routes use are here; `../inductiveN` compiles them from `src/`.
+Since 7 Dec 2026 the folder holds what `../generateDens.py` runs. Removed then, and
+in the history of the repository (`git log --diff-filter=D --name-only -- directphi inductiveN`): the test program `tower_test`, the
+folders `checks/`, `exchange/` and `input/` (example namelists), the scripts `compare.sh`, `run_compton2n.sh`,
+`run_guard.sh`, `run_timing.sh`, `run_watch.sh`, and the tools `count_states.py`, `compare_towers.py`,
+`compare_srg.py`, `compare_rho2q.py`, `check_rhoq_pairs.py`. The sections below name them where the numbers were
+made with them.
 
 | file | content |
 |---|---|
@@ -31,16 +36,14 @@ The modules that both routes use are here; `../inductiveN` compiles them from `s
 | `src/rho3_export.f90` | natural states of ρ₃ with the SRG transformation undone, ρ₃(q) between them (files of `INTERFACE.md`) |
 | `src/rho2_from3.f90` | pair density inside the transformed triples |
 | `src/a3_srg_t.f90`, `src/srg_dp.f90`, `run_srg_om.sh` | three-nucleon SRG in the oscillator basis; files `output/om<ħω>/` |
-| `src/tower_test.f90`, `tools/count_states.py`, `tools/compare_towers.py` | tests of the tables against the exact numbers of states |
-| `tools/` | readers and checks of the density files, conversion to the layout of the two-nucleon files |
-| `run_rho2.sh`, `run_compton2n.sh` | two-nucleon density file at one angle; Compton run on the filed densities |
-| `run_timing.sh` | the whole chain from nothing, every step timed (table of `../README.md`) |
-| `checks/`, `compare.sh` | comparison of the two routes |
-| `exchange/` | the exchange operator between the two triples from three-nucleon tables only (not used by the solver) |
+| `tools/read_rhoq.py`, `tools/rhoq_to_rd.py`, `tools/combine_2n_tables.py` | reader of the moment files; conversion to the layout of the two-nucleon files (called by `run_rho2.sh`) |
+| `tools/read_rho3.py`, `tools/check_rho3q.py`, `tools/rho3q_at.py` | reader and checks of the files of `INTERFACE.md`; ρ₃ at one kinematic point |
+| `run_rho2.sh` | two-nucleon density file at one angle |
+| `IDEA.md`, `INTERFACE.md` | the idea and its algebra; the files for three-nucleon operators |
 
 Also needed: the modules `kinds`, `quadrature`, `angmom` of `../faddeev/src`, `fastla`, `ho_lib`, `pairme`,
-`a3basis` of `../he4/src` and `srg_flow` of `../srg/src` (compiled from their place), the NN potential in the
-oscillator basis and the programs `a3_tnf` and `rho2_ind` of `../he4`.
+`a3basis` of `../hobasis/src` and `srg_flow` of `../srg/src` (compiled from their place), the NN potential in the
+oscillator basis and the programs `a3_tnf` and `rho2_ind` of `../hobasis`.
 
 ## What the program does
 
@@ -82,8 +85,12 @@ route.
 ## How to run
 
     make
-    ./phi3_solve input/li6_om24_N4_dense.nml      # dense test (N <= 2, 4, 6)
-    ./run_watch.sh input/li6_om24_N10.nml output/li6_om24_N10.log   # Lanczos, 12 threads, stopped above 19 GB / 30 min
+    python3 ../generateDens.py phi 6Li --Nmax 8      # writes the namelists and runs phi3_solve and phi3_dens
+    ./phi3_solve NAMELIST                             # by hand
+
+`generateDens.py` keeps its namelists and logs in `6Li-output/work/<parameters>/` (`solve.nml`, `dens12.nml`,
+`dens3.nml`); they are the examples for runs by hand. The namelists `input/…` named in the sections below were
+removed.
 
 Namelist `&run`:
 
@@ -92,7 +99,7 @@ Namelist `&run`:
 | `ma`, `twoJ`, `par`, `twoT` | the nucleus |
 | `ntot` | N cut |
 | `omega`, `wcoul` | oscillator energy in MeV; weight of the Coulomb force in the isospin-1 pairs (1/3 for T = 0) |
-| `fpot` | NN potential in the oscillator basis (`../he4/output/vnn_sms450_fine_4He_srg1.88.bin`) |
+| `fpot` | NN potential in the oscillator basis (`../hobasis/output/vnn_sms450_fine_4He_srg1.88.bin`) |
 | `srg1`, `srg3` | prefixes of the three-nucleon SRG files for T₃ = 1/2 and 3/2 (`output/om24/srg3_T1`, `output/om24/srg3_T3`, written by `run_srg_om.sh`) |
 | `cfpdir`, `towerdir` | caches of the three- and four-nucleon tables, `output/cfp` and `output/tower`. Never a tower folder of `../inductiveN/output`: the five-nucleon tables there refer to their own four-nucleon states |
 | `out` | prefix of the output files |

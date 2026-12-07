@@ -1,8 +1,0 @@
-&run
-  provider = 'faddeev'
-  wf = '../run/output/sms450_3He_fit_full.wf'
-  jdens = 5
-  dump = 'densfiles/dumps/3He_132_60.bin'
-  homega = 28.0
-  nho = 30
-/

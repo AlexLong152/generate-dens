@@ -1,5 +1,10 @@
 # faddeev: momentum-space Faddeev solver for ³H and ³He
 
+**In this folder since 7 Dec 2026:** the solver (`src/`, `Makefile`). The test programs, the scripts, the check
+scripts and the inputs of the benchmark and validation runs were removed and are
+in the history of the repository (`git log --diff-filter=D --name-only -- faddeev`). The sections below are the record of the
+equations and of the validation made with them.
+
 Bound state of three nucleons (J = 1/2, positive parity) from the Faddeev equation in the partial-wave basis of
 `../SPEC.md` Sec. 2, with charge-dependent NN forces (total isospin 1/2 and 3/2), the pp Coulomb force and a hook
 for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
@@ -8,7 +13,7 @@ for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
 
 | File | Content |
 |---|---|
-| `src/kinds.f90`, `quadrature.f90`, `angmom.f90` | copies from `inductiveN/testSuite/src/` (Gauss-Legendre, `radial_mesh`, Clebsch-Gordan, Y_lm) |
+| `src/kinds.f90`, `quadrature.f90`, `angmom.f90` | Gauss-Legendre, `radial_mesh`, Clebsch-Gordan, Y_lm (copies from the test suite of the earlier project; also compiled into `../srg`, `../hobasis`, `../directphi`) |
 | `src/interp.f90` | local interpolation on the momentum meshes |
 | `src/channels.f90` | pair blocks, three-nucleon channels, explicit spin and isospin functions, recoupling |
 | `src/potential.f90` | NN potential: built-in models, file of SPEC Sec. 3, Coulomb force, two-body diagnostics |
@@ -17,20 +22,21 @@ for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
 | `src/observ.f90` | L-S probabilities, radii, wave-function file |
 | `src/tnf_dummy.f90` | dummy `tnf_mod` (SPEC Sec. 5) for testing the hook |
 | `src/fad3n.f90` | main program |
-| `src/test_perm.f90`, `test_coul.f90`, `write_testpot.f90` | tests (permutation operator; matrix elements; potential file from a built-in model) |
-| `Makefile`, `run.sh`, `validate.sh` | build; one run; all validation runs |
-| `run_sms.sh`, `run_sms_nnfiles.sh`, `run_tnf_smoke.sh` | workflow with the SMS potential file; runs with the files of `../nn/data`; smoke test with the three-nucleon force of `../tnf` |
-| `checks/*.py` | independent matrix elements, Hellmann-Feynman table, reader of the wave-function file, tables from logs, comparison of potential files, sign of the tensor coupling in a potential file |
-| `inputs/`, `logs/`, `output/` | inputs, logs and files of the runs quoted below (`inputs/exploratory`, `logs/exploratory`: earlier runs, not quoted) |
+| removed: `src/test_perm.f90`, `test_coul.f90`, `write_testpot.f90` | tests (permutation operator; matrix elements; potential file from a built-in model) |
+| `Makefile` | build |
+| removed: `run.sh`, `validate.sh` | one run; all validation runs |
+| removed: `run_sms.sh`, `run_sms_nnfiles.sh`, `run_tnf_smoke.sh` | workflow with the SMS potential file; runs with the files of `../nn/data`; smoke test with the three-nucleon force of `../tnf` |
+| removed: `checks/*.py` | independent matrix elements, Hellmann-Feynman table, reader of the wave-function file, tables from logs, comparison of potential files, sign of the tensor coupling in a potential file |
+| removed: `inputs/` | inputs of the runs quoted below (the production inputs are `../run/inputs/sms450_<nuc>_<set>.nml`) |
 
 ## Build and run
 
-    make                               # fad3n, test_perm, test_coul, write_testpot
-    ./run.sh inputs/NAME.nml           # one run with 12 threads, log in logs/NAME.log
-    ./validate.sh [section ...]        # validation runs: perm coul mt rsc opeg iso hf tnf file
-    ./run_sms.sh [450|500] [ppset]     # SMS N4LO+ from the potential file (see below)
-    ./run_sms_nnfiles.sh [450|500]     # j12max = 5 with the potential files of ../nn/data
-    ./run_tnf_smoke.sh                 # smoke test with the three-nucleon force of ../tnf
+    make OBJ_DIR=build_tnf SUFFIX=_tnf TNF_SRC=../tnf/src/tnf_mod.f90 fad3n_tnf    # with the force of ../tnf
+    make                                               # fad3n, with the dummy three-nucleon force
+    cd ../run; ../faddeev/fad3n_tnf inputs/sms450_3He_fit.nml     # production run, files in ../run/output
+
+`../generateDens.py build` and `../generateDens.py phi 3He` do the first and the third. The scripts `run.sh`,
+`validate.sh`, `run_sms.sh`, `run_sms_nnfiles.sh` and `run_tnf_smoke.sh` named below are among the removed files.
 
 The program caps the number of threads at 12.
 

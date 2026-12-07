@@ -37,11 +37,6 @@ results/
 !**/output/**/README.md
 !**/output/**/*.sh
 
-# --- downloaded densities and lists made from them: only the scripts are tracked
-/densfiles/**
-!/densfiles/*.py
-/he4/densfiles/
-
 # --- downloaded papers and their sources (copyrighted; local reference only)
 /sources/
 
@@ -53,7 +48,7 @@ CLAUDE.md
 # --- amplitudes and densities written by generateDens.py: one folder per nucleus (default ./{nucName}-output)
 /*-output/
 
-# --- LaTeX build files of the notes (directphi.tex, inductiveApproach/)
+# --- LaTeX build files of the notes (doc/, inductiveApproach/)
 *.aux
 *.bbl
 *.bcf
@@ -63,3 +58,9 @@ CLAUDE.md
 *.run.xml
 *.synctex.gz
 *.toc
+
+# --- doc/: the note on the method; only its LaTeX sources (.tex, .bib) and the PDF are tracked
+/doc/*
+!/doc/*.tex
+!/doc/*.bib
+!/doc/*.pdf

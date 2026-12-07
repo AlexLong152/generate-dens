@@ -1,5 +1,5 @@
 !> Two-nucleon density of the pair 1 2 inside the triple 1 2 3, from the three-nucleon density between the states of
-!> rho3_export (INTERFACE.md), at one momentum transfer q, written as a reduced-density file of ../he4/rho2_ind
+!> rho3_export (INTERFACE.md), at one momentum transfer q, written as a reduced-density file of ../hobasis/rho2_ind
 !> (ind2n rd_write layout; read with rho2_ind load = ...).  With the states of the export with the transformation
 !> undone this is rho_2[U_3], the pair density of U_3^T Psi (the three-nucleon term of the back-transformation,
 !> rho_2,back = (A-2) rho_2[U_3] - (A-3) rho_2[U_2]); with the states without a transformation it equals the pair

@@ -1,5 +1,5 @@
 # construct: constructPhi and constructRho (src/construct.f90) with a command-line driver (src/main.f90).
-# The amplitudes, contractions and quadratures are the objects of ../dens (phi_rho.f90 etc.), shared with he3dens.
+# The amplitudes, contractions and quadratures are the objects of ../dens (phi_rho.f90 etc.).
 # settings of this computer (written by ../generateDens.py setup): FC, LAPACK_LIB, BLAS_LIB, MANTLE, ...
 -include ../local.env
 ifeq ($(origin FC),default)

@@ -1,3 +1,0 @@
-&input
-  nucleus = '3H', pot = 'RSC', hb2m_in = 41.47, j12max = 1, e1 = -7.0, e2 = -7.5, write_files = .false., np1 = 90, np2 = 50, pa = 1.0, pb = 12.0, pc = 200.0, nq1 = 70, nq2 = 30, qa = 1.0, qb = 8.0, qc = 60.0, nx = 40, full_wf = .false.
-/

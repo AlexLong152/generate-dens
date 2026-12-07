@@ -1,5 +1,5 @@
 """Pair density of nucl_rho (OUT_rhoq_n2.bin, qmom = .true.) at one momentum transfer q -> reduced-density file in
-   the layout of ../he4/rho2_ind (ind2n.f90 rd_write / rd_read), readable with rho2_ind 'load'.
+   the layout of ../hobasis/rho2_ind (ind2n.f90 rd_write / rd_read), readable with rho2_ind 'load'.
    rhoq_to_rd.py RHOQ_N2 Q(fm^-1) ENERGY(MeV) ANGLE(deg) Z N OUT [JD [QDIR]]
    Q: the momentum transfer of the kinematics (rho2_ind: q = 2 (energy/hbarc) sin(angle/2) without a dump; with a
    dump, the q stored in it).  JD: largest pair j written (default 5, as jdens of rho2_ind).

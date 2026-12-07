@@ -1,3 +1,0 @@
-&input
-  nucleus = '3H', pot = 'OPEG', e1 = -8.0, e2 = -7.5, write_files = .false., j12max = 2, check_h = .true., np1 = 80, np2 = 40, pa = 1.0, pb = 10.0, pc = 60.0, nq1 = 80, nq2 = 30, qa = 1.0, qb = 8.0, qc = 30.0, nx = 32
-/

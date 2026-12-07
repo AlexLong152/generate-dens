@@ -5,7 +5,7 @@
 !>   N = N_p + 2 n_x + l_x,  coupling (J_p j_x) J, (T_p 1/2) T.
 !>
 !> The columns of B are the coefficients of fractional parentage; they are the table phi_1[beta] of the paper for the
-!> cluster states beta of n nucleons.  Coordinates as in ../../he4: nucleon n has the momentum q_n = k_n in the c.m.
+!> cluster states beta of n nucleons.  Coordinates as in ../../hobasis: nucleon n has the momentum q_n = k_n in the c.m.
 !> frame of the nucleons 1 .. n, dimensionless pi_(n-1) = q_n b sqrt(n/(n-1)), oscillator functions of ho_lib
 !> (Y_lm of the momentum direction, no factors i^l).
 !>

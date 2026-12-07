@@ -1,3 +1,0 @@
-&input
-  np1 = 44, np2 = 20, pa = 1.0, pb = 7.0, pc = 35.0, meshfile = "output/pmesh_44+20_1_7_35.txt", mesh_only = .true.
-/

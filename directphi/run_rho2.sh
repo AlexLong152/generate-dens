@@ -9,22 +9,22 @@
 #   OUTDIR  default output/compton60;  CFPDIR  three-nucleon blocks for rho3_export (default output/cfp)
 #
 # Environment (defaults): ENERGY (60) photon energy in MeV, an energy of the downloaded files; OMEGA (24) oscillator
-# energy of the calculation; SRGDIR (output/om<OMEGA>) three-nucleon SRG files; UFILE (../he4/output/
+# energy of the calculation; SRGDIR (output/om<OMEGA>) three-nucleon SRG files; UFILE (../hobasis/output/
 # u_sms450_fine_4He_srg1.88.bin) transformation of the NN potential.
 #
 # Steps: rho3_export (natural states of rho_3 with the transformation undone, rho_3(q) between them; skipped
-# if PREFIX_nat_states.bin exists), tools/rhoq_to_rd.py, rho2_from3, ../he4/rho2_ind (twice),
-# tools/combine_2n_tables.py, ../he4/tools/write_2N_h5.py.  Logs and timings in OUTDIR/work-<N>-<THETA>/.
+# if PREFIX_nat_states.bin exists), tools/rhoq_to_rd.py, rho2_from3, ../hobasis/rho2_ind (twice),
+# tools/combine_2n_tables.py, ../hobasis/tools/write_2N_h5.py.  Logs and timings in OUTDIR/work-<N>-<THETA>/.
 set -e
 cd "$(dirname "$0")"
-HERE=$PWD; HE4=$(cd ../he4 && pwd)
+HERE=$PWD; HOB=$(cd ../hobasis && pwd)
 [ -f ../local.env ] && . ../local.env
 PY=${PYTHON:-python3}
 PRE=$(realpath "$1"); NT=$2; TH=$3
 OUT=$(realpath -m "${4:-$HERE/output/compton60}"); CFP=$(realpath -m "${5:-$HERE/output/cfp}")
 T3=$(printf "%03d" "$TH"); N2=$(printf "%02d" "$NT")
 EN=${ENERGY:-60}; E3=$(printf "%03d" "$EN"); OMG=${OMEGA:-24}
-SRGD=${SRGDIR:-output/om$OMG}; UF=${UFILE:-$HE4/output/u_sms450_fine_4He_srg1.88.bin}
+SRGD=${SRGDIR:-output/om$OMG}; UF=${UFILE:-$HOB/output/u_sms450_fine_4He_srg1.88.bin}
 DL=${DENSITIES_ROOT:-$(cd -P ../.. && pwd)}/densities-6Li/2Ndensities/${EN}MeV
 TMPL=$(ls $DL/twobody-6Li.${E3}MeV-${T3}deg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18.denshash=*.v2.0.h5)
 W=$OUT/work-$N2-$T3; [ "$EN" = 60 ] || W=$OUT/work-$N2-${E3}MeV-$T3
@@ -39,7 +39,7 @@ if [ ! -f ${PRE}_nat_states.bin ]; then
 fi
 
 # layout and kinematics of the downloaded file
-$PY -I $HE4/tools/dump_2N.py "$TMPL" $W/orig_dump.bin > $W/dump.log
+$PY -I $HOB/tools/dump_2N.py "$TMPL" $W/orig_dump.bin > $W/dump.log
 Q=$($PY -I -c "
 import numpy as np
 with open('$W/orig_dump.bin','rb') as f:
@@ -67,14 +67,14 @@ cat > $W/u3.nml <<EOT
  table = '$W/u3'
 /
 EOT
-( cd $HE4 && tm rho2_ind_u2 ./rho2_ind $W/back2.nml > $W/back2.log && tm rho2_ind_u3 ./rho2_ind $W/u3.nml > $W/u3.log )
+( cd $HOB && tm rho2_ind_u2 ./rho2_ind $W/back2.nml > $W/back2.log && tm rho2_ind_u3 ./rho2_ind $W/u3.nml > $W/u3.log )
 U2=$(ls $W/u2_*_backpairs.bin)
 U3=$(ls $W/u3_*_stored.bin)
 
 # back3N = 4 rho_2[U_3] - 3 rho_2[U_2], and the HDF5 file
 ( cd $HERE && $PY tools/combine_2n_tables.py 6 2 $U3 $U2 $W/back3N.bin > $W/combine.log )
 H5=$OUT/twobody-6Li.${E3}MeV-${T3}deg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax${N2}omegaH${OMG}-phi3-qrev-back3N.h5
-$PY -I $HE4/tools/write_2N_h5.py "$TMPL" $W/back3N.bin "$H5" > $W/write_h5.log
+$PY -I $HOB/tools/write_2N_h5.py "$TMPL" $W/back3N.bin "$H5" > $W/write_h5.log
 rm -f $W/u2_*_stored.bin $W/u2_*_backpairs.bin $W/u3_*_stored.bin $W/back3N.bin $W/orig_dump.bin
 cat $W/times.log
 echo "written $H5"

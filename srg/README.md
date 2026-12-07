@@ -1,5 +1,11 @@
 # SRG evolution of the NN potential and the transformation back ("SRG-and-back")
 
+**In this folder since 7 Dec 2026:** `srg_nn` (`src/srg_nn.f90`, `src/srg_flow.f90`), the evolution of the NN
+potential that the ⁶Li chain runs (`../generateDens.py`); `src/srg_flow.f90` is also compiled into
+`../directphi/a3_srg_t`. The programs `srg_deuteron`, `srg_back` and `wf_compare`, the triton test and the inputs
+were removed and are in the history of the repository (`git log --diff-filter=D --name-only -- srg`). The sections below are the record of the method and of
+its checks.
+
 Method of Sun, Le, Meißner, Nogga, arXiv:2512.15454 (supplement, Sec. I): solve the nucleus with an SRG-evolved (soft)
 interaction and recover the wave function of the bare interaction by applying the inverse transformation at the
 two-nucleon level. Here the pair is kept in the momentum basis of `../SPEC.md` instead of the oscillator basis of
@@ -15,10 +21,10 @@ NN and 3N forces "on the 3N level"). Neither exists here.
 | program | purpose |
 |---|---|
 | `srg_nn POT LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]` | evolves every block of a potential file (`../SPEC.md` Sec. 3) to λ (fm⁻¹); writes the evolved potential (same format) and the transformation U_λ |
-| `srg_deuteron POT_BARE POT_EVOLVED UFILE [TABLE]` | deuteron: bare, evolved, and evolved wave function transformed back |
-| `srg_back WF_IN UFILE WF_OUT [NPO1 NPO2 POA POB POC [POT_BARE POT_EVOLVED]]` | applies U_λ†(12) to a three-nucleon wave function (`../SPEC.md` Sec. 4) whose p mesh is that of UFILE; optional interpolation to another p mesh; energy identity as check |
-| `wf_compare A.wf B.wf` | norms, overlap, pair and single-nucleon momentum distributions of two wave functions |
-| `run_3H_density_test.sh LAMBDA [JOUT [NOMEGA]]`, `cluster_1N.py` | triton test below (densities by `../construct/construct`, nothing saved) |
+| removed: `srg_deuteron POT_BARE POT_EVOLVED UFILE [TABLE]` | deuteron: bare, evolved, and evolved wave function transformed back |
+| removed: `srg_back WF_IN UFILE WF_OUT [NPO1 NPO2 POA POB POC [POT_BARE POT_EVOLVED]]` | applies U_λ†(12) to a three-nucleon wave function (`../SPEC.md` Sec. 4) whose p mesh is that of UFILE; optional interpolation to another p mesh; energy identity as check |
+| removed: `wf_compare A.wf B.wf` | norms, overlap, pair and single-nucleon momentum distributions of two wave functions |
+| removed: `run_3H_density_test.sh LAMBDA [JOUT [NOMEGA]]`, `cluster_1N.py` | triton test below (densities by `../construct/construct`, nothing saved) |
 
 ## Equations (`src/srg_flow.f90`)
 

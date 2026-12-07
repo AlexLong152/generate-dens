@@ -500,7 +500,7 @@ contains
       call get_environment_variable('HOME', val, status=stat)
       store = '.dens-saved'; if (stat == 0 .and. len_trim(val) > 0) store = trim(val)//'/.dens-saved'
     end if
-    call get_environment_variable('INDUCTIVEN_WFDIR', val, status=stat)
+    call get_environment_variable('GENDENS_WFDIR', val, status=stat)
     if (stat == 0 .and. len_trim(val) > 0) wfdir = val
   end subroutine settings_from_environment
 

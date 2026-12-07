@@ -1,5 +1,10 @@
 # SMS N4LO+ nucleon-nucleon potential: partial-wave tables for np, pp, nn (Λ = 450, 500 MeV)
 
+**In this folder since 7 Dec 2026:** the generator (`make_vnn.py`, `smsnn.py`, `port/`, `ppnn_lecs.json`,
+`make_mesh.py`, the mesh of the Faddeev code in `data/`). The scattering code, the readers and the check,
+validation and fit scripts were removed and are in the history of the repository (`git log --diff-filter=D --name-only -- nn`).
+The sections below are the record of the conventions and of the validation made with them.
+
 Generator of the potential files of `../SPEC.md` Sec. 3 for the semilocal momentum-space regularised chiral
 potential of Reinert, Krebs, Epelbaum, EPJA 54, 86 (2018), arXiv:1711.08821 ("the paper"), at N4LO+.
 All numbers below come from the logs in `logs/`; the commands are listed in Sec. 9.
@@ -12,10 +17,10 @@ All numbers below come from the logs in `logs/`; the commands are listed in Sec.
 | `smsnn.py` | the potential: long-range functions (calls the port), partial-wave projection, contact terms, isospin |
 | `port/` | unmodified copy of the np Python port (`sms_chiral_potential.py`, `constants.py`, the two files of np constants, `LICENSE` (MIT, BUQEYE 2022), `SHA256SUMS`) |
 | `ppnn_lecs.json` | refitted 1S0 constants of pp and nn, sets `default`, `lo`, `hi` (written by `fit_pp_nn.py`) |
-| `nnscatt.py`, `fast1s0.py` | deuteron, K matrix, phase shifts, Vincent-Phatak matching for pp, effective-range expansion |
-| `make_mesh.py` | mesh file from `radial_mesh` of `inductiveN/testSuite/src/quadrature.f90` |
-| `read_vnn.py`, `read_vnn.f90` (+ `Makefile`) | readers of the potential file; both recompute the deuteron from the file |
-| `check_*.py`, `validate_*.py`, `fit_pp_nn.py`, `paper_tables.py` | checks, validation, fit, reference numbers transcribed from the TeX source of the paper |
+| removed: `nnscatt.py`, `fast1s0.py` | deuteron, K matrix, phase shifts, Vincent-Phatak matching for pp, effective-range expansion |
+| `make_mesh.py` | mesh file from the map `radial_mesh` (`smsnn.radial_mesh`, the same as in `../faddeev/src/quadrature.f90`) |
+| removed: `read_vnn.py`, `read_vnn.f90` (+ `Makefile`) | readers of the potential file; both recompute the deuteron from the file |
+| removed: `check_*.py`, `validate_*.py`, `fit_pp_nn.py`, `paper_tables.py`, `sample_elements.py` | checks, validation, fit, reference numbers transcribed from the TeX source of the paper |
 | `data/mesh_44_20_1_7_35.dat` (`.weights`) | mesh `radial_mesh(44, 20, 1, 7, 35)`: 64 points, 8.52e-4 … 34.9038 fm⁻¹ |
 | `data/vnn_sms_n4lop_lam450.bin`, `data/vnn_sms_n4lop_lam500.bin` | potential files, set `default` |
 | `data/vnn_sms_n4lop_lam{450,500}_{lo,hi}.bin` | the same with the alternative pp/nn sets |
@@ -284,6 +289,8 @@ the tables here change by ≤ 1.4e-10 at the same points between the default set
 - No three-nucleon calculation was done here.
 
 ## 9. Commands (all with `python3`, run in this folder)
+
+Only `make_mesh.py` and `make_vnn.py` are still in the folder.
 
     check_port.py            > logs/check_port.log             port against smsnn: functions, kernels, matrix elements
     check_ope_projection.py  > logs/check_ope_projection.log   independent projection of the one-pion exchange

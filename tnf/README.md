@@ -4,6 +4,12 @@ Fortran 90 module `tnf_mod` that applies the three-nucleon force of Eq. (1) of a
 Phys. Rev. C 103, 054001) to a three-nucleon wave function in the partial-wave basis of `../SPEC.md` Sec. 2,
 a stand-alone driver for wave-function files of SPEC Sec. 4, and the test programs.
 
+**In this folder since 7 Dec 2026:** the module, `src/tnf_mod.f90`, which `../faddeev/Makefile` compiles into
+`fad3n_tnf` (`make OBJ_DIR=build_tnf SUFFIX=_tnf TNF_SRC=../tnf/src/tnf_mod.f90 fad3n_tnf` there). The driver, the
+transcription `tnf_literal.f90`, the test programs, `Makefile` and `run_tests.sh` were removed and are
+in the history of the repository (`git log --diff-filter=D --name-only -- tnf`). The sections below are the record of the
+operator, the method and the validation made with them. The commands were:
+
     make                         # gfortran, OpenMP; executables in bin/
     ./run_tests.sh [long]        # all tests, output with the command lines in logs/
     OMP_NUM_THREADS=12 bin/tnf_driver file.wf [lambda=450] [cD=.. cE=..]
@@ -160,16 +166,16 @@ wave-function mesh, as in a momentum-space calculation; it is symmetric to round
 | file | content |
 |---|---|
 | `src/tnf_mod.f90` | the module |
-| `src/tnf_driver.f90` | stand-alone driver for wave-function files (SPEC Sec. 4) |
-| `src/tnf_literal.f90` | Eq. (1) as printed, 8 × 8 spin and isospin matrices, six permutations; partial-wave coupling terms with general Y_lm (reference of the tests; independent of `tnf_mod`) |
-| `src/testwf.f90` | model wave function of the test suite: normalisation, projection on partial waves; a second smooth test state |
-| `src/test_radial.f90` | radial functions against numerical Fourier integrals; Bessel functions; Λ → ∞ |
-| `src/test_me.f90` | validation 1: matrix elements against the direct evaluation of Eq. (1); operator identities; Λ series |
-| `src/test_sym.f90` | validation 2: symmetries |
-| `src/test_pw.f90`, `src/test_mc.f90`, `combine_mc.py` | validations 3 and 5: model wave function in partial waves and by Monte Carlo integration; accuracy scan; timing |
-| `src/test_limits.f90` | validation 4: large cutoff, closed forms |
-| `src/kinds.f90, quadrature.f90, angmom.f90, wavefunction.f90, phi.f90` | copies from `inductiveN/testSuite/src` (`phi.f90` is not used) |
-| `Makefile`, `run_tests.sh` | build; all test runs with their command lines |
+| removed: `src/tnf_driver.f90` | stand-alone driver for wave-function files (SPEC Sec. 4) |
+| removed: `src/tnf_literal.f90` | Eq. (1) as printed, 8 × 8 spin and isospin matrices, six permutations; partial-wave coupling terms with general Y_lm (reference of the tests; independent of `tnf_mod`) |
+| removed: `src/testwf.f90` | model wave function of the test suite: normalisation, projection on partial waves; a second smooth test state |
+| removed: `src/test_radial.f90` | radial functions against numerical Fourier integrals; Bessel functions; Λ → ∞ |
+| removed: `src/test_me.f90` | validation 1: matrix elements against the direct evaluation of Eq. (1); operator identities; Λ series |
+| removed: `src/test_sym.f90` | validation 2: symmetries |
+| removed: `src/test_pw.f90`, `src/test_mc.f90`, `combine_mc.py` | validations 3 and 5: model wave function in partial waves and by Monte Carlo integration; accuracy scan; timing |
+| removed: `src/test_limits.f90` | validation 4: large cutoff, closed forms |
+| removed: `src/kinds.f90, quadrature.f90, angmom.f90, wavefunction.f90, phi.f90` | copies from the test suite of the earlier project; the module is now compiled with `kinds`, `quadrature`, `angmom` of `../faddeev/src` |
+| removed: `Makefile`, `run_tests.sh` | build; all test runs with their command lines |
 | `logs/` | output of the runs quoted below (first line of each log: the command) |
 
 ## 5. Validation

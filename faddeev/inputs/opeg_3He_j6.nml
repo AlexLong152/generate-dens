@@ -1,7 +1,0 @@
-&input
-  nucleus = '3He', pot = 'OPEG',
-  j12max = 6, t32 = .true.,
-  np1 = 44, np2 = 20, pa = 1.0, pb = 7.0, pc = 35.0,
-  nq1 = 52, nq2 = 12, qa = 1.0, qb = 5.0, qc = 18.0, nx = 24,
-  e1 = -8.0, e2 = -7.5, prefix = 'output/opeg', full_wf = .true., check_h = .true., check3d = 20, prefix = 'output/opeg_3He_j6'
-/

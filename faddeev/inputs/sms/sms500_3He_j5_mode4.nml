@@ -1,3 +1,0 @@
-&input
-  nucleus = '3He', pot = 'FILE', potfile = 'output/vnn_sms500_44+20_1_7_35.bin', t32 = .true., coulomb = .true., e1 = -8.0, e2 = -7.5, check_h = .true., check3d = 50, j12max = 5, write_files = .false., full_wf = .false., np1 = 44, np2 = 20, pa = 1.0, pb = 7.0, pc = 35.0, nq1 = 52, nq2 = 12, qa = 1.0, qb = 5.0, qc = 18.0, nx = 24, interp_mode = 4
-/

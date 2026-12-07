@@ -1,5 +1,13 @@
 # constructPhi and constructRho
 
+**In this folder since 7 Dec 2026:** the module, the driver and `write_densfiles.py`; the kernels are the modules
+of `../dens/src`, which `make` compiles (`../dens/compare.py` is the reader of the `--out` files).
+`../generateDens.py density 3He` runs the driver. Removed, and in the history of the repository (`git log --diff-filter=D --name-only -- construct dens run densfiles`):
+the program `he3dens` and the scripts of `../dens` (`deviation.py`, `run_onebody.py`, …),
+`run_inductive.sh`, `run_timing.sh`, the Faddeev inputs with more pair states (`fitj*`) and the folder
+`densfiles/` with the downloaded one-nucleon files. The sections below name them where the numbers were made
+with them.
+
 Amplitudes Φ and densities ρ_n of ³He and ³H for given kinematics. Fortran module `construct_mod`
 (`src/construct.f90`) with a command-line driver (`src/main.f90`, executable `construct`); `make` builds both.
 
@@ -30,8 +38,8 @@ Two ways to generate Φ (module variable `route`): `classic` (default; eq. (unco
   (`wfset = 'pub'` for the other set, `../phi/README.md`).
 - Sixth argument of `constructRho` (`--n`): number of active nucleons, 1 or 2 (A = 3).
 - `save` (`--save`): logical, default `.false.`. Nothing is written to the store unless it is set.
-- `--out FILE`: densities in the layout of `he3dens`, for `../dens/compare.py` and
-  `write_densfiles.py` (this folder).
+- `--out FILE`: densities in the layout read by `../dens/compare.py` and `write_densfiles.py` (this folder); it
+  was the layout of the earlier program `he3dens`.
 
 ## Integration over p⃗_3
 
@@ -94,8 +102,8 @@ mt3 = M_T − mt12; p⃗_3 = `p3(ip3)` × `dir(:, direction)`. Meshes `p3, w3, d
 between different mt12. Primed = outgoing. Both are normalised to the norm of the wave function at q = 0, as the
 downloaded files are.
 
-Φ on a shell of p3 and the contribution of a shell to each density come from `../dens/src/phi_rho.f90`; `he3dens`
-uses the same routines shell by shell without keeping Φ. ρ_2 is the contraction of the same array as ρ_1, with the
+Φ on a shell of p3 and the contribution of a shell to each density come from `../dens/src/phi_rho.f90`; the earlier
+program `he3dens` used the same routines shell by shell without keeping Φ. ρ_2 is the contraction of the same array as ρ_1, with the
 indices regrouped; no successor step is computed (for A = 3 with single-nucleon spectator states it is a
 relabelling, test procedure of the paper, step 3).
 
@@ -121,7 +129,8 @@ The successor step, eq. (succ) of the paper, carried out explicitly (`../dens/sr
 For a totally antisymmetric state the result is the classic array. With a truncated set of pair states β it differs
 from it by the missing states (paper, "Forms of the successor", (c)): the wave-function file holds the pair states with
 j12 ≤ 5 (norm 0.99956), and the successor step needs those above. Files with more pair states for the same bound
-state: `../run/inputs/sms450_3He_fitj{6,7,8,10}.nml` (solver output `jout`; 6 s each), used with `--wfset fitj10`;
+state: inputs `sms450_3He_fitj{6,7,8,10}.nml` of the Faddeev code (removed; solver output `jout`, 6 s each), used with
+`--wfset fitj10`;
 the densities keep the pair partial waves j12 ≤ `jdens` = 5 of the downloaded files.
 
 `make -C ../dens check-successor [WF=file] [JDENS=5]` (reduced mesh of 13 × 26 spectator momenta):

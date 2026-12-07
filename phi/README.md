@@ -1,5 +1,12 @@
 # Amplitudes Φ of ³He and ³H (SMS N⁴LO⁺ 450 MeV + N²LO 3NF + Coulomb)
 
+**In this folder since 7 Dec 2026:** `phi_io.py`. `python phi_io.py pack WFFILE OUT.h5 NUCLEUS SET` writes the Φ_3
+file described below from a wave function of `../faddeev`; `../generateDens.py phi` calls it and keeps the result
+inside the stored Φ of the nucleus. `phi_io.read_phi3` and `phi_io.read_phi2` read the two formats. The script
+`make_phi.sh`, which also wrote the Φ_2 files through the program `he3dens`, was removed with that program; both
+are in the history of the repository (`git log --diff-filter=D --name-only -- phi dens`). The sections below are
+the record of the files and of their checks.
+
 Written by `./make_phi.sh` from the wave functions `../run/output/sms450_<nuc>_<set>_full.wf`
 (`<nuc>` = `3He`, `3H`; all 62 channels with j12 ≤ 5, T = 1/2 and 3/2). Two sets:
 

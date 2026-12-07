@@ -27,7 +27,7 @@ evolved Hamiltonian has been transformed back with the three-nucleon U (|a, bare
 without a transformation file (J_a ≥ 11/2), written as it is. `occ`: weight of a natural state summed over MT_a
 (mode `nat`), or −1 (mode `full`).
 
-Basis functions (conventions of `../he4/src/ho_lib.f90`, `a3basis.f90`):
+Basis functions (conventions of `../hobasis/src/ho_lib.f90`, `a3basis.f90`):
 
     φ_nlm(k) = β^(3/2) R_nl(k β) Y_lm(k̂),   R_nl(x) = sqrt(2 n!/Γ(n+l+3/2)) x^l exp(−x²/2) L_n^(l+1/2)(x²)
 
@@ -48,10 +48,10 @@ equal, ρ(a', a; MT_a) = ρ(a', a)/(2 T_a + 1), so an isovector operator gives z
 
 ## `PREFIX_rho3q.bin` — density at momentum transfer q, operators of any rank
 
-Written by `rho3_export … nat EPS - RHOQ` from `OUT_rhoq_n3.bin` of `phi3_dens` or of `../inductiveN/nucl_rho` (`qmom = .true.`), between the
+Written by `rho3_export … nat EPS - RHOQ` from `OUT_rhoq_n3.bin` of `phi3_dens` (`qmom = .true.`), between the
 states of `PREFIX_states.bin` **of the same export** (the signs of the states are not fixed between exports).
 q is the momentum given to the three nucleons; their centre of mass relative to that of the nucleus is shifted,
-exp(i q·(R₃ − R)). Reduced densities, conventions of the two-body files of `../he4/rho2_ind` (`src/ind2n.f90`:
+exp(i q·(R₃ − R)). Reduced densities, conventions of the two-body files of `../hobasis/rho2_ind` (`src/ind2n.f90`:
 pair → three-nucleon state a, spectator pair → spectator cluster with isospin T_s):
 
     ρ^{M'M}(a' M_a' MT_a, a M_a MT_a; q) = Σ_{K L k} (−1)^(J_a−M_a) <J_a' M_a' J_a −M_a|K κ> 4π (−1)^L
@@ -87,23 +87,28 @@ the number of states (432 or 932) if O(q) is applied to each state once, not wit
 `rho3q_at.py PREFIX Q ENERGY ANGLE OUT`: R^{KLk}_{T_s}(a′, a; q) evaluated at q, layout as `_rho3q.bin` with magic
 27185, header `float64 omega, b, q, energy, angle, E`, blocks `int32 cb, ck, K, L, k, twoT_s; float64 R(nst_cb, nst_ck)`.
 Use with the states file of the same prefix. At 60 MeV, 125° (q = 0.5394158690544838 fm⁻¹, as in the downloaded ⁶Li
-two-body file), `../inductiveN/output/compton60/`: `threebody-6Li.060MeV-125deg.Nmax08omegaH24-{nat,evo}.rho3.bin` with
+two-body file), made with the earlier code: `threebody-6Li.060MeV-125deg.Nmax08omegaH24-{nat,evo}.rho3.bin` with
 `threebody-6Li.Nmax08omegaH24-{nat,evo}.states.bin` (also Nmax06); `nat`: SRG transformation undone, `evo`: states of
 the evolved Hamiltonian (like the two-body files there and the downloaded ones). Check: <exp(i q·(R₃ − R))> =
 0.9611391420 (N_max 8).
 
 ## Files (SMS N⁴LO⁺ 450 + N²LO three-nucleon force, SRG λ = 1.88 fm⁻¹ at the three-nucleon level; ħω = 32 MeV where none is given)
 
+`run_rho2.sh` calls `rho3_export`; run through `../generateDens.py density 6Li --angles …` it leaves the pair in
+the work folder, `6Li-output/work/<parameters>/li6_nat_{states,rho3q}.bin`. The files of the table were made
+before 7 Dec 2026; those under `inductiveN/output` came from the code of the inductive route, which is no longer
+in the repository, and are not written by the present programs.
+
 | prefix | nucleus | states |
 |---|---|---|
-| `../inductiveN/output/li6_Nmax6_nat` | ⁶Li, J = 1⁺, T = 0, N ≤ 8 (N_max = 6), E = −25.4814 MeV | 432 natural states in 23 channels, 29 MB |
-| `../inductiveN/output/li6_om24_Nmax6q_nat` | ⁶Li, ħω = 24 MeV, N ≤ 8 (N_max = 6), E = −27.1563 MeV | 432 states; `_rho3q.bin` 71 MB (4781 blocks, ≤ 9 moments) |
-| `../inductiveN/output/li6_om24_Nmax6q_evo` | as `…Nmax6q_nat`, SRG transformation not undone (states of the evolved Hamiltonian; for tests against the one-nucleon density) | 432 states, 71 MB |
-| `../inductiveN/output/li6_om24_Nmax8q_nat` | ⁶Li, ħω = 24 MeV, N ≤ 10 (N_max = 8), E = −28.2550 MeV | 932 states; `_rho3q.bin` 481 MB (8651 blocks, ≤ 11 moments) |
-| `../inductiveN/output/li6_om24_Nmax8q_evo` | as `…Nmax8q_nat`, SRG transformation not undone | 932 states, 481 MB |
+| `inductiveN/output/li6_Nmax6_nat` | ⁶Li, J = 1⁺, T = 0, N ≤ 8 (N_max = 6), E = −25.4814 MeV | 432 natural states in 23 channels, 29 MB |
+| `inductiveN/output/li6_om24_Nmax6q_nat` | ⁶Li, ħω = 24 MeV, N ≤ 8 (N_max = 6), E = −27.1563 MeV | 432 states; `_rho3q.bin` 71 MB (4781 blocks, ≤ 9 moments) |
+| `inductiveN/output/li6_om24_Nmax6q_evo` | as `…Nmax6q_nat`, SRG transformation not undone (states of the evolved Hamiltonian; for tests against the one-nucleon density) | 432 states, 71 MB |
+| `inductiveN/output/li6_om24_Nmax8q_nat` | ⁶Li, ħω = 24 MeV, N ≤ 10 (N_max = 8), E = −28.2550 MeV | 932 states; `_rho3q.bin` 481 MB (8651 blocks, ≤ 11 moments) |
+| `inductiveN/output/li6_om24_Nmax8q_evo` | as `…Nmax8q_nat`, SRG transformation not undone | 932 states, 481 MB |
 | `output/compare/new_N12_nat` | ⁶Li, ħω = 24 MeV, N ≤ 12 (N_max = 10), E = −28.8506 MeV, from `phi3_solve` | 1834 states; `_rho3q.bin` 2.5 GB (13 267 blocks) |
 | `output/compare/new_N14_nat` | ⁶Li, ħω = 24 MeV, N ≤ 14 (N_max = 12), E = −29.1988 MeV, from `phi3_solve` | 3293 states; `_rho3q.bin` 10.5 GB |
-| `../inductiveN/output/he3_N20_nat` | three nucleons, J = 1/2⁺, T = 1/2, MT = +1/2, N ≤ 20, E = −8.4176 MeV (charge-averaged NN force, no Coulomb force) | 1 state, ρ = 1 |
+| `inductiveN/output/he3_N20_nat` | three nucleons, J = 1/2⁺, T = 1/2, MT = +1/2, N ≤ 20, E = −8.4176 MeV (charge-averaged NN force, no Coulomb force) | 1 state, ρ = 1 |
 
 Checks of the files with `tools/read_rho3.py`: trace 1; kinetic energy from the files with the transformation
 switched off (`rho3_export … none none …`) equal to that of the wave function (³He 27.518828, ⁶Li 103.518025 MeV);

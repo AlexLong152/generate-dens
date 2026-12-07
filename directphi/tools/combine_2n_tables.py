@@ -1,5 +1,5 @@
 """Back-transformed two-nucleon density with three-nucleon clusters, as a table of rho2_ind (layout of
-../he4/tools/write_2N_h5.py):  rho_back = (A-2) rho_2[U_3] - (A-3) rho_2[U_2]  (as he4/rho2_ind 'back3N').
+../hobasis/tools/write_2N_h5.py):  rho_back = (A-2) rho_2[U_3] - (A-3) rho_2[U_2]  (as hobasis/rho2_ind 'back3N').
   combine_2n_tables.py A JMAX TABLE_U3 TABLE_U2 OUT
 TABLE_U3: rho2_ind table (load) of the pair density inside the transformed triples (rho2_from3, pair j <= JMAX).
 TABLE_U2: rho2_ind table 'backpairs' of the same kinematics.  Entries with a pair j > JMAX (outgoing or incoming)

@@ -1,9 +1,9 @@
 # Direct solution for the amplitude Phi_n (README.md): tables of antisymmetric states, the Hamiltonian h_3 of three
 # nucleons, the step between Phi_n and Phi_(n+1), the solver, the densities at momentum transfer q, the three-nucleon
 # SRG and the export of the natural states.
-# The modules of ../he4/src, ../faddeev/src and ../srg/src are compiled from their place and are not changed here.
+# The modules of ../hobasis/src, ../faddeev/src and ../srg/src are compiled from their place and are not changed here.
 FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument -Wno-unused-variable
-# OpenBLAS of the numpy wheel of the interpreter PYTHON (default python3; ../local.env may set it), see ../he4/Makefile
+# OpenBLAS of the numpy wheel of the interpreter PYTHON (default python3; ../local.env may set it), see ../hobasis/Makefile
 -include ../local.env
 ifeq ($(origin FC),default)
 FC = gfortran
@@ -16,7 +16,7 @@ ROOTDEF = -cpp -DGENDENS_ROOT="'$(realpath ..)'"
 LIBS   = $(OBLIB) -Wl,-rpath,$(OBDIR)
 FAD    = ../faddeev/src
 SRG    = ../srg/src
-HE4    = ../he4/src
+HOB    = ../hobasis/src
 B      = build
 BASE   = $(B)/kinds.o $(B)/quadrature.o $(B)/angmom.o $(B)/fastla.o $(B)/ho_lib.o $(B)/pairme.o $(B)/a3basis.o
 # tables and h_3; the step with its transpose (solver); the step of the chain and the densities
@@ -24,7 +24,7 @@ TAB    = $(B)/jtower.o $(B)/clusterop.o $(B)/h3mod.o
 OWN    = $(TAB) $(B)/step3.o
 DENS   = $(B)/sstep.o $(B)/rhoq.o
 
-all: phi3_solve phi3_dens rho3_export rho2_from3 a3_srg_t tower_test
+all: phi3_solve phi3_dens rho3_export rho2_from3 a3_srg_t
 
 $(B)/kinds.o: $(FAD)/kinds.f90
 	@mkdir -p $(B)
@@ -35,13 +35,13 @@ $(B)/angmom.o: $(FAD)/angmom.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/srg_flow.o: $(SRG)/srg_flow.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/fastla.o: $(HE4)/fastla.f90 $(B)/kinds.o
+$(B)/fastla.o: $(HOB)/fastla.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/ho_lib.o: $(HE4)/ho_lib.f90 $(B)/fastla.o
+$(B)/ho_lib.o: $(HOB)/ho_lib.f90 $(B)/fastla.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/pairme.o: $(HE4)/pairme.f90 $(B)/ho_lib.o $(B)/quadrature.o
+$(B)/pairme.o: $(HOB)/pairme.f90 $(B)/ho_lib.o $(B)/quadrature.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/a3basis.o: $(HE4)/a3basis.f90 $(B)/pairme.o
+$(B)/a3basis.o: $(HOB)/a3basis.f90 $(B)/pairme.o
 	$(FC) $(FFLAGS) $(ROOTDEF) -J $(B) -I $(B) -c $< -o $@
 $(B)/jtower.o: src/jtower.f90 $(BASE)
 	$(FC) $(FFLAGS) $(ROOTDEF) -J $(B) -I $(B) -c $< -o $@
@@ -70,11 +70,9 @@ rho3_export: src/rho3_export.f90 $(BASE)
 	$(FC) $(FFLAGS) $(ROOTDEF) -I $(B) -J $(B) -o $@ $< $(BASE) $(LIBS)
 rho2_from3: src/rho2_from3.f90 $(BASE) $(TAB) $(DENS)
 	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(BASE) $(TAB) $(DENS) $(LIBS)
-# three-nucleon SRG in the oscillator basis; test of the tables
+# three-nucleon SRG in the oscillator basis
 a3_srg_t: src/a3_srg_t.f90 $(BASE) $(B)/srg_flow.o $(B)/srg_dp.o
 	$(FC) $(FFLAGS) $(ROOTDEF) -I $(B) -J $(B) -o $@ $< $(BASE) $(B)/srg_flow.o $(B)/srg_dp.o $(LIBS)
-tower_test: src/tower_test.f90 $(BASE) $(B)/jtower.o
-	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(BASE) $(B)/jtower.o $(LIBS)
 clean:
-	rm -rf $(B)
+	rm -rf $(B) phi3_solve phi3_dens rho3_export rho2_from3 a3_srg_t
 .PHONY: all clean

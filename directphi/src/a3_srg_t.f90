@@ -1,5 +1,5 @@
 !> SRG evolution of the three-nucleon Hamiltonian of one channel (J, parity, T) in the antisymmetric Jacobi
-!> oscillator basis with N <= NMAX.  It is ../../he4/src/a3_srg.f90 with the isospin of the three nucleons as an
+!> oscillator basis with N <= NMAX.  It is ../../hobasis/src/a3_srg.f90 with the isospin of the three nucleons as an
 !> argument (T = 3/2 is needed for A > 4) and a choice of the integrator:
 !>   dH/ds = [[T, H], H],  dU/ds = [T, H] U,  s = lambda^-4,  H(0) = T + V_NN (+ V_3N from TNFFILE, a3_tnf, T = 1/2).
 !>
