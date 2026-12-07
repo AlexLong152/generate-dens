@@ -71,15 +71,15 @@ files are kept in `hobasis/output/` and `directphi/output/` and are used for eve
 The calculation itself then takes the following times and memory (10 to 16 threads). `Ntotmax` = N_max + 2 is
 the number in the name of the density file.
 
-| | N_max = 6 (`Ntotmax08`) | N_max = 8 (`Ntotmax10`) | N_max = 10 (`Ntotmax12`) |
-|---|---|---|---|
-| Φ₃ | 2 s, 0.5 GB | 20 s, 1.8 GB | 160 s, 5.8 GB |
-| Φ₂, Φ₁ and the moments of ρ₁(q), ρ₂(q) | 2 s | 6 s | 25 s, 4.6 GB |
-| moments of ρ₃(q) | 5 s | 26 s | 118 s, 2.9 GB |
-| density file for one angle | 40 s, 1.2 GB | 50 s, 2.0 GB | 67 s, 2.5 GB |
-| disk space during the run | 0.8 GB | 5.8 GB | 34 GB |
+| N_max (`Ntotmax`) | Φ₃ | Φ₂, Φ₁, moments of ρ₁(q), ρ₂(q) | moments of ρ₃(q) | density file, one angle | disk space during the run | total time without the SRG evolution |
+|---|---|---|---|---|---|---|
+| 6 (08) | 2 s, 0.5 GB | 2 s | 5 s | 40 s, 1.2 GB | 0.8 GB | 50 s |
+| 8 (10) | 20 s, 1.8 GB | 6 s | 26 s | 50 s, 2.0 GB | 5.8 GB | 1.7 min |
+| 10 (12) | 160 s, 5.8 GB | 25 s, 4.6 GB | 118 s, 2.9 GB | 67 s, 2.5 GB | 34 GB | 6.5 min |
 
-The first three rows are done once for an N_max. A further angle or energy needs only the density file. The
+The total is the time from nothing to the first density file. At N_max = 10 it includes 22 s for the natural
+states of ρ₃, which are made once. Φ₃, Φ₂, Φ₁ and the moments are also made once for an N_max, so a further angle
+or energy needs only the density file. The
 downloaded ⁶Li file of the same energy and angle has to be in `DENSITIES_ROOT/densities-6Li/2Ndensities/60MeV/`.
 For the command above the output is
 
