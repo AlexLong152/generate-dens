@@ -1,0 +1,1955 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{braket}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{array,booktabs,longtable}
+\usepackage{tikz-cd}
+\usepackage[backend=biber,style=numeric-comp,sorting=none,maxbibnames=99]{biblatex}
+\usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
+\usepackage[capitalise]{cleveref}
+
+\addbibresource{inductiveN.bib}
+\sisetup{range-phrase={\text{--}},range-units=single,exponent-product=\times}
+\DeclareSIUnit\fm{fm}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\newcommand{\vk}{\vec{k}}
+\newcommand{\vq}{\vec{q}}
+\newcommand{\vp}{\vec{p}}
+\newcommand{\vP}{\vec{P}}
+\newcommand{\vlam}{\vec{\lambda}}
+\newcommand{\vpri}{^{\,\prime}}
+\newcommand{\uot}{_{12}}
+\newcommand{\ga}{\gamma}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\al}{\alpha}
+\newcommand{\alp}{\alpha^{\prime}}
+\newcommand{\be}{\beta}
+\newcommand{\cc}[1]{\overline{#1}}
+\newcommand{\nuc}[2]{{}^{#1}\mathrm{#2}}
+\newcommand{\half}{\tfrac{1}{2}}
+\newcommand{\cpl}{\mathcal{G}}
+\makeatletter
+\newcommand{\startag}{\def\tagform@##1{\maketag@@@{(\ignorespaces##1\unskip\@@italiccorr)$^{\star}$}}}
+\makeatother
+
+\title{Inductive construction of $n$-nucleon transition densities}
+\author{Feasibility study for the \texttt{DensityScattering} transition-density framework}
+\date{3 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+The $n$-nucleon transition densities $\rho_n$ of the transition-density formalism~\cite{hammer2020} are
+constructed inductively in $n$. The densities are defined in the conventions of
+refs.~\cite{hammer2020,hammer4He}, including the factor $(2\pi)^{-3(n-1)}$ in the convolution with an
+$n$-nucleon kernel, and the definitions are extended from $n=1,2$ to $n=3$ and to general $n$. The
+construction follows the pattern of Peano arithmetic, with a first
+object, a successor rule and a combination rule defined by recursion, which takes the place of addition. It applies to amplitudes $\Phi_n$, defined as
+the nuclear wave function with $n$ active nucleons and the spectator nucleons kept as a label; it does not
+apply to the densities themselves. If the spectator states are chosen without reference to a Hamiltonian, the
+successor $\Phi_n\to\Phi_{n+1}$ does not depend on the nuclear state, the interaction or the kinematics. The
+combination satisfies $C(\Phi_b,\Phi_a)=\Phi_{a+b}$, with the successor $C(\Phi_1,\Phi_n)=\Phi_{n+1}$ as the case
+$b=1$. Each $\rho_n$ is bilinear in $\Phi_n$, and the momentum transfer
+enters only in this last step. The construction is given for $A$ nucleons and arbitrary spectator states and
+is carried out for $\nuc{4}{He}$, from one to four active nucleons, with the density at each level. The
+successor is derived as an operator $S$, and its matrix is given for single-nucleon spectator states and for
+a spectator pair in partial waves.
+\end{abstract}
+
+\setcounter{tocdepth}{2}
+\tableofcontents
+
+\section{Introduction}
+\label{sec:intro}
+In the transition-density formalism of Grie{\ss}hammer, McGovern, Nogga and Phillips~\cite{hammer2020}
+(GMNP in the following), the amplitude for a probe scattering on a nucleus of $A$ nucleons is a sum of
+contributions in which the probe acts on $n=1,2,3,\dots$ active nucleons, while the other $A-n$ nucleons are
+spectators. The interaction of the probe with the active nucleons is described by a kernel $O_n$
+(\cref{sec:conv}). The nucleus enters the $n$-th contribution through the $n$-nucleon transition density
+\begin{equation*}
+\rho_n(\alp,\al;\vq),
+\end{equation*}
+where $\al$ and $\alp$ are the internal quantum numbers of the active nucleons before and after the
+interaction (relative momenta, spins, isospins) and $\vq$ is the momentum transferred to the nucleus; the
+precise definitions are given in \cref{sec:why}. The nucleus is in the state $\ket{M}$ with spin projection
+$M$ before the interaction and in $\ket{M'}$ after it; throughout, primed quantities refer to the state after
+the interaction. A prime on a spectator label or on an integration variable marks a second value of the same
+quantity instead; this is stated where it occurs. The labels $M$, $M'$ are written only where needed. The densities $\rho_1$ and $\rho_2$ exist
+as files for $\nuc{3}{H}$, $\nuc{3}{He}$, $\nuc{4}{He}$ and $\nuc{6}{Li}$, one file per probe energy $\omega$
+and scattering angle $\theta$ in the probe--nucleus centre-of-mass frame; $\rho_3$ is not available.
+
+We refer to the $n$-nucleon density as level $n$ and ask whether level $n+1$ can be obtained from level $n$
+without reference to the nuclear interaction, so
+that the two-nucleon level follows from two one-nucleon levels and the three-nucleon level from the two- and
+one-nucleon levels. A construction of this kind has the structure of Peano arithmetic~\cite{peano1889}, which
+is based on a first element and a successor $S$, and in which addition is defined by recursion (in the modern
+form that starts from zero), for natural numbers $a$ and $b$:
+\begin{equation}
+a+0=a,\qquad a+S(b)=S(a+b).
+\label{eq:peano}
+\end{equation}
+For the nucleon levels this requires a first object and a rule $S$ that produces level $n+1$ from level $n$.
+The relations $1+1=2$ and $2+1=3$ are then applications of $S$.
+
+The construction rests on one definition. The wave function $\psi$ of the nucleus is read with $n$ active
+nucleons,
+\begin{equation*}
+\varphi_n(x_1\dots x_n\,|\,x_{n+1}\dots x_A)\coloneqq\psi(x_1,\dots,x_A),
+\end{equation*}
+where $x_i$ denotes the quantum numbers of nucleon $i$ and the bar separates the active nucleons from the
+spectators. The successor moves the bar by one nucleon.
+
+\Cref{sec:why} gives the definitions of the densities and of the labels of the active nucleons, and explains
+why the densities do not admit such a rule. \Cref{sec:gen} gives the construction: $A$ nucleons, arbitrary
+spectator states, the successor, the densities, and a combination rule $C$ that takes the place of addition.
+\Cref{sec:he4} carries it out for $\nuc{4}{He}$, from one to four active nucleons. \Cref{sec:Sexp} derives the successor as an operator $S$ step by step, and \cref{sec:Sprop} gives
+its properties, the case $n=A$ and its matrix in a definite basis. The amplitude is written $\varphi_n$ if every active nucleon carries its own quantum numbers and
+$\Phi_n$ if the active nucleons are coupled to partial waves (\cref{eq:pw}). $\varphi_n$ contains no
+Clebsch--Gordan coefficient. In $\Phi_n$, and in every other object with a partial-wave index, these coefficients
+occur only inside one symbol, the coupling coefficient $\cpl$ of \cref{sec:cpl}; the symbols are listed in
+\cref{app:symbols}. A star at an equation number indicates that the equation is derived in \cref{app:conv};
+this applies to \cref{eq:rhon,eq:twopi,eq:projn,eq:succ}, which are derived there from published results and
+from equations taken from the sources.
+
+\section{Transition densities}
+\label{sec:why}
+
+\subsection{One- and two-nucleon densities}
+\label{sec:rho12}
+We use the definitions of GMNP together with the convention of ref.~\cite{hammer4He} for the kernels
+(\cref{sec:conv}). The partial-wave quantum numbers of $n$ active nucleons are denoted by $\al_n$: $\al_1$
+for one nucleon, $\al_2$ for a pair and $\al_3$ for three nucleons. GMNP write $\alpha\uot$ for $\al_2$ and
+$\alpha$ for the $\al_3$ of the trinucleon wave function.
+
+\paragraph{One nucleon.} The quantum numbers are the spin and isospin projections, $\al_1=(m^s,m^t)$. For a
+kernel that conserves the isospin projection of the active nucleon, $\alp_1=(m^{s\prime},m^t)$. The
+one-nucleon density is (GMNP~(2.27) for a kernel that does not depend on the momentum of the active nucleon,
+$K=0$ below, written for general $A$; it is the case $n=1$ of \cref{eq:rhon})
+\begin{equation}
+\rho^{M'M}_{\alp_1\al_1}(\vq)=\bra{M'}\Bigl[\ket{\alp_1}\bra{\al_1}\;
+e^{i\frac{A-1}{A}\vq\cdot\vec r}\Bigr]\ket{M}.
+\label{eq:rho1}
+\end{equation}
+The projector acts on the spin and isospin of the active nucleon, and $\vec r$ is the position of the active
+nucleon relative to the centre of mass of the $A-1$ spectators. The exponential transfers the momentum
+$\frac{A-1}{A}\vq$ to this relative motion; for $A=3$ it is $e^{i\frac23\vq\cdot\vec r}$, where GMNP write
+$\vec r_3$ for $\vec r$. Ref.~\cite{hammer4He} writes this density as $\rho^{M'M}_{m^tm^{s\prime}m^s}(\vq)$. If
+the kernel depends on the momentum $\vk_{\rm a}$ of the active nucleon, GMNP expand this dependence in
+multipoles $\lvert\vk_{\rm a}\rvert^{K}\,Y_{K\kappa}(\hat k_{\rm a})$ of rank $K$ with component $\kappa$, and
+the density carries these indices and an additional factor (GMNP~(2.14)). Here and below a hat denotes the direction of a vector and $Y_{lm}$ a spherical harmonic, without Clebsch--Gordan coefficients. Where Clebsch--Gordan coefficients are combined with spherical harmonics, the combination has its own symbol, a calligraphic letter: the coupling coefficient $\cpl$ of \cref{sec:cpl} and the function $\mathcal{Y}$ of \cref{eq:cplY}.
+
+\paragraph{Two nucleons.} The active pair is described by the magnitude $p_2$ of its relative momentum
+($p_{12}$ in GMNP; the index is the number of the second nucleon, \cref{eq:pj}) and
+by the partial-wave quantum numbers (GMNP~(2.19))
+\begin{equation}
+\ket{\al_{2}}=\ket{(l\uot s\uot)j\uot m\uot,\,t\uot m^t\uot}.
+\label{eq:alpha12}
+\end{equation}
+Here $l\uot$, $s\uot$ and $j\uot$ are the orbital angular momentum, the spin and the total angular
+momentum of the pair, $m\uot$ is the projection of $j\uot$, and $t\uot$, $m^t\uot$ are the isospin of the
+pair and its projection. The projection of $s\uot$ is denoted by $m^s\uot$. The two-nucleon density is, in
+operator form,
+\begin{equation}
+\rho^{M'M}_{\alp_{2}\al_{2}}(p_2',p_2;\vq)=\bra{M'}\Bigl[\ket{p_2'\alp_{2}}\bra{p_2\al_{2}}\;
+e^{i\frac{A-2}{A}\vq\cdot\vec r}\Bigr]\ket{M},
+\label{eq:rho2}
+\end{equation}
+with $\vec r$ the position of the centre of mass of the pair relative to that of the $A-2$ spectators and
+the normalisation $\braket{p_2'\alp_2|p_2\al_2}=\delta_{\alp_2\al_2}\,\delta(p_2'-p_2)/p_2^2$.
+For $A=3$ this is GMNP~(2.22).
+
+\paragraph{Normalisation.} At $\vq=0$ the trace of each density is one (GMNP~(2.17), summed over $m^t$, and
+(2.23)),
+\begin{equation}
+\sum_{\al_1}\rho^{M'M}_{\al_1\al_1}(0)=\delta_{M'M},\qquad
+\sum_{\al_{2}}\int\dd p_2\,p_2^2\;\rho^{M'M}_{\al_{2}\al_{2}}(p_2,p_2;0)=\delta_{M'M}.
+\label{eq:norm12}
+\end{equation}
+The one-nucleon density is dimensionless and the two-nucleon density has the unit \unit{\fm\cubed}.
+
+\subsection{Three-nucleon and \texorpdfstring{$n$}{n}-nucleon densities}
+\label{sec:rho3n}
+\paragraph{Three nucleons.} GMNP mention the three-nucleon density but do not write it out. In analogy to the
+two-nucleon case, the three active nucleons are described by the magnitudes of the Jacobi momenta $p_2$ and
+$p_3$ (nucleon~3 relative to the pair; \cref{eq:pj}) and by the partial-wave quantum numbers
+\begin{equation}
+\ket{\al_{3}}=\ket{[(l\uot s\uot)j\uot\,(l_3\half)j_3]\,j_{123}m_{123},\,(t\uot\half)\,t_{123}m^t_{123}}.
+\label{eq:alpha123}
+\end{equation}
+Here $l_3$ is the orbital angular momentum associated with $\vp_3$ and $j_3$ its coupling with the spin
+$\half$ of nucleon~3; $j_{123}$ and $m_{123}$ are the total angular momentum of the three nucleons and its
+projection, and $t_{123}$, $m^t_{123}$ their total isospin and its projection. The three-nucleon density is
+\begin{equation}
+\rho^{M'M}_{\alp_{3}\al_{3}}(p_2'p_3',p_2 p_3;\vq)=
+\bra{M'}\Bigl[\ket{p_2'p_3'\alp_{3}}\bra{p_2 p_3\al_{3}}\;
+e^{i\frac{A-3}{A}\vq\cdot\vec r}\Bigr]\ket{M},
+\label{eq:rho3}
+\end{equation}
+with $\vec r$ the position of the centre of mass of the three active nucleons relative to that of the $A-3$
+spectators. For $A=3$ there are no spectators, the exponential is absent, and the density is a product of two
+wave functions (\cref{eq:rhoA}).
+
+\paragraph{$n$ nucleons.} Let $\vk_j$ be the momentum of nucleon $j$ and $\vP_j=\vk_1+\dots+\vk_j$ the total
+momentum of nucleons $1,\dots,j$. The Jacobi momenta are
+\begin{equation}
+\vp_2=\half(\vk_1-\vk_2),\qquad
+\vp_j=\frac{(j-1)\,\vk_j-\vP_{j-1}}{j},\quad j=3,\dots,A.
+\label{eq:pj}
+\end{equation}
+Here $\vp_2$ is the relative momentum of the pair, and $\vp_j$ for $j\ge3$ is the momentum of nucleon $j$
+relative to the centre of mass of nucleons $1,\dots,j-1$. These are the Jacobi momenta of GMNP: $\vp_2$ is
+their $\vp_{12}$ (GMNP~(2.2)), $\vp_3$ is their $\vp_3$ (GMNP~(2.3)), and for $j=A\ge3$ \cref{eq:pj} is their
+momentum of the last nucleon relative to all others (GMNP~(2.1)). Every Jacobi momentum carries the number of
+the last nucleon that it involves. The pair momentum is therefore written $\vp_2$ throughout, also in the
+formulas taken from GMNP, where it is $\vp_{12}$; it is the same quantity, with the same direction. A
+two-digit index on a momentum occurs only where a second pair appears ($\vp_{23}$ in \cref{sec:Spair3}). The
+quantum numbers of the pair keep the index of GMNP, $l\uot$, $s\uot$, $j\uot$, $t\uot$: they belong to the
+nucleons~1 and~2 together. Note that
+$\vp_2$ is the momentum of nucleon~1 relative to nucleon~2, whereas $\vp_j$ for $j\ge3$ is that of the last
+nucleon $j$ relative to the nucleons before it. For $n$ active nucleons let
+$\mathsf p=(p_2,p_3,\dots,p_n)$ with $p_j=\lvert\vp_j\rvert$ be the magnitudes of their Jacobi momenta, one
+for each of the nucleons $j=2,\dots,n$, $\hat{\mathsf p}$ their directions and
+$\vec{\mathsf p}=(\vp_2,\vp_3,\dots,\vp_n)$ the momenta as vectors. Let $\al_{n}$ be the partial-wave quantum numbers
+obtained by coupling the orbital angular momenta, spins and isospins of the active nucleons successively.
+As in \cref{eq:alpha123} for $n=3$, $\al_n$ consists of the quantum numbers of $\al_{n-1}$ other than its
+projections, the orbital angular momentum $l_n$ associated with $\vp_n$, its coupling $j_n$ with the spin of
+nucleon $n$, and the total angular momentum and isospin of the $n$ nucleons with their projections (the
+coupling coefficients are given in \cref{sec:cpl,app:cpl}). The states are normalised as
+$\braket{\mathsf p'\alp_n|\mathsf p\,\al_n}=\delta_{\alp_n\al_n}\prod_{j=2}^{n}\delta(p_j'-p_j)/p_j^2$. The
+$n$-nucleon density is
+{\startag\begin{equation}
+\rho^{M'M}_{\alp_{n}\al_{n}}(\mathsf p',\mathsf p;\vq)=
+\bra{M'}\Bigl[\ket{\mathsf p'\alp_{n}}\bra{\mathsf p\,\al_{n}}\;
+e^{i\frac{A-n}{A}\vq\cdot\vec r}\Bigr]\ket{M},
+\label{eq:rhon}
+\end{equation}}%
+where $\vec r$ is the position of the centre of mass of the active nucleons relative to that of the
+spectators, and the exponential is absent for $n=A$. \Cref{eq:rhon} is derived in \cref{app:rhon}.
+\Cref{eq:rho1,eq:rho2,eq:rho3} are the cases $n=1,2,3$. The trace at $\vq=0$ is one for every $n$,
+\begin{equation}
+\sum_{\al_n}\int\prod_{j=2}^{n}\dd p_j\,p_j^2\;\rho^{M'M}_{\al_n\al_n}(\mathsf p,\mathsf p;0)=\delta_{M'M},
+\label{eq:normn}
+\end{equation}
+and the unit of $\rho_n$ is \unit{\fm\tothe{3(n-1)}}, i.e.\ \unit{\fm\tothe{6}} for $n=3$. Where the explicit
+form is not needed, $(\mathsf p,\al_{n})$ is abbreviated by $\al$ and the density is written
+$\rho_n(\alp,\al;\vq)$.
+
+\subsection{Uncoupled and coupled quantum numbers: the indices \texorpdfstring{$\nu$}{nu} and \texorpdfstring{$\al$}{alpha}}
+\label{sec:cpl}
+The quantum numbers of $n$ active nucleons are used in two forms. The index of a symbol shows which form is
+meant: $\nu$ for the uncoupled form and $\al$ for the coupled one.
+
+\paragraph{The index $\nu$.} $\nu_i$ denotes the two projections of nucleon $i$,
+\begin{equation}
+\nu_i\coloneqq(m^s_i,m^t_i),\qquad m^s_i=\pm\half,\qquad m^t_i=\pm\half,
+\label{eq:nu}
+\end{equation}
+where $m^s_i$ is the projection of its spin and $m^t_i$ that of its isospin ($m^t=+\half$ for the proton). It
+takes four values: a proton or a neutron, with spin up or down. The subscript is the number of the nucleon.
+\begin{itemize}[nosep]
+\item A sum over $\nu_i$ is the sum over $m^s_i$ and $m^t_i$, and
+$\delta_{\nu_i'\nu_i}=\delta_{m^{s\prime}_im^s_i}\,\delta_{m^{t\prime}_im^t_i}$.
+\item Together with the momentum, $x_i=(\vk_i,\nu_i)$ are all quantum numbers of nucleon $i$.
+\item An index $\nu_i$ states that nucleon $i$ has its own projections and is not coupled to another nucleon.
+It brings no Clebsch--Gordan coefficient.
+\item For one nucleon there is nothing to couple, and $\al_1=\nu_1$ (\cref{sec:rho12}).
+\item GMNP and ref.~\cite{hammer4He} have no symbol for the two projections together. They write $m^s_3$ and
+$m^t_3$ separately.
+\end{itemize}
+
+\paragraph{The two forms.} The $n$ active nucleons are labelled either by their own quantum numbers or by a
+partial wave:
+\begin{equation*}
+\underbrace{(\vec{\mathsf p};\,\nu_1\dots\nu_n)}_{\substack{\text{uncoupled: momenta as vectors,}\\
+\text{every nucleon with its own $\nu_i$}}}
+\qquad\longleftrightarrow\qquad
+\underbrace{(\mathsf p,\,\al_n)}_{\substack{\text{coupled: magnitudes of the momenta,}\\
+\text{spins and isospins coupled to totals}}}
+\end{equation*}
+For $n=2$ these are $(\vp_2;\nu_1\nu_2)$ and $(p_2,\al_2)$ with $\al_2$ of \cref{eq:alpha12}; for $n=3$,
+$(\vp_2,\vp_3;\nu_1\nu_2\nu_3)$ and $(p_2,p_3,\al_3)$ with $\al_3$ of \cref{eq:alpha123}. The uncoupled
+form contains no Clebsch--Gordan coefficient, and the change to the coupled form contains $3(n-1)$.
+The wave function and the successor of \cref{sec:bar} use the uncoupled form. The kernels and the densities
+of GMNP use the coupled form. The two forms describe the same states, and the change between them is unitary
+(\cref{eq:cplunit}).
+
+\paragraph{The coupling coefficient.} The amplitude to find the uncoupled quantum numbers in the partial wave
+$\al_n$ is
+\begin{equation}
+\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})\coloneqq\braket{\hat{\mathsf p};\nu_1\dots\nu_n|\al_n}.
+\label{eq:cpldef}
+\end{equation}
+The lower indices are the uncoupled labels, one $\nu_i$ for each nucleon. The upper index is the partial wave.
+The argument $\hat{\mathsf p}$ is the list of the directions of the $n-1$ Jacobi momenta. In the construction,
+Clebsch--Gordan coefficients occur only inside $\cpl$. The symbol $Y_{lm}$ always denotes a spherical harmonic
+and contains no coefficient, and $\braket{j_aj_bm_am_b|jm}$ denotes a Clebsch--Gordan coefficient. $\cpl$ is
+built up one nucleon at a time.
+
+\paragraph{One nucleon.} $\cpl^{\al_1}_{\nu_1}=\delta_{\al_1\nu_1}$.
+
+\paragraph{Two nucleons.} For the partial waves of \cref{eq:alpha12},
+\begin{equation}
+\begin{aligned}
+\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)={}&
+\underbrace{\braket{\half\half m^s_1m^s_2|s\uot m^s\uot}}_{\text{spins of 1 and 2}\;\to\;s\uot}\;\;
+\underbrace{\braket{\half\half m^t_1m^t_2|t\uot m^t\uot}}_{\text{isospins of 1 and 2}\;\to\;t\uot}\\
+&\times\underbrace{\braket{l\uot s\uot(m\uot-m^s\uot)m^s\uot|j\uot m\uot}}_{l\uot\text{ and }s\uot\;\to\;j\uot}\;\;
+\underbrace{Y_{l\uot(m\uot-m^s\uot)}(\hat p_2)}_{\text{direction of }\vp_2\;\to\;l\uot},
+\end{aligned}
+\label{eq:cpl2}
+\end{equation}
+with $m^s\uot=m^s_1+m^s_2$. There are three Clebsch--Gordan coefficients and one spherical harmonic. The
+spherical harmonic is the amplitude for the direction $\hat p_2$ in a state of orbital angular momentum
+$l\uot$. The lower indices stand in the order of the nucleons. With the two nucleons exchanged,
+$\cpl^{\al_2}_{\nu_2\nu_1}(-\hat p_2)=(-1)^{l\uot+s\uot+t\uot}\,\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)$.
+
+\paragraph{Three nucleons.} Nucleon~3 is coupled to the pair. For the partial waves of \cref{eq:alpha123},
+\begin{equation}
+\begin{aligned}
+\cpl^{\al_3}_{\al_2\nu_3}(\hat p_3)={}&
+\underbrace{\braket{l_3\,\half\,(m_3-m^s_3)\,m^s_3|j_3m_3}}_{l_3\text{ and spin of 3}\;\to\;j_3}\;\;
+\underbrace{Y_{l_3(m_3-m^s_3)}(\hat p_3)}_{\text{direction of }\vp_3\;\to\;l_3}\\
+&\times\underbrace{\braket{j\uot\,j_3\,m\uot\,m_3|j_{123}m_{123}}}_{j\uot\text{ and }j_3\;\to\;j_{123}}\;\;
+\underbrace{\braket{t\uot\,\half\,m^t\uot\,m^t_3|t_{123}m^t_{123}}}_{t\uot\text{ and isospin of 3}\;\to\;t_{123}},
+\end{aligned}
+\label{eq:cpl3}
+\end{equation}
+with $m_3=m_{123}-m\uot$ the projection of $j_3$. The lower indices are what is coupled: the pair in the
+partial wave $\al_2$ and nucleon~3 with its own $\nu_3$. The upper index is the result. Of $\al_2$, the
+quantum numbers $l\uot$, $s\uot$, $j\uot$, $t\uot$ are those contained in $\al_3$, and the projections
+$m\uot$, $m^t\uot$ are free. The coefficient for three uncoupled nucleons is the product of the two steps,
+summed over these projections:
+\begin{equation}
+\cpl^{\al_3}_{\nu_1\nu_2\nu_3}(\hat p_2,\hat p_3)=\sum_{m\uot m^t\uot}
+\cpl^{\al_3}_{\al_2\nu_3}(\hat p_3)\;\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2).
+\label{eq:cpl123}
+\end{equation}
+
+\paragraph{More nucleons.} Every further nucleon is coupled as nucleon~3 in \cref{eq:cpl3}: its orbital
+angular momentum and spin to $j$, this $j$ to the angular momentum of the nucleons before it, and its isospin
+to theirs. Each step has three Clebsch--Gordan coefficients and one spherical harmonic, so that
+$\cpl^{\al_n}_{\nu_1\dots\nu_n}$ contains $3(n-1)$ coefficients and $n-1$ spherical harmonics. The step for the
+fourth nucleon is written out in \cref{eq:he4phi4}, and the formula for general $n$ is given in \cref{app:cpl}.
+
+\paragraph{Coupling and uncoupling.} With an overline for complex conjugation, the coefficients are
+orthonormal,
+\begin{equation}
+\sum_{\nu_1\dots\nu_n}\int\dd\hat{\mathsf p}\;\cc{\cpl^{\alp_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})}\;
+\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})=\delta_{\alp_n\al_n},
+\label{eq:cplunit}
+\end{equation}
+and complete. A function $f$ of the uncoupled quantum numbers and the same function $F$ in partial waves are
+therefore related by
+\begin{equation}
+\begin{aligned}
+F(\mathsf p\,\al_n)&=\sum_{\nu_1\dots\nu_n}\int\dd\hat{\mathsf p}\;
+\cc{\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})}\;f(\vec{\mathsf p};\nu_1\dots\nu_n),\\
+f(\vec{\mathsf p};\nu_1\dots\nu_n)&=\sum_{\al_n}\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})\;F(\mathsf p\,\al_n).
+\end{aligned}
+\label{eq:cpluse}
+\end{equation}
+Coupling requires $\cc{\cpl}$, the sums over the projections and the integrals over the directions.
+Uncoupling requires $\cpl$ and the sum over the partial waves.
+
+\subsection{Contribution of \texorpdfstring{$n$}{n} active nucleons to the scattering amplitude}
+\label{sec:conv}
+The scattering amplitude is the sum of the contributions with $n$ active nucleons,
+\begin{equation}
+\begin{aligned}
+\mathcal M^{M'}_{M}(\vk,\vq)&=\sum_{n=1}^{A}\binom{A}{n}\braket{M'|O_{n}|M}\\
+&=\binom{A}{1}\braket{M'|O_{1}|M}+\binom{A}{2}\braket{M'|O_{2}|M}+\binom{A}{3}\braket{M'|O_{3}|M}+\dots,
+\end{aligned}
+\label{eq:amp}
+\end{equation}
+which is eq.~(2.5) of ref.~\cite{hammer4He}, where the terms with $n\ge3$ are indicated by an ellipsis. Here
+$\vk$ is the momentum of the incoming probe in the probe--nucleus centre-of-mass frame, and the labels of the
+probe, for Compton scattering the photon polarisations, are suppressed. $O_n$ is the kernel for one set of
+$n$ active nucleons ($O_1$ and $O_2$ are the one- and two-body kernels of ref.~\cite{hammer4He}), and
+$\braket{M'|O_n|M}$ denotes its matrix element between the nuclear states with the $\delta$-function of
+overall momentum conservation removed (\cref{eq:appres}). It is given by the convolution of the kernel with
+the density, \cref{eq:convn}. The prefactors are fixed by three conventions.
+\begin{itemize}
+\item The binomial coefficient is the number of sets of $n$ active nucleons. The kernel $O_n$ contains all
+contributions in which the probe couples to the $n$ nucleons of one set, including those that differ by a
+permutation of these nucleons (for $n=2$ the term with the two nucleons interchanged, as in eq.~(2.4) of
+ref.~\cite{hammer4He}). The antisymmetry of the active nucleons is contained in the density.
+\item Each kernel is the probe--nucleon amplitude derived from the non-relativistic Feynman rules of the process without
+additional factors~\cite{hammer4He}, i.e.\ with the factor $(2\pi)^3\delta^{(3)}$ of overall momentum
+conservation removed. The densities are defined with nucleon states normalised to $\delta$-functions in
+momentum. Each of the $2n$ nucleon states of an $n$-nucleon kernel then contributes $(2\pi)^{-3/2}$, and the
+matrix element of the kernel between such states is
+{\startag\begin{equation}
+(2\pi)^{-3(n-1)}\;\delta^{(3)}(\vP_n\vpri-\vP_n-\vq)\;O_{n},
+\label{eq:twopi}
+\end{equation}}%
+with $\vP_n$ and $\vP_n\vpri$ the total momenta of the active nucleons before and after the interaction. The convolution with the density therefore
+carries the factor $(2\pi)^{-3(n-1)}$: no factor for $n=1$, $(2\pi)^{-3}$ for $n=2$ as in
+ref.~\cite{hammer4He}, and $(2\pi)^{-6}$ for $n=3$. In the corresponding eq.~(2.21) of GMNP the factor
+$(2\pi)^{-3}$ is absent because it was implicitly attributed to the kernel~\cite{hammer4He}. The same factors
+are used for one-, two- and three-nucleon current operators in refs.~\cite{krebs2017,krebs2019}, and ref.~\cite{krebs2017} also states the rule for general $n$; they follow from the normalisation of the states
+(\cref{app:twopi}).
+\item The nuclear states and the states of the active nucleons are normalised such that the densities have
+unit trace, \cref{eq:normn}.
+\end{itemize}
+
+\paragraph{General $n$.} With these conventions, and for a kernel that depends on the momenta of the active
+nucleons only through their relative momenta (the other case is discussed in \cref{sec:sq1}), the
+derivation in \cref{app:conv} gives
+\begin{equation}
+\braket{M'|O_{n}|M}=\frac{1}{(2\pi)^{3(n-1)}}\sum_{\alp_{n}\al_{n}}\int
+\prod_{j=2}^{n}\dd p_j'\,p_j^{\prime2}\,\dd p_j\,p_j^2\;
+O_{n}^{\alp_{n}\al_{n}}(\mathsf p',\mathsf p;\vq)\;
+\rho^{M'M}_{\alp_{n}\al_{n}}(\mathsf p',\mathsf p;\vq),
+\label{eq:convn}
+\end{equation}
+with the partial-wave projection of the kernel (\cref{app:projn})
+{\startag\begin{equation}
+O_{n}^{\alp_{n}\al_{n}}(\mathsf p',\mathsf p;\vq)=\sum_{\sigma_n'\sigma_n}\int\dd\hat{\mathsf p}'\,\dd\hat{\mathsf p}\;
+\cc{\mathcal{Y}^{\alp_n}_{\sigma_n'}(\hat{\mathsf p}')}\;\mathcal{Y}^{\al_n}_{\sigma_n}(\hat{\mathsf p})\;
+O_n^{\alp_n\sigma_n'\al_n\sigma_n}(\vec{\mathsf p}\vpri,\vec{\mathsf p};\vq).
+\label{eq:projn}
+\end{equation}}%
+Here an overline denotes complex conjugation, and the functions $\mathcal{Y}$ are defined through the coupling
+coefficient $\cpl$ of \cref{eq:cpldef} by
+\begin{equation}
+\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})=\braket{\half\half m^s_1m^s_2|s\uot m^s\uot}\;
+\braket{\half\half m^t_1m^t_2|t\uot m^t\uot}\;\mathcal{Y}^{\al_n}_{\sigma_n}(\hat{\mathsf p}).
+\label{eq:cplY}
+\end{equation}
+$\mathcal{Y}$ is $\cpl$ without the two Clebsch--Gordan coefficients of the spin and the isospin of the pair.
+Its lower index $\sigma_n$ consists of the projections that remain once these two are coupled, those of the
+pair together and of every further nucleon separately: $\sigma_2=m^s\uot$ and
+$\sigma_3=(m^s\uot,m^s_3,m^t\uot,m^t_3)$. For one nucleon $\mathcal{Y}=1$; for the pair one Clebsch--Gordan
+coefficient and one spherical harmonic remain,
+$\mathcal{Y}^{\al_2}_{m^s\uot}(\hat p_2)=\braket{l\uot s\uot(m\uot-m^s\uot)m^s\uot|j\uot m\uot}\,Y_{l\uot(m\uot-m^s\uot)}(\hat p_2)$;
+for three nucleons it is \cref{eq:Y3}.
+
+$O_n^{\alp_n\sigma_n'\al_n\sigma_n}$ in \cref{eq:projn} is the kernel between states of the active nucleons
+with the Jacobi momenta $\vec{\mathsf p}$ and the projections $\sigma_n$. Of the labels $\al_n$ it depends
+only on $s\uot$ and $t\uot$ (and $m^t\uot$ for $n=2$). The kernels of GMNP are given between such states, in
+which the spin and the isospin of the pair are already coupled, and this is why $\mathcal{Y}$ and not $\cpl$
+appears in \cref{eq:projn}. Such a kernel contains the two Clebsch--Gordan coefficients of the pair on each
+side: it is the kernel between the single-nucleon projections $\nu_1',\nu_2'$ and $\nu_1,\nu_2$, summed over
+them with these four coefficients. With the kernel between single-nucleon projections, \cref{eq:projn} holds
+with $\cpl$ in the place of $\mathcal{Y}$ and with sums over the $\nu_i$. $\mathcal{Y}$ is used only for the
+projection of the kernel (\cref{eq:projn,eq:conv2,eq:conv3}).
+
+\paragraph{Check of the prefactors.} The kernel that counts the sets of $n$
+nucleons, $O_n^{\alp_n\al_n}(\mathsf p',\mathsf p;0)=(2\pi)^{3(n-1)}\,\delta_{\alp_n\al_n}\prod_{j=2}^n\delta(p_j'-p_j)/p_j^2$,
+gives $\binom{A}{n}\braket{M'|O_n|M}=\binom{A}{n}\delta_{M'M}$ by \cref{eq:normn}; for $n=1$ and $n=2$ these
+are the numbers of nucleons and of pairs (GMNP~(2.15)--(2.17) and (2.24)--(2.26); there the factor 3 is part
+of the operator and, in accordance with the measure of their eq.~(2.21), the two-nucleon operator carries no
+factor $(2\pi)^3$).
+
+\paragraph{$n=1$.} There is no Jacobi momentum, no projection $\sigma_1$, and $\mathcal{Y}=1$ (ref.~\cite{hammer4He}, eq.~(2.1)):
+\begin{equation}
+\braket{M'|O_{1}|M}=\sum_{\alp_1\al_1}O_{1}^{\alp_1\al_1}(\vq)\;\rho^{M'M}_{\alp_1\al_1}(\vq).
+\label{eq:conv1}
+\end{equation}
+$O_1^{\alp_1\al_1}(\vq)$ is the one-nucleon kernel between the projections $\al_1=(m^s,m^t)$ and
+$\alp_1=(m^{s\prime},m^t)$ of the active nucleon.
+
+\paragraph{$n=2$.} With $\sigma_2=m^s\uot$ and $\mathcal{Y}^{\al_2}_{m^s\uot}(\hat p_2)$ written out
+(ref.~\cite{hammer4He}, eq.~(2.3)):
+\begin{equation}
+\begin{aligned}
+\braket{M'|O_{2}|M}={}&\sum_{\alp_{2}\al_{2}}\int\frac{\dd p_2'\,p_2^{\prime2}}{(2\pi)^3}\,\dd p_2\,p_2^2\;
+\rho^{M'M}_{\alp_{2}\al_{2}}(p_2',p_2;\vq)\\
+&\times\sum_{m^{s\prime}\uot m^s\uot}
+\braket{l\uot's\uot'(m\uot'-m^{s\prime}\uot)m^{s\prime}\uot|j\uot'm\uot'}
+\braket{l\uot s\uot(m\uot-m^s\uot)m^s\uot|j\uot m\uot}\\
+&\times\int\dd\hat p_2'\,\dd\hat p_2\;
+Y^{\dagger}_{l\uot'(m\uot'-m^{s\prime}\uot)}(\hat p_2')\;Y_{l\uot(m\uot-m^s\uot)}(\hat p_2)\\
+&\times O_{2}^{\alp_{2}m^{s\prime}\uot\al_{2}m^s\uot}(\vp_2\vpri,\vp_2;\vq),
+\end{aligned}
+\label{eq:conv2}
+\end{equation}
+where $O_{2}^{\alp_{2}m^{s\prime}\uot\al_{2}m^s\uot}(\vp_2\vpri,\vp_2;\vq)$ is the kernel between pair
+states of given spin, isospin and relative momentum. The dagger on a spherical harmonic or, below, on a wave function is the notation of
+refs.~\cite{hammer2020,hammer4He} for the complex conjugate. The last three lines are the partial-wave
+projection $O_{2}^{\alp_{2}\al_{2}}(p_2',p_2;\vq)$ of the kernel (GMNP~(2.20)).
+
+\paragraph{$n=3$.} With $\sigma_3=(m^s\uot,m^s_3,m^t\uot,m^t_3)$,
+\begin{equation}
+\begin{aligned}
+\braket{M'|O_{3}|M}={}&\sum_{\alp_{3}\al_{3}}\int
+\frac{\dd p_2'\,p_2^{\prime2}\,\dd p_3'\,p_3^{\prime2}}{(2\pi)^6}\,\dd p_2\,p_2^2\,\dd p_3\,p_3^2\;
+\rho^{M'M}_{\alp_{3}\al_{3}}(p_2'p_3',p_2 p_3;\vq)\\
+&\times\sum_{\sigma_3'\sigma_3}\int\dd\hat p_2'\,\dd\hat p_3'\,\dd\hat p_2\,\dd\hat p_3\;
+\cc{\mathcal{Y}^{\alp_3}_{\sigma_3'}(\hat p_2',\hat p_3')}\;\mathcal{Y}^{\al_3}_{\sigma_3}(\hat p_2,\hat p_3)\\
+&\times O_{3}^{\alp_{3}\sigma_3'\al_{3}\sigma_3}(\vp_2\vpri,\vp_3\vpri;\vp_2,\vp_3;\vq),
+\end{aligned}
+\label{eq:conv3}
+\end{equation}
+\begin{equation}
+\begin{aligned}
+\mathcal{Y}^{\al_3}_{\sigma_3}(\hat p_2,\hat p_3)={}&\sum_{m\uot}
+\braket{j\uot j_3m\uot(m_{123}-m\uot)|j_{123}m_{123}}\;
+\braket{t\uot\half m^t\uot m^t_3|t_{123}m^t_{123}}\\
+&\times\braket{l\uot s\uot(m\uot-m^s\uot)m^s\uot|j\uot m\uot}\;
+\braket{l_3\half(m_{123}-m\uot-m^s_3)m^s_3|j_3(m_{123}-m\uot)}\\
+&\times Y_{l\uot(m\uot-m^s\uot)}(\hat p_2)\;Y_{l_3(m_{123}-m\uot-m^s_3)}(\hat p_3).
+\end{aligned}
+\label{eq:Y3}
+\end{equation}
+$O_{3}^{\alp_{3}\sigma_3'\al_{3}\sigma_3}$ is the kernel between states in which the pair $(12)$ has spin
+$s\uot,m^s\uot$, isospin $t\uot,m^t\uot$ and relative momentum $\vp_2$, and nucleon~3 has the
+projections $m^s_3,m^t_3$ and the momentum $\vp_3$ relative to the pair.
+
+\subsection{Absence of a successor rule for the densities}
+\label{sec:nosucc}
+By \cref{eq:rhon} a transition density is bilinear in the wave function $\psi$ and summed over the states of
+the spectator nucleons, schematically
+\begin{equation}
+\rho_n(\xi',\xi)=\sum_{\text{spectators}}\cc{\psi(\xi',\text{spectators})}\;\psi(\xi,\text{spectators}),
+\label{eq:schem}
+\end{equation}
+where $\xi$ stands for the quantum numbers of the $n$ active nucleons. With uncoupled quantum numbers,
+$\xi=(\vec{\mathsf p};\nu_1\dots\nu_n)$, \cref{eq:schem} contains no Clebsch--Gordan coefficient. The densities of
+\cref{eq:rhon} have $\xi=(\mathsf p,\al_n)$: each factor is then $\psi$ coupled to the partial wave with one
+coefficient $\cpl$ (\cref{eq:cpluse}), so that $\rho_n$ contains two. The argument that follows does not depend
+on this choice.
+To make one of the spectators active, its correlation with the $n$ active nucleons is needed. The sum over
+the spectators has removed this information: $\rho_n$ is a partial trace of $\rho_{n+1}$ (for $\vq\neq0$ with the shift of \cref{eq:down}), and a partial trace
+does not determine the full density. A product of one-nucleon densities reproduces $\rho_2$ only for a single
+Slater determinant, and in that case the antisymmetrised product of the complete one-nucleon density matrices
+is required, which the stored $\rho_1$ does not provide. None of the nuclei considered here is a single
+determinant; for $\nuc{6}{Li}$ this holds already for the lowest shell-model configuration. For every $A\ge3$
+there are states with identical complete one-nucleon densities and different $\rho_2$, so
+no state-independent rule that gives $\rho_2$ from $\rho_1$ exists. The construction below therefore uses
+quantities that are linear in $\psi$ and retain the spectator states.
+
+\section{The construction}
+\label{sec:gen}
+The construction is given for $A$ nucleons of which $n$ are active: first with every spectator labelled by
+its own quantum numbers, then for an arbitrary description of the spectators. \Cref{sec:he4} carries it out
+for $\nuc{4}{He}$.
+
+\subsection{\texorpdfstring{$A$}{A} nucleons and the bar}
+\label{sec:bar}
+Let $\psi(x_1,\dots,x_A)$ be the wave function of the nucleus, where $x_i=(\vk_i,\nu_i)$ are the momentum and
+the projections of nucleon $i$ (\cref{eq:nu}). For $n=0,\dots,A$ we define
+\begin{equation}
+\varphi_n(x_1\dots x_n\,|\,x_{n+1}\dots x_A)\coloneqq\psi(x_1,\dots,x_A).
+\label{eq:bar}
+\end{equation}
+The $n$ nucleons to the left of the bar are the active nucleons, on which the probe acts. The $A-n$ nucleons
+to the right are the spectators, and their quantum numbers label the state of the spectators. $\varphi_n$ is
+linear in $\psi$, contains no Clebsch--Gordan coefficient and does not depend on the probe or on $\vq$. The
+construction has the elements of \cref{eq:peano}:
+\begin{itemize}
+\item the first object is $\varphi_0$, which has no active nucleon;
+\item the successor $S$ moves the bar one place to the right, which turns one spectator into an active
+nucleon,
+\begin{equation}
+\varphi_{n+1}(x_1\dots x_{n+1}\,|\,x_{n+2}\dots x_A)=\varphi_n(x_1\dots x_n\,|\,x_{n+1}\dots x_A);
+\label{eq:move}
+\end{equation}
+\item $b$ applications of the successor give $S^b\,\varphi_a=\varphi_{a+b}$, so that the numbers of active
+nucleons add as in \cref{eq:peano}.
+\end{itemize}
+The sequence ends at $\varphi_A$, in which all nucleons are active.
+
+In this form the successor is a relabelling, and every $\varphi_n$ is the wave function itself, regarded with
+$n$ active nucleons. Any sequence of amplitudes that yields the densities up to $n=A$ by a state-independent
+successor contains the full wave function, up to a phase, because $\rho_A=\cc{\psi}\,\psi$. Three properties
+of the construction are used below. A single array per nucleus and interaction determines $\rho_n$ for all
+$n$ and for all energies and angles (\cref{sec:sq1}). The step from $n$ to $n+1$ requires no computation in
+this basis, and a fixed change of basis if the active nucleons are to be in partial waves or if the spectators
+are described differently (\cref{sec:general,sec:pwn}). The kinematics enter only when the density is formed.
+
+\paragraph{Relative coordinates.} The nucleus is at rest. $\psi_M$ is its wave function in the state $\ket{M}$,
+and the same label is the superscript of $\varphi^M_n$ and $\Phi^M_n$; $J$ and $M$ denote the spin of the
+nucleus and its projection, $T$ and $M_T$ its isospin and isospin projection. $\psi_M$ depends on the Jacobi
+momenta of \cref{eq:pj} and on the projections $\nu_i$, is antisymmetric, and is normalised as
+$\sum_{\nu_1\dots\nu_A}\int\prod_{j=2}^{A}\dd^3p_j\,\lvert\psi_M\rvert^2=1$. Each Jacobi momentum is assigned
+to the nucleon with the highest number that it involves, whose number it carries: nucleon $j\ge2$ has the
+label $(\vp_j,\nu_j)$, and nucleon~1 has only $\nu_1$. The nucleons are numbered in the order in which they
+cross the bar. For $n\ge1$,
+\begin{equation}
+\varphi^M_n\bigl(\vec{\mathsf p};\nu_1\dots\nu_n\,\big|\,\vp_{n+1}\nu_{n+1};\dots;\vp_A\nu_A\bigr)
+=\psi_M\bigl(\vp_2,\dots,\vp_A;\nu_1,\dots,\nu_A\bigr),
+\label{eq:thchain}
+\end{equation}
+where $\vec{\mathsf p}=(\vp_2,\dots,\vp_n)$ are the Jacobi momenta of the active nucleons; for $n=1$ this list
+is empty. Every $\varphi^M_n$ has unit norm.
+
+\subsection{General spectator states}
+\label{sec:general}
+Structure calculations do not always provide $\psi$ with single-nucleon labels for the spectators.
+Three-nucleon wave functions are stored with one pair in partial waves, and shell-model states with the
+spectators as a cluster. It can also be useful to truncate the description of the spectators. The label to
+the right of the bar is therefore allowed to be any complete orthonormal set of states $\be$ of the $A-n$
+spectators:
+\begin{equation}
+\begin{aligned}
+\varphi_n(x_1\dots x_n\,|\,\be)\coloneqq{}&\text{amplitude to find the $n$ active nucleons with the quantum numbers}\\
+&\text{$x_1,\dots,x_n$ and the spectators in the state $\be$}.
+\end{aligned}
+\label{eq:phi}
+\end{equation}
+Here $\be$ includes the motion of the spectators relative to the active nucleons. The states $\be$ need not be
+eigenstates of a Hamiltonian, so their definition does not involve the interaction. $\varphi_0(\,|\,\be)$ is
+the expansion of the nuclear state in the basis $\be$. A sum over $\be$ denotes the sum over the discrete and
+the integral over the continuous quantum numbers of the spectators. The labels of \cref{sec:bar} are the case
+$\be=(x_{n+1},\dots,x_A)$.
+
+\paragraph{The bracket $[\be]$.} The definition \cref{eq:phi} applies to any state of any number of nucleons,
+not only to the nucleus. Where the state has to be named, it is written in a square bracket after the symbol:
+\begin{equation}
+\begin{aligned}
+\varphi_n[\Psi](x_1\dots x_n\,|\,\ga)\coloneqq{}&\text{amplitude to find, in the state $\Psi$, $n$ nucleons with the quantum numbers}\\
+&\text{$x_1,\dots,x_n$ and the other nucleons in the state $\ga$}.
+\end{aligned}
+\label{eq:bracket}
+\end{equation}
+\begin{itemize}[nosep]
+\item For the nucleus the bracket is omitted: $\varphi_n\equiv\varphi_n[M]$, also written $\varphi^M_n$.
+\item $\varphi_1[\be](x\,|\,\ga)$ is the amplitude with one active nucleon of the spectator state $\be$. The
+state $\be$ of $A-n$ nucleons takes the place of the nucleus, $x$ are the quantum numbers of one of its
+nucleons, and $\ga$ is a state of the other $A-n-1$.
+\item The square bracket names the state from which the nucleon is taken, and the round bracket contains what
+is found in it. $\varphi_1[\be](x\,|\,\ga)$ is therefore a table with the column index $\be$ and the row
+index $(x;\ga)$.
+\item In terms of wave functions, with $N=A-n$ (\cref{eq:Swf}),
+\begin{equation*}
+\varphi_1[\be](x\,|\,\ga)=\sum_{y_2\dots y_N}\braket{\ga|y_2\dots y_N}\;\braket{x,y_2\dots y_N|\be},
+\end{equation*}
+where $y_2,\dots,y_N$ are the quantum numbers of the other $N-1$ nucleons of the state $\be$,
+$\braket{x,y_2\dots y_N|\be}$ is the wave function of $\be$, and $\braket{\ga|y_2\dots y_N}$ is the complex
+conjugate of the wave function of $\ga$.
+\item GMNP and ref.~\cite{hammer4He} do not have this notation. There the state is always the nucleus and is
+shown by the superscripts $M$, $M'$. Their square brackets have two other meanings, which are not meant here:
+the order of the couplings in $\ket{[(l\uot s\uot)j\uot\,(l_3s_3)j_3]\,JM}$ (GMNP~(2.5)) and
+the tensor $[\vec a]^{K\kappa}$ of rank $K$ (GMNP~(2.9)).
+\end{itemize}
+
+\paragraph{Successor.} When a spectator with quantum numbers $x$ becomes active, completeness of the spectator
+states gives
+{\startag\begin{equation}
+\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga)=\sum_{\be}\;\varphi_1[\be](x\,|\,\ga)\;\varphi_n(x_1\dots x_n\,|\,\be).
+\label{eq:succ}
+\end{equation}}%
+Here $\ga$ denotes a state of the remaining $A-n-1$ spectators. The equation is read from right to left. The
+nucleus has $n$ active nucleons and spectators in the state $\be$. The state $\be$ has one nucleon with the
+quantum numbers $x$ and the others in the state $\ga$. All intermediate states $\be$ are summed. This is the
+usual rule for combining amplitudes~\cite[chs.~3 and~8]{feynman3}, a product for successive steps summed over
+the intermediate states. It is derived step by step in \cref{sec:Sexp} and from the operator form in
+\cref{app:succ}; the operator forms of $\varphi_n$ and $\varphi_1[\be]$ are given in \cref{eq:fock}.
+
+\paragraph{Single-nucleon labels.} Let every spectator carry its own quantum numbers $y_i$, so that
+$\be=(y_1,\dots,y_N)$ and $\ga=(y_2',\dots,y_N')$ with $N=A-n$. The prime marks the labels of $\ga$, not the
+state after the interaction. The table then consists of $\delta$-functions, which carry out the sum over $\be$:
+\begin{equation}
+\begin{aligned}
+\varphi_{n+1}(x_1\dots x_n,x\,|\,y_2'\dots y_N')&=\sum_{y_1\dots y_N}\;
+\underbrace{\delta_{x\,y_1}\,\delta_{y_2'y_2}\cdots\delta_{y_N'y_N}}_{\varphi_1[\be](x\,|\,\ga)}\;
+\varphi_n(x_1\dots x_n\,|\,y_1y_2\dots y_N)\\
+&=\varphi_n(x_1\dots x_n\,|\,x\,y_2'\dots y_N').
+\end{aligned}
+\label{eq:succdelta}
+\end{equation}
+This is \cref{eq:move}: the bar moves, and nothing is computed. For a momentum, $\delta$ denotes a
+$\delta$-function and the sum an integral. (These labels are not antisymmetrised states; \cref{app:succ} gives
+the corresponding form of the completeness relation.)
+
+\paragraph{What the table contains.} All information about the nucleus is contained in $\varphi_n$. The table
+$\varphi_1[\be]$ depends only on the choice of spectator states. If these are chosen without reference to a
+Hamiltonian (plane waves, oscillator states), it is the same for every nucleus, interaction and kinematic
+point, and it consists of
+\begin{itemize}[nosep]
+\item $\delta$-functions only, for single-nucleon spectator states (\cref{eq:succdelta});
+\item $\delta$-functions and coupling coefficients $\cpl$, for spectator states with coupled angular momenta
+(\cref{eq:Spair} for a pair in partial waves);
+\item coefficients of fractional parentage, for cluster states, i.e.\ spectators grouped into antisymmetrised
+subsystems with internal quantum numbers (\cref{sec:trunc}).
+\end{itemize}
+The table is the matrix of an operator $S$ that acts on the spectator label,
+\begin{equation*}
+\varphi_1[\be](x\,|\,\ga)=\braket{x;\ga|S|\be},\qquad S=\frac{1}{\sqrt{A-n}}\sum_{x}\ket{x}\otimes a_x,
+\end{equation*}
+where $a_x$ removes a nucleon with the quantum numbers $x$ from the spectators and $\ket{x}$ is the state of
+this nucleon as an active nucleon (\cref{eq:Sop}). $S$ maps a state $\be$ of $N$ spectators to one active
+nucleon and $N-1$ spectators, and $\braket{x;\ga|S|\be}$ is the component of the result with the active nucleon
+at $x$ and the spectators in the state $\ga$.
+\Cref{sec:Sexp} derives this form, and \cref{sec:Sprop} gives its properties and its matrix in a definite
+basis. There is one operator, but no matrix that is independent of the basis chosen for the spectators. An
+operator of this kind that acts on the densities does not exist (\cref{sec:nosucc}).
+
+\subsection{Active nucleons in partial waves}
+\label{sec:pwn}
+The kernels and the densities of \cref{sec:why} refer to active nucleons in the partial waves $\al_n$. Let
+$\varphi_n(\vec{\mathsf p};\nu_1\dots\nu_n\,|\,\be)$ be the amplitude of \cref{eq:phi} with the momenta of the
+active nucleons expressed through their Jacobi momenta $\vec{\mathsf p}$ of \cref{eq:pj}; the momentum of the
+active nucleons relative to the spectators is part of $\be$. The amplitude with the active nucleons in partial
+waves is written with a capital letter. It is obtained with the coupling coefficient of \cref{sec:cpl}, as in
+\cref{eq:cpluse}:
+\begin{equation}
+\Phi_n(\mathsf p\,\al_n\,|\,\be)\coloneqq\sum_{\nu_1\dots\nu_n}\int\dd\hat{\mathsf p}\;
+\cc{\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})}\;\varphi_n(\vec{\mathsf p};\nu_1\dots\nu_n\,|\,\be),
+\label{eq:pw}
+\end{equation}
+so that $\Phi_1=\varphi_1$, because $\cpl^{\al_1}_{\nu_1}=\delta_{\al_1\nu_1}$; also $\Phi_0\coloneqq\varphi_0$. All Clebsch--Gordan
+coefficients of $\Phi_n$ are in the factor $\cc{\cpl}$: three for the pair (\cref{eq:cpl2}) and three for each
+further nucleon (\cref{eq:cpl3,eq:cplstep}), $3(n-1)$ in total, with one spherical harmonic for each of the
+$n-1$ Jacobi momenta, whose directions are integrated over. The spectator label $\be$ is not involved.
+\Cref{eq:pw} follows from the overlap given after \cref{eq:appY}. The transformation is unitary, with the
+inverse
+\begin{equation}
+\varphi_n(\vec{\mathsf p};\nu_1\dots\nu_n\,|\,\be)=\sum_{\al_n}
+\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})\;\Phi_n(\mathsf p\,\al_n\,|\,\be),
+\label{eq:pwinv}
+\end{equation}
+so that $\varphi_n$ and $\Phi_n$ contain the same information if all partial waves are kept. Relations that
+are written below for $\Phi_n$ without arguments hold for $\varphi_n$ as well.
+
+\paragraph{Successor in partial waves.} In \cref{eq:succ} the new active nucleon keeps its own quantum numbers
+$x$ and is not coupled to the other active nucleons. A change of basis for the $n$ nucleons that are already
+active is linear and acts on both sides in the same way, so that the sum over $\be$ applies to $\Phi_n$
+unchanged:
+\begin{equation}
+\Phi_n(\mathsf p\,\al_n\,|\,x;\ga)=\sum_{\be}\;\varphi_1[\be](x\,|\,\ga)\;\Phi_n(\mathsf p\,\al_n\,|\,\be).
+\label{eq:succpw}
+\end{equation}
+The result is still $\Phi_n$, with the spectators described by one nucleon with the quantum numbers
+$x=(\vp_{n+1},\nu_{n+1})$ and the others in the state $\ga$. This sum contains no coupling coefficient of the
+active nucleons. The step to $\Phi_{n+1}$ couples the new nucleon to the $n$ active ones with one step of the
+coupling coefficient (\cref{eq:cpl3} for $n=2$, \cref{eq:cplstep} for general $n$):
+\begin{equation}
+\Phi_{n+1}(\mathsf p,p_{n+1},\al_{n+1}\,|\,\ga)=\sum_{M_nM_{T,n}}\;\sum_{\nu_{n+1}}\int\dd\hat p_{n+1}\;
+\cc{\cpl^{\al_{n+1}}_{\al_n\nu_{n+1}}(\hat p_{n+1})}\;\Phi_n(\mathsf p\,\al_n\,|\,\vp_{n+1}\nu_{n+1};\ga).
+\label{eq:succcpl}
+\end{equation}
+Here $M_n$ and $M_{T,n}$ are the projections of the total angular momentum and of the total isospin of the $n$
+active nucleons: $m\uot$, $m^t\uot$ for $n=2$ and $m_{123}$, $m^t_{123}$ for $n=3$. The coefficient couples
+the orbital angular momentum $l_{n+1}$ associated with $\vp_{n+1}$ and the spin of nucleon $n+1$ to
+$j_{n+1}$, this $j_{n+1}$ to the angular momentum of the $n$ nucleons, and the isospin of nucleon $n+1$ to
+theirs. The step consists of
+one integral over a direction, the three Clebsch--Gordan coefficients of $\cc{\cpl}$, and the sums over
+$\nu_{n+1}$, $M_n$ and $M_{T,n}$. The coefficient is written out for general $n$ in \cref{eq:cplstep}, and
+\cref{eq:succcpl} for $\nuc{4}{He}$ in \cref{eq:he4phi3} ($n=2$) and \cref{eq:he4phi4} ($n=3$). For $n=1$ the
+coefficient is that of the pair, \cref{eq:cpl2}, in which the two spins are coupled before the orbital angular
+momentum, and the sum over $M_n$, $M_{T,n}$ is the sum over $\nu_1$ (\cref{eq:he4phi2}).
+
+\paragraph{$S$ and $\mathcal S$.} $S$ denotes the sum over $\be$ alone (\cref{eq:succ,eq:succpw}), which
+contains no coupling coefficient of the active nucleons. The sum over $\be$ followed by the coupling of the
+new nucleon is written $\mathcal S$, so that $\Phi_{n+1}=\mathcal S\,\Phi_n$. Its kernels are written with the
+same letter (\cref{eq:Spw,eq:hepairkernel}).
+
+\subsection{Transition densities from the amplitudes}
+\label{sec:sq1}
+The density of \cref{eq:rhon} is bilinear in the amplitude with the active nucleons in partial waves:
+\begin{equation}
+\rho^{M'M}_{\alp_n\al_n}(\mathsf p',\mathsf p;\vq)=\sum_{\be}\;\cc{\Phi^{M'}_n(\mathsf p'\alp_n\,|\,\be_{\vq})}\;
+\Phi^{M}_n(\mathsf p\,\al_n\,|\,\be),
+\label{eq:square}
+\end{equation}
+or $\rho_n(\alp,\al;\vq)=\sum_\be\cc{\Phi_n(\alp\,|\,\be_{\vq})}\,\Phi_n(\al\,|\,\be)$ with the abbreviation
+$\al=(\mathsf p,\al_n)$. This is \cref{eq:rhon} with a complete set of spectator states inserted. Each of
+the two factors $\Phi_n$ contains one coupling coefficient $\cpl$ and the integrals over the directions of the
+Jacobi momenta of the active nucleons (\cref{eq:pw}); \cref{eq:square} adds no Clebsch--Gordan coefficient. With
+$\varphi_n$ in place of $\Phi_n$ the same sum gives the density between states of given $\vec{\mathsf p}$ and
+$\nu_1,\dots,\nu_n$ (\cref{eq:appop}), which is not the density that enters \cref{eq:convn}.
+
+The spectators do not take part in the interaction, and each of them keeps its momentum. The active nucleons
+absorb $\vq$, which changes the motion of the spectators relative to the active nucleons. Since this relative
+motion is part of $\be$, the spectator state in the outgoing amplitude is $\be_{\vq}$, the same spectator
+state described relative to the active nucleons after the momentum transfer. For single-nucleon labels this is a shift
+of every spectator momentum by a fixed fraction of $\vq$, written out below; for the spectators as one cluster
+it is a single shift (\cref{eq:sqcluster}). The shift acts on the
+momenta as vectors. If the motion of a spectator is given in partial waves, as that of nucleon~3 in the
+trinucleon wave function $\psi_{\al_3}$, the shift mixes these partial waves: the amplitude at the shifted
+momentum is a sum over them with the coupling coefficient $\cpl$ at the shifted
+direction, evaluated at the shifted magnitude by interpolation (\cref{eq:he4unc}; GMNP~(2.22)). The momentum
+transfer, and with it the energy and angle of the experiment, enters only here.
+
+\paragraph{Single-nucleon labels.} For the labels of \cref{eq:thchain} and $n\ge2$ the symbols $\sum_\be$,
+$\be$ and $\be_{\vq}$ of \cref{eq:square} stand for
+\begin{equation}
+\begin{aligned}
+\rho^{M'M}_n(\alp,\al;\vq)=\underbrace{\sum_{\nu_{n+1}\dots\nu_A}\int\prod_{j=n+1}^{A}\dd^3p_j}_{\sum_\be}\;
+&\cc{\Phi^{M'}_n\bigl(\alp\,\big|\,\underbrace{\vp_{n+1}\nu_{n+1};\,\dots;\,\vp_A\nu_A}_{\be_{\vq}}\bigr)}\\
+\times\,&\Phi^{M}_n\bigl(\al\,\big|\,\underbrace{\vp_{n+1}+\tfrac{\vq}{n+1},\nu_{n+1};\,\dots;\,\vp_A+\tfrac{\vq}{A},\nu_A}_{\be}\bigr).
+\end{aligned}
+\label{eq:sqchain}
+\end{equation}
+Every spectator contributes a three-dimensional integral over its relative momentum and a sum over its
+projections. The active nucleons together absorb $\vq$ and spectator $j$ keeps its momentum, so that by
+\cref{eq:pj} its relative momentum $\vp_j$ is smaller by $\vq/j$ after the interaction. The integration
+variables are the momenta after the interaction. For $n=1$ nucleon~2 is a spectator as well. Its label $\vp_2$
+is the momentum of the active nucleon~1 relative to nucleon~2 and is larger by $\half\vq$ after the
+interaction: the second factor then carries $\vp_2-\half\vq$, and the shifts for $j\ge3$ are unchanged
+(\cref{eq:he4rho1}). For $n=A$ there is no sum and no shift (\cref{eq:rhoA}). \Cref{eq:A4a,eq:A4b} are the
+cases $A=4$, $n=2,3$.
+
+\paragraph{Spectators as one cluster.} Let the spectators be described as one cluster with the internal state
+$c$, and let $\vlam=\vP_n-\frac{n}{A}\vP$ be the momentum of the active nucleons relative to the spectators,
+where $\vP_n$ is the total momentum of the active nucleons and $\vP$ that of the nucleus; in the rest frame of
+the nucleus $\vlam=\vP_n$. Then $\be=(\vlam,c)$, and only $\vlam$ is shifted (\cref{eq:apprho}):
+\begin{equation}
+\rho^{M'M}_n(\alp,\al;\vq)=\int\dd^3\lambda\int_c\cc{\Phi^{M'}_n\bigl(\alp\,\big|\,\vlam+\tfrac{A-n}{A}\vq,c\bigr)}\;
+\Phi^{M}_n\bigl(\al\,\big|\,\vlam,c\bigr),
+\label{eq:sqcluster}
+\end{equation}
+where $\int_c$ sums over the internal states of the spectators. For an array written in terms of the momentum
+$\vp$ of the spectators relative to the active nucleons, $\vlam=-\vp$ and the shift appears as
+$+\frac{A-n}{A}\vq$ in the second factor, as in \cref{eq:sqchain}. A kernel that depends on the total momentum
+of the active nucleons (the multipoles $K\ge1$ of GMNP) needs the integrand of \cref{eq:sqcluster} before the
+integration over $\vlam$, weighted accordingly; it is obtained from the same $\Phi_n$.
+
+The relations between the amplitudes and the densities are summarised by
+\begin{equation*}
+\begin{tikzcd}[column sep=2.4em]
+\varphi_0 \arrow[r,"S"] & \varphi_1 \arrow[r,"S"] \arrow[d,equal] & \varphi_2 \arrow[r,"S"] \arrow[d,"\cc{\cpl}"]
+ & \varphi_3 \arrow[r,"S"] \arrow[d,"\cc{\cpl}"] & \cdots \arrow[r,"S"] & \varphi_A \arrow[d,"\cc{\cpl}"]\\
+ & \Phi_1 \arrow[r,"\mathcal S"] \arrow[d] & \Phi_2 \arrow[r,"\mathcal S"] \arrow[d] & \Phi_3 \arrow[r,"\mathcal S"] \arrow[d]
+ & \cdots \arrow[r,"\mathcal S"] & \Phi_A \arrow[d]\\
+ & \rho_1 & \rho_2 \arrow[l] & \rho_3 \arrow[l] & \cdots \arrow[l] & \rho_A \arrow[l]
+\end{tikzcd}
+\end{equation*}
+The first row contains no Clebsch--Gordan coefficient. The arrows $\cc{\cpl}$ are the coupling of the active
+nucleons, \cref{eq:pw}, and each arrow $\mathcal S$ is $S$ followed by one step of this coupling
+(\cref{eq:succcpl}). The arrows from $\Phi_n$ to $\rho_n$ are \cref{eq:square}, which adds no coefficient. The
+arrows of the bottom row are the trace over one active nucleon after this nucleon has been uncoupled
+(\cref{eq:down}, and \cref{eq:down1} for the step from $\rho_2$ to $\rho_1$); they cannot be inverted.
+
+\paragraph{Trace over one active nucleon.} Let $\rho_{n+1}$ be written in the basis in which nucleon $n+1$ is
+uncoupled, with the quantum numbers $(\al,\vp_{n+1},\nu_{n+1})$. Then, for $n\ge2$,
+\begin{equation}
+\rho^{M'M}_n(\alp,\al;\vq)=\sum_{\nu_{n+1}}\int\dd^3p_{n+1}\;
+\rho^{M'M}_{n+1}\Bigl(\bigl(\alp,\vp_{n+1}-\tfrac{\vq}{n+1},\nu_{n+1}\bigr),\bigl(\al,\vp_{n+1},\nu_{n+1}\bigr);\vq\Bigr).
+\label{eq:down}
+\end{equation}
+This is \cref{eq:sqchain} with one of the integrations carried out after the others. It requires no wave
+function and can be applied as a check to every new density. For $n=1$ the sign of the shift is opposite:
+\begin{equation}
+\rho^{M'M}_1(\alp_1,\al_1;\vq)=\sum_{\nu_2}\int\dd^3p_2\;
+\rho^{M'M}_2\Bigl(\bigl(\alp_1,\vp_2+\half\vq,\nu_2\bigr),\bigl(\al_1,\vp_2,\nu_2\bigr);\vq\Bigr),
+\tag{\ref{eq:down}$'$}\label{eq:down1}
+\end{equation}
+where nucleon~1 is the active nucleon of $\rho_1$. For a state of definite parity, the direction of $\vq$, the
+assignment of the shift to the incoming or the outgoing state and the sign of each relative momentum all
+appear as a sign of the entries between pair states with $l\uot+l\uot'$ odd, and only their product can be
+tested.
+
+\paragraph{Clebsch--Gordan coefficients.} An index $\al_n$ with $n\ge2$ brings one coupling coefficient $\cpl$,
+and an index $\nu_i$ brings none. Hence $\psi$, $\varphi_n$, $S$ and $\rho_1$ contain no Clebsch--Gordan
+coefficient, $\Phi_n$ and the wave function in partial waves, $\psi_{\al_A}=\Phi_A$, contain one $\cpl$, and
+$\rho_n$ and the kernel $O_n$ in partial waves contain two, one for each index. A spectator that is described
+in partial waves has to be uncoupled before its momentum is shifted or before it becomes active, which
+requires $\cpl$ once more (\cref{eq:he4unc,eq:hepairS}). The formulas of GMNP are of this kind: the six
+Clebsch--Gordan coefficients of their eq.~(2.22) uncouple nucleon~3 in the two factors of the density.
+
+\subsection{Combination}
+\label{sec:comb}
+\Cref{eq:succ} combines two amplitudes that refer to different systems: $\varphi_n$ of the nucleus and
+$\varphi_1[\be]$ of its spectator states. A sum of the two is not defined. We write the successor as a
+combination $C$,
+\begin{equation*}
+C(\varphi_1,\varphi_n)\coloneqq\sum_\be\varphi_1[\be]\;\varphi_n(\,\cdot\,|\,\be)=S\,\varphi_n=\varphi_{n+1},
+\qquad C(\Phi_1,\Phi_n)\coloneqq\mathcal S\,\Phi_n=\Phi_{n+1}.
+\end{equation*}
+The second argument is the amplitude of the nucleus. The first argument is not: it is the amplitude
+$\varphi_1[\be]$ of the spectator states left by the second, written without its bracket. In partial waves it
+comprises the table $\varphi_1[\be]$ and one step of the coupling coefficient. The combination with more than
+one further active nucleon is defined by repeated application of the successor, in analogy to
+\cref{eq:peano}, with $C(\Phi_b,\Phi_a)$ in the place of $a+b$:
+\begin{equation}
+C(\Phi_0,\Phi_a)=\Phi_a,\qquad C(\Phi_{b+1},\Phi_a)=\mathcal S\bigl(C(\Phi_b,\Phi_a)\bigr),
+\label{eq:add}
+\end{equation}
+and likewise for $\varphi$, with $S$ in the place of $\mathcal S$. In closed form, for the uncoupled
+amplitudes,
+\begin{equation}
+\begin{aligned}
+C(\varphi_b,\varphi_a)(x_1\dots x_a,y_1\dots y_b\,|\,\ga)
+&=\sum_{\be}\;\varphi_b[\be](y_1\dots y_b\,|\,\ga)\;\varphi_a(x_1\dots x_a\,|\,\be)\\
+&=\varphi_{a+b}(x_1\dots x_a,y_1\dots y_b\,|\,\ga),
+\end{aligned}
+\label{eq:sum}
+\end{equation}
+where $x_1,\dots,x_a$ are the quantum numbers of the first $a$ active nucleons, $y_1,\dots,y_b$ those of the
+$b$ additional ones, $\ga$ is a state of the remaining $A-a-b$ spectators, and
+$\varphi_b[\be](y_1\dots y_b\,|\,\ga)$ is the amplitude of \cref{eq:bracket} for the spectator state $\be$;
+for $b=0$ it is $\delta_{\ga\be}$. $C(\Phi_b,\Phi_a)$ is \cref{eq:sum} with $\Phi_a$ in place of $\varphi_a$,
+followed by the coupling of the $b$ additional nucleons, one after the other. Examples are
+$C(\Phi_1,\Phi_1)=\Phi_2$ and $C(\Phi_1,\Phi_2)=C(\Phi_2,\Phi_1)=\Phi_3$. Only the numbers of active nucleons
+add. The statement that two one-nucleon amplitudes give the two-nucleon amplitude holds in this sense, with
+one nucleon taken from the nucleus and the second from the $A-1$ spectators.
+
+\paragraph{Properties.} $C(\Phi_b,\Phi_a)$ and $C(\Phi_a,\Phi_b)$ are both $\Phi_{a+b}$, because each is
+$\mathcal S$ applied $a+b$ times to $\Phi_0$. $S$ has a left inverse (\cref{eq:Sundo}), and the coupling is
+unitary (\cref{eq:cplunit}), so that $\mathcal S$ has a left inverse as well: distinct amplitudes have distinct
+successors, and no information is lost in going from $n$ to $n+1$. By induction, every $\Phi_n$ contains the
+full wave function, none depends on $\vq$, and none uses the interaction beyond what is contained in $\Phi_0$.
+
+\subsection{Cluster states and truncation}
+\label{sec:trunc}
+If the spectators are described by antisymmetrised cluster states,
+as in shell-model calculations, $S$ is a multiplication with a fixed matrix. With the spectators as one
+cluster (\cref{eq:sqcluster}), $\Phi_n(\al\,|\,\vlam,c)$ is the wave function in the Jacobi partition
+``$n\,|\,A-n$'', and the successor is the change to the partition ``$n+1\,|\,A-n-1$'': a linear
+transformation of the momenta combined with a recoupling of angular momenta and isospins, which in an
+oscillator basis is built from coefficients of fractional parentage~\cite{liebig2016}. It is exact in a
+complete basis and holds up to the truncation in a truncated partial-wave basis; for $A=3$ and $n=1$ it is
+written out in \cref{eq:Sgeo,eq:hepairphi2}. The set of spectator states can also be truncated. The number of states required is the number of linearly independent spectator states that
+occur when the quantum numbers of the active nucleons take all their values, i.e.\ the rank of $\Phi_n$ as a
+matrix in $\al$ and $\be$. The weight of a spectator state is the square of the corresponding singular value
+of this matrix; for the stored two-nucleon densities of $\nuc{3}{He}$, 167 to 252 states carry
+\qty{99.9}{\percent} of the weight, depending on the cutoff of the interaction. After a truncation the trace of the density at
+$\vq=0$ is reduced by exactly the discarded weight. For other quantities the error is not equal to
+the discarded weight $w$; in the Frobenius norm of a density of unit trace it is at most about $2\sqrt{w}$.
+
+\section{Example: \texorpdfstring{${}^4$He}{4He} from one to four active nucleons}
+\label{sec:he4}
+For $\nuc{4}{He}$ with single-nucleon labels, \cref{eq:bar} reads
+\begin{equation}
+\varphi_1(x_1\,|\,x_2x_3x_4)=\varphi_2(x_1x_2\,|\,x_3x_4)=\varphi_3(x_1x_2x_3\,|\,x_4)
+=\varphi_4(x_1x_2x_3x_4\,|\,)=\psi(x_1,x_2,x_3,x_4).
+\label{eq:barchain}
+\end{equation}
+From each amplitude to the next the bar moves one place to the right: one spectator crosses the bar and
+becomes active (\cref{eq:move}). Nothing is computed in this step. For every $n$ the active nucleons are then
+coupled to the partial wave $\al_n$, which gives $\Phi_n$ (\cref{eq:pw}), and the density $\rho_n$ is the
+product of $\Phi_n$ and its complex conjugate, summed over everything to the right of the bar, with the
+spectator momenta in one factor shifted by fixed fractions of $\vq$ (\cref{eq:sqchain}):
+\begin{equation*}
+\begin{tikzcd}[column sep=3.6em]
+\varphi_1 \arrow[r,"S"] \arrow[d,equal] & \varphi_2 \arrow[r,"S"] \arrow[d,"\cc{\cpl}"]
+ & \varphi_3 \arrow[r,"S"] \arrow[d,"\cc{\cpl}"] & \varphi_4=\psi \arrow[d,"\cc{\cpl}"]\\
+\Phi_1 \arrow[r,"\mathcal S"] \arrow[d] & \Phi_2 \arrow[r,"\mathcal S"] \arrow[d] & \Phi_3 \arrow[r,"\mathcal S"] \arrow[d]
+ & \Phi_4=\psi_{\al_4} \arrow[d]\\
+\rho_1 & \rho_2 & \rho_3 & \rho_4
+\end{tikzcd}
+\end{equation*}
+In the first row the bar moves ($S$). The arrows $\cc{\cpl}$ couple the active nucleons with the coefficient
+of \cref{sec:cpl}. In the second row $\mathcal S$ denotes $S$ followed by the coupling of the nucleon that has
+crossed the bar. This is the route taken below, for $n=1,2,3,4$. It ends at $\psi_{\al_4}$, the wave function
+with all four nucleons coupled to the partial wave $\al_4$ (\cref{eq:alpha1234}).
+
+\paragraph{Variables.} The Jacobi momenta of \cref{eq:pj} are
+\begin{equation*}
+\vp_2=\half(\vk_1-\vk_2),\qquad \vp_3=\tfrac13(2\vk_3-\vk_1-\vk_2),\qquad
+\vp_4=\tfrac14(3\vk_4-\vk_1-\vk_2-\vk_3).
+\end{equation*}
+$\vp_2$ is the relative momentum of nucleons~1 and~2, and $\vp_j$ for $j=3,4$ is the momentum of nucleon $j$
+relative to the nucleons before it. Nucleon $j$ has the label $(\vp_j,\nu_j)$ for $j=2,3,4$, and nucleon~1 has
+only $\nu_1$ (\cref{eq:thchain}). The ground state of $\nuc{4}{He}$ has $J=M=M'=0$ and $T=M_T=0$; the labels
+are kept in the formulas.
+
+\subsection{One active nucleon}
+\label{sec:he4one}
+\paragraph{Amplitude.} The bar stands after nucleon~1. The nucleus is at rest, and the four momenta
+$\vk_1,\dots,\vk_4$ of \cref{eq:barchain} are replaced by the three Jacobi momenta:
+\begin{equation}
+\varphi^M_1(\underbrace{\nu_1}_{x_1}\,|\,\underbrace{\vp_2\nu_2}_{x_2};\underbrace{\vp_3\nu_3}_{x_3};
+\underbrace{\vp_4\nu_4}_{x_4})=\psi_M(\vp_2,\vp_3,\vp_4;\nu_1\nu_2\nu_3\nu_4).
+\label{eq:he4phi1}
+\end{equation}
+There is no $\vp_1$. $\vp_2$ is the relative momentum of nucleons~1 and~2, the $\vp_{12}$ of GMNP. It is
+written as the label of nucleon~2 (\cref{eq:thchain}) and stands here to the right of the bar, although
+nucleon~1 is active. The label to the right of the bar, three momenta and three $\nu_j$, is abbreviated by $\be$. One nucleon has
+nothing to couple to, and the coupled amplitude is the same array:
+\begin{equation}
+\Phi^M_1(\al_1\,|\,\be)=\sum_{\nu_1}\underbrace{\cc{\cpl^{\al_1}_{\nu_1}}}_{\delta_{\al_1\nu_1}}\;
+\varphi^M_1(\nu_1\,|\,\be)=\varphi^M_1(\al_1\,|\,\be).
+\label{eq:he4Phi1}
+\end{equation}
+
+\paragraph{Density.} Nucleon~1 absorbs $\vq$, $\vk_1\to\vk_1+\vq$, and the spectators keep their momenta. By
+the definitions above, $\vp_2$ is then larger by $\half\vq$, $\vp_3$ smaller by $\frac13\vq$ and $\vp_4$
+smaller by $\frac14\vq$. The density is the product of the amplitude after the interaction, complex
+conjugated, and the amplitude before it, summed over the spectator labels:
+\begin{equation}
+\begin{aligned}
+\rho^{M'M}_{\alp_1\al_1}(\vq)=\sum_{\nu_2\nu_3\nu_4}\int\dd^3p_2\,\dd^3p_3\,\dd^3p_4\;
+&\cc{\Phi^{M'}_1\bigl(\alp_1\,\big|\,\vp_2\nu_2;\vp_3\nu_3;\vp_4\nu_4\bigr)}\\
+\times\,&\Phi^M_1\bigl(\al_1\,\big|\,\vp_2-\half\vq,\nu_2;\vp_3+\tfrac13\vq,\nu_3;\vp_4+\tfrac14\vq,\nu_4\bigr).
+\end{aligned}
+\label{eq:he4rho1}
+\end{equation}
+The integration variables are the momenta after the interaction. The sum over the labels to the right of the
+bar consists of three three-dimensional integrals and three sums over projections. No Clebsch--Gordan
+coefficient occurs. This is \cref{eq:rho1} for $A=4$. By antisymmetry it equals the form in which nucleon~4
+is active and only $\vp_4$ is shifted, by $\frac34\vq$ in the conjugated factor (\cref{eq:sqcluster}).
+
+\subsection{Two active nucleons}
+\label{sec:he4two}
+\paragraph{Amplitude.} Nucleon~2 crosses the bar with its label $(\vp_2,\nu_2)$:
+\begin{equation}
+\varphi^M_2(\vp_2;\nu_1\nu_2\,|\,\vp_3\nu_3;\vp_4\nu_4)=\varphi^M_1(\nu_1\,|\,\vp_2\nu_2;\vp_3\nu_3;\vp_4\nu_4).
+\label{eq:he4move}
+\end{equation}
+It is coupled to nucleon~1 with the coefficient of the pair, \cref{eq:cpl2}, which gives the partial waves
+$\al_2$ of \cref{eq:alpha12}:
+\begin{equation}
+\begin{aligned}
+\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3;\vp_4\nu_4)={}&\sum_{\nu_1\nu_2}\int\dd\hat p_2\;
+\cc{\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)}\;\varphi^M_2(\vp_2;\nu_1\nu_2\,|\,\vp_3\nu_3;\vp_4\nu_4)\\
+={}&\sum_{\nu_1\nu_2}
+\braket{\half\half m^s_1m^s_2|s\uot m^s\uot}\;\braket{\half\half m^t_1m^t_2|t\uot m^t\uot}\\
+&\times\braket{l\uot s\uot(m\uot-m^s\uot)m^s\uot|j\uot m\uot}\\
+&\times\int\dd\hat p_2\;\cc{Y_{l\uot(m\uot-m^s\uot)}(\hat p_2)}\;
+\varphi^M_2(\vp_2;\nu_1\nu_2\,|\,\vp_3\nu_3;\vp_4\nu_4).
+\end{aligned}
+\label{eq:he4phi2}
+\end{equation}
+The second form is the first with \cref{eq:cpl2} written out. The sums run over the projections of
+nucleons~1 and~2, and the integral over the direction of $\vp_2$; its magnitude $p_2$ remains. The
+spectators~3 and~4 are not involved. Since $\psi$ is antisymmetric under the exchange of nucleons~1 and~2,
+$\Phi_2$ vanishes unless $l\uot+s\uot+t\uot$ is odd.
+
+\paragraph{Density.} The pair absorbs $\vq$. Then $\vp_3$ is smaller by $\frac13\vq$ and $\vp_4$ by
+$\frac14\vq$ after the interaction:
+\begin{equation}
+\begin{aligned}
+\rho^{M'M}_{\alp_{2}\al_{2}}(p_2',p_2;\vq)=\sum_{\nu_3\nu_4}\int\dd^3p_3\,\dd^3p_4\;
+&\cc{\Phi^{M'}_2\bigl(p_2'\alp_{2}\,\big|\,\vp_3\nu_3;\vp_4\nu_4\bigr)}\\
+\times\,&\Phi^M_2\bigl(p_2\al_{2}\,\big|\,\vp_3+\tfrac13\vq,\nu_3;\vp_4+\tfrac14\vq,\nu_4\bigr).
+\end{aligned}
+\label{eq:A4a}
+\end{equation}
+Two spectators are left, with two three-dimensional integrals. No Clebsch--Gordan coefficient is added; each
+factor $\Phi_2$ contains the coupling coefficient of the pair. This is \cref{eq:rho2} for $A=4$.
+
+\subsection{Three active nucleons}
+\label{sec:he4three}
+\paragraph{Amplitude.} Nucleon~3 crosses the bar. Its label $(\vp_3,\nu_3)$ is already an argument of
+$\Phi_2$, and nothing is computed. It is coupled to the pair with the coefficient of \cref{eq:cpl3}, which
+gives the partial waves $\al_3$ of \cref{eq:alpha123}:
+\begin{equation}
+\begin{aligned}
+\Phi^M_3(p_2 p_3\al_3\,|\,\vp_4\nu_4)={}&\sum_{m\uot m^t\uot}\;\sum_{\nu_3}\int\dd\hat p_3\;
+\cc{\cpl^{\al_3}_{\al_2\nu_3}(\hat p_3)}\;\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3;\vp_4\nu_4)\\
+={}&\sum_{m\uot m^t\uot}\;\sum_{m^s_3m^t_3}
+\braket{j\uot j_3m\uot(m_{123}-m\uot)|j_{123}m_{123}}\\
+&\times\braket{t\uot\half m^t\uot m^t_3|t_{123}m^t_{123}}\\
+&\times\braket{l_3\half(m_{123}-m\uot-m^s_3)m^s_3|j_3(m_{123}-m\uot)}\\
+&\times\int\dd\hat p_3\;\cc{Y_{l_3(m_{123}-m\uot-m^s_3)}(\hat p_3)}\;
+\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3;\vp_4\nu_4).
+\end{aligned}
+\label{eq:he4phi3}
+\end{equation}
+On the right-hand side $\al_2$ consists of the pair quantum numbers $l\uot$, $s\uot$, $j\uot$, $t\uot$ of
+$\al_3$ and of the summed projections $m\uot$, $m^t\uot$. The three active nucleons are not the whole
+nucleus, and their angular momentum $j_{123}$, $m_{123}$ and isospin $t_{123}$, $m^t_{123}$ take all values.
+
+\paragraph{Density.} The three active nucleons absorb $\vq$. Nucleon~4 keeps its momentum, and $\vp_4$ is
+smaller by $\frac14\vq$ after the interaction:
+\begin{equation}
+\rho^{M'M}_{\alp_{3}\al_{3}}(p_2'p_3',p_2 p_3;\vq)=\sum_{\nu_4}\int\dd^3p_4\;
+\cc{\Phi^{M'}_3\bigl(p_2'p_3'\alp_{3}\,\big|\,\vp_4\nu_4\bigr)}\;
+\Phi^M_3\bigl(p_2 p_3\al_{3}\,\big|\,\vp_4+\tfrac14\vq,\nu_4\bigr).
+\label{eq:A4b}
+\end{equation}
+This is the three-nucleon density \cref{eq:rho3} of $\nuc{4}{He}$, which enters \cref{eq:conv3}. It contains
+an integral over the spectator and depends on $\vq$. For every $\vq$ it has as many entries as the square of
+the number of values of $(p_2,p_3,\al_3)$.
+
+\subsection{Four active nucleons}
+\label{sec:he4four}
+\paragraph{Amplitude.} Nucleon~4 crosses the bar, and no spectator is left. It is coupled to the other three
+in the same way as nucleon~3 to the pair. The partial waves are
+\begin{equation}
+\ket{\al_4}=\ket{\bigl[\bigl([(l\uot s\uot)j\uot\,(l_3\half)j_3]\,j_{123}\bigr)\,(l_4\half)j_4\bigr]\,JM,\;
+\bigl((t\uot\half)\,t_{123}\,\half\bigr)\,TM_T},
+\label{eq:alpha1234}
+\end{equation}
+where $l_4$ is the orbital angular momentum associated with $\vp_4$ and $j_4$ its coupling with the spin of
+nucleon~4. The result is the wave function in the partial waves of the ``$3+1$'' coordinates:
+\begin{equation}
+\begin{aligned}
+\Phi^M_4(p_2 p_3p_4\al_4)={}&\sum_{m_{123}m^t_{123}}\;\sum_{\nu_4}\int\dd\hat p_4\;
+\cc{\cpl^{\al_4}_{\al_3\nu_4}(\hat p_4)}\;\Phi^M_3(p_2 p_3\al_3\,|\,\vp_4\nu_4)\\
+={}&\sum_{m_{123}m^t_{123}}\;\sum_{m^s_4m^t_4}
+\braket{j_{123}j_4m_{123}(M-m_{123})|JM}\;\braket{t_{123}\half m^t_{123}m^t_4|TM_T}\\
+&\times\braket{l_4\half(M-m_{123}-m^s_4)m^s_4|j_4(M-m_{123})}\\
+&\times\int\dd\hat p_4\;\cc{Y_{l_4(M-m_{123}-m^s_4)}(\hat p_4)}\;
+\Phi^M_3(p_2 p_3\al_3\,|\,\vp_4\nu_4)\\
+={}&\psi_{\al_4}(p_2 p_3p_4),
+\end{aligned}
+\label{eq:he4phi4}
+\end{equation}
+On the right-hand side $\al_3$ consists of the quantum numbers of $\al_4$ that refer to the first three
+nucleons and of the summed projections $m_{123}$, $m^t_{123}$. The three coefficients and the spherical
+harmonic of the second form are the step $\cpl^{\al_4}_{\al_3\nu_4}(\hat p_4)$. They are those of
+\cref{eq:cpl3} with nucleon~4 in the place of nucleon~3, with $j_{123}$, $t_{123}$ and their projections in
+the place of $j\uot$, $t\uot$, and with $J$, $T$ and their projections in the place of $j_{123}$, $t_{123}$.
+
+\paragraph{Density.} Nothing stands to the right of the bar. There is no sum over spectators and no shift:
+\begin{equation}
+\rho^{M'M}_{\alp_4\al_4}(p_2'p_3'p_4',p_2 p_3p_4)=\cc{\Phi^{M'}_4(p_2'p_3'p_4'\alp_4)}\;
+\Phi^M_4(p_2 p_3p_4\al_4).
+\label{eq:A4c}
+\end{equation}
+The density is a product of two wave functions and does not depend on $\vq$. Between the two wave functions
+stand only $\delta$'s, the normalisation of the basis (\cref{eq:rhoAdelta}).
+
+\subsection{From the stored wave function}
+\label{sec:he4down}
+A four-nucleon calculation provides $\psi_{\al_4}$. The chain is then run in the opposite direction with the
+inverse relations, which have the same coefficients without the complex conjugation:
+\begin{equation}
+\begin{aligned}
+\Phi^M_3(p_2 p_3\al_3\,|\,\vp_4\nu_4)={}&\sum_{\al_4(\al_3)}\cpl^{\al_4}_{\al_3\nu_4}(\hat p_4)\;
+\psi_{\al_4}(p_2 p_3p_4)\\
+={}&\sum_{\al_4(\al_3)}
+\braket{j_{123}j_4m_{123}(M-m_{123})|JM}\;\braket{t_{123}\half m^t_{123}m^t_4|TM_T}\\
+&\times\braket{l_4\half(M-m_{123}-m^s_4)m^s_4|j_4(M-m_{123})}\\
+&\times Y_{l_4(M-m_{123}-m^s_4)}(\hat p_4)\;\psi_{\al_4}(p_2 p_3p_4),
+\end{aligned}
+\label{eq:he4unc}
+\end{equation}
+where $\al_4(\al_3)$ denotes the four-nucleon channels that contain $\al_3$, i.e.\ the sum runs over $l_4$,
+$j_4$ and $T$. The inverse of \cref{eq:he4phi3} is obtained in the same way, with $Y_{l_3}(\hat p_3)$ in
+place of its conjugate and a sum over $l_3$, $j_3$, $j_{123}$, $m_{123}$, $t_{123}$ and $m^t_{123}$, and the
+inverse of \cref{eq:he4phi2} is \cref{eq:pwinv} for $n=2$, a sum over $l\uot$, $s\uot$, $j\uot$, $m\uot$,
+$t\uot$ and $m^t\uot$ with the coefficient of \cref{eq:cpl2}. The shifted arguments of
+\cref{eq:he4rho1,eq:A4a,eq:A4b} are obtained in this way: the uncoupled momentum is a
+vector, and the amplitude at the shifted vector is a sum over partial waves with spherical harmonics of the
+shifted direction, interpolated in the magnitude.
+
+\section{Where the operator \texorpdfstring{$S$}{S} comes from}
+\label{sec:Sexp}
+With single-nucleon labels the step from $n$ to $n+1$ active nucleons moves the bar, and nothing is computed
+(\cref{eq:move}). For general spectator states the step is the multiplication with the table $\varphi_1[\be](x\,|\,\ga)$
+(\cref{eq:succ}). This section shows where the table comes from. Seven steps lead from the wave function to
+the operator
+\begin{equation*}
+S=\frac{1}{\sqrt N}\sum_x\ket{x}\otimes a_x,\qquad N=A-n,
+\end{equation*}
+where $a_x$ removes a nucleon with the quantum numbers $x$ from the spectators and $\ket{x}$ is the state of
+this nucleon as an active nucleon. The steps use the completeness of the spectator states and the antisymmetry of the wave function, and nothing
+else. The section can be read on its own, and the definitions it needs are repeated. The properties of $S$
+and its matrix in a definite basis follow in \cref{sec:Sprop}.
+
+\paragraph{The question.} The amplitude $\varphi_n(x_1\dots x_n\,|\,\be)$ is given for all states $\be$ of the
+$N$ spectators. Wanted is $\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga)$ for all states $\ga$ of $N-1$ spectators,
+without reference to the wave function of the nucleus.
+
+\subsection{Definitions}
+\label{sec:Sdef}
+\begin{itemize}[nosep]
+\item $x=(\vk,m^s,m^t)$ denotes the momentum, the spin projection and the isospin projection of one nucleon.
+A sum over $x$ includes the integral over $\vk$.
+\item $\psi(x_1,\dots,x_A)$ is the wave function of the nucleus. It is antisymmetric and has unit norm,
+$\sum_{x_1\dots x_A}\lvert\psi\rvert^2=1$.
+\item Nucleons $1,\dots,n$ are active. The other $N=A-n$ nucleons are the spectators, with the quantum numbers
+$y_1,\dots,y_N$.
+\item $\be$ is a state of the $N$ spectators. Its wave function $\braket{y_1\dots y_N|\be}$ is antisymmetric
+and has unit norm.
+\item $\ga$ is a state of $N-1$ nucleons, with the wave function $\braket{y_2\dots y_N|\ga}$.
+\end{itemize}
+The states $\be$ are orthonormal and complete: every antisymmetric function $f$ of $N$ nucleons is a sum of
+their wave functions,
+\begin{equation}
+f(y_1\dots y_N)=\sum_\be\braket{y_1\dots y_N|\be}\,f_\be,\qquad
+f_\be=\sum_{y_1\dots y_N}\braket{\be|y_1\dots y_N}\,f(y_1\dots y_N).
+\label{eq:Scomplete}
+\end{equation}
+The same holds for the states $\ga$ and functions of $N-1$ nucleons.
+
+\subsection{Derivation}
+\label{sec:Sder}
+\paragraph{Step 1: the amplitude.} The amplitude to find the active nucleons with the quantum numbers
+$x_1,\dots,x_n$ and the spectators in the state $\be$ is the overlap of $\psi$ with the wave function of $\be$:
+\begin{equation}
+\varphi_n(x_1\dots x_n\,|\,\be)=\sum_{y_1\dots y_N}\braket{\be|y_1\dots y_N}\;\psi(x_1,\dots,x_n,y_1,\dots,y_N).
+\label{eq:S1}
+\end{equation}
+$\psi$ is the amplitude for all $A$ nucleons, and $\braket{\be|y_1\dots y_N}$ is the complex conjugate of the
+wave function of the spectator state. This is the amplitude of \cref{eq:phi}.
+
+\paragraph{Step 2: the wave function from the amplitude.} $\psi$ is antisymmetric in the spectators.
+\Cref{eq:Scomplete} with $f=\psi$ and $f_\be=\varphi_n$ gives
+\begin{equation}
+\psi(x_1,\dots,x_n,y_1,\dots,y_N)=\sum_\be\braket{y_1\dots y_N|\be}\;\varphi_n(x_1\dots x_n\,|\,\be).
+\label{eq:S2}
+\end{equation}
+Step~1 loses nothing: $\varphi_n$ contains the full wave function.
+
+\paragraph{Step 3: one more active nucleon.} The first spectator becomes active, $y_1=x$, and the other
+$N-1$ spectators are in the state $\ga$. Step~1 with $n+1$ active nucleons is
+\begin{equation}
+\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga)=\sum_{y_2\dots y_N}\braket{\ga|y_2\dots y_N}\;\psi(x_1,\dots,x_n,x,y_2,\dots,y_N).
+\label{eq:S3}
+\end{equation}
+
+\paragraph{Step 4: elimination of $\psi$.} \Cref{eq:S2} with $y_1=x$ is inserted into \cref{eq:S3}:
+\begin{equation}
+\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga)=\sum_\be\Bigl[\,\sum_{y_2\dots y_N}\braket{\ga|y_2\dots y_N}\,
+\braket{x,y_2\dots y_N|\be}\Bigr]\;\varphi_n(x_1\dots x_n\,|\,\be).
+\label{eq:S4}
+\end{equation}
+The bracket contains only the spectator states. The nucleus enters only through $\varphi_n$.
+
+\paragraph{Step 5: the matrix of $S$.} The bracket is the matrix element of $S$,
+\begin{equation}
+\braket{x;\ga|S|\be}\coloneqq\sum_{y_2\dots y_N}\braket{\ga|y_2\dots y_N}\;\braket{x,y_2\dots y_N|\be},
+\label{eq:Swf}
+\end{equation}
+and \cref{eq:S4} is the successor rule \cref{eq:succ}:
+\begin{equation}
+\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga)=\sum_\be\braket{x;\ga|S|\be}\;\varphi_n(x_1\dots x_n\,|\,\be).
+\label{eq:Ssucc}
+\end{equation}
+\Cref{eq:Swf} is \cref{eq:S1} with the state $\be$ in the place of the nucleus and with one active nucleon. It
+is the amplitude to find, in the spectator state $\be$, one nucleon with the quantum numbers $x$ and the
+others in the state $\ga$, i.e.\ $\varphi_1[\be](x\,|\,\ga)$. The successor thus combines two amplitudes,
+$\varphi_1$ of the spectator states and $\varphi_n$ of the nucleus.
+
+\paragraph{Step 6: the action of $S$ on a wave function.} \Cref{eq:Swf} is multiplied by
+$\braket{y_2\dots y_N|\ga}$ and summed over $\ga$. By \cref{eq:Scomplete} for $N-1$ nucleons,
+\begin{equation}
+\sum_\ga\braket{y_2\dots y_N|\ga}\;\braket{x;\ga|S|\be}=\braket{x,y_2\dots y_N|\be}.
+\label{eq:Sid}
+\end{equation}
+The wave function of $S\ket{\be}$ is the wave function of $\ket{\be}$. Its first argument is now the quantum
+number of an active nucleon, and its dependence on the other $N-1$ arguments is expanded in the states $\ga$.
+$S$ changes the description of the spectator state and not the state. It therefore contains no property of
+the nucleus, of the interaction or of the kinematics, and its matrix is determined by the two sets of
+spectator states.
+
+\paragraph{Step 7: operator form.} Let $a_x$ remove a nucleon with the quantum numbers $x$. Acting on a state
+of $N$ nucleons it can remove any of them, and by antisymmetry the $N$ terms are equal. The wave functions of
+$\be$ and $\ga$ are normalised with $1/\sqrt{N!}$ and $1/\sqrt{(N-1)!}$, which gives the factor
+$N\sqrt{(N-1)!/N!}=\sqrt N$:
+\begin{equation}
+\bra{\ga}a_x\ket{\be}=\sqrt N\sum_{y_2\dots y_N}\braket{\ga|y_2\dots y_N}\;\braket{x,y_2\dots y_N|\be}.
+\label{eq:Sax}
+\end{equation}
+With \cref{eq:Swf},
+\begin{equation}
+\braket{x;\ga|S|\be}=\frac{\bra{\ga}a_x\ket{\be}}{\sqrt{N}},\qquad
+S=\frac{1}{\sqrt{N}}\sum_{x}\ket{x}\otimes a_x,\qquad N=A-n.
+\label{eq:Sop}
+\end{equation}
+Here $a_x$ acts on the spectators, and $\ket{x}$ is the state of the removed nucleon as an active nucleon. $S$
+maps a state of $N$ spectators to a state of one active nucleon and $N-1$ spectators.
+
+\subsection{Result}
+\label{sec:Sres}
+The answer to the question is \cref{eq:Ssucc} with the matrix of \cref{eq:Sop}:
+\begin{equation*}
+\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga)=\sum_\be\;
+\underbrace{\frac{\bra{\ga}a_x\ket{\be}}{\sqrt N}}_{\braket{x;\ga|S|\be}\,=\,\varphi_1[\be](x\,|\,\ga)}\;
+\varphi_n(x_1\dots x_n\,|\,\be).
+\end{equation*}
+Here $a_x$ takes a nucleon with the quantum numbers $x$ out of the spectator state, and $\ket{x}$ places it to
+the left of the bar: $S$ is the motion of the bar, written as an operator. The factor $1/\sqrt N$ accounts for
+the $N$ equal terms of Step~7 and keeps the norm (\cref{sec:Snorm}). The nucleus does not occur in $S$, so that
+the same operator applies to every nucleus, interaction and kinematic point.
+
+\section{Properties of the successor \texorpdfstring{$S$}{S}}
+\label{sec:Sprop}
+This section lists what follows from \cref{eq:Sop}: the norm and the image of $S$, its form as a ladder
+operator, the first and the last step together with the case $n=A$, and its matrix in a definite basis, with
+a complete example.
+
+\subsection{Norm and image}
+\label{sec:Snorm}
+\paragraph{Norm.} On an operator a dagger denotes the adjoint: $a_x^\dagger$ creates a nucleon with the quantum
+numbers $x$, and $S^\dagger$ maps one active nucleon and $N-1$ spectators back to $N$ spectators. (On a wave
+function or a spherical harmonic the dagger of GMNP is the complex conjugate.) $\sum_xa_x^\dagger a_x$ counts
+the nucleons, and a spectator state contains $N$:
+\begin{equation}
+S^\dagger S=\frac1N\sum_xa_x^\dagger a_x=1.
+\label{eq:Snorm}
+\end{equation}
+$S$ preserves the norm of every amplitude, and $S^\dagger$ undoes the step:
+\begin{equation}
+\varphi_n(x_1\dots x_n\,|\,\be)=\sum_{x,\ga}\cc{\braket{x;\ga|S|\be}}\;\varphi_{n+1}(x_1\dots x_n,x\,|\,\ga).
+\label{eq:Sundo}
+\end{equation}
+
+\paragraph{Image.} By \cref{eq:Sid}, $S\ket{\be}$ is antisymmetric in all $N$ arguments $x,y_2,\dots,y_N$. A
+function of one active nucleon and $N-1$ spectators that is antisymmetric only in the spectators is not of
+this form. $SS^\dagger$ is the projector on the functions that are antisymmetric in all $N$ arguments. It
+differs from one for $N\ge2$ and equals one for the last spectator,
+$N=1$ (\cref{sec:Slast}). An array with $n+1$ active nucleons is thus a successor only if it is antisymmetric
+between the last active nucleon and the spectators.
+
+\subsection{\texorpdfstring{$S$}{S} as a ladder operator}
+\label{sec:Sladder}
+\Cref{eq:Sop} has the form of a ladder operator: $a_x$ lowers the number of spectators by one, and $\ket{x}$
+raises the number of active nucleons by one.
+
+\paragraph{The ladder.} $\sum_xa^\dagger_xa_x$ is the number operator of the spectators, so that
+\begin{equation}
+\bigl(\sqrt N\,S\bigr)^\dagger\,\bigl(\sqrt N\,S\bigr)=\sum_xa_x^\dagger a_x=N,\qquad
+\sqrt N\,S=\sum_x\ket{x}\otimes a_x.
+\label{eq:Lnum}
+\end{equation}
+$\sqrt N\,S$ is the ladder operator, and $S$ is the ladder operator without its factor $\sqrt N$. For the
+harmonic oscillator, with the lowering operator $a$ and the state $\ket{k}$ of $k$ quanta, the corresponding
+pair is $a\ket{k}=\sqrt k\,\ket{k-1}$ and the operator $\ket{k}\to\ket{k-1}$ of ref.~\cite{susskind1964}. The amplitudes of a nucleus are the rungs,
+\begin{equation}
+\varphi_0\;\xrightarrow{\;S\;}\;\varphi_1\;\xrightarrow{\;S\;}\;\cdots\;\xrightarrow{\;S\;}\;\varphi_A,
+\qquad S^\dagger\varphi_{n+1}=\varphi_n,\qquad \sqrt N\,S\,\varphi_A=0.
+\label{eq:Lrungs}
+\end{equation}
+Every rung has unit norm, and the ladder ends at $\varphi_A$, where no spectator is left ($N=0$). With
+$\sqrt N\,S$ in place of $S$ the squared norm of rung $n$ is
+$A(A-1)\cdots(A-n+1)=n!\binom{A}{n}$, the number of ordered choices of the active nucleons (\cref{eq:fock}).
+Of these, $n!$ are the same set of nucleons, which leaves the factor $\binom{A}{n}$ of \cref{eq:amp}. The unit
+trace of the densities (\cref{eq:normn}) is the choice of $S$ instead of $\sqrt N\,S$.
+
+\subsection{The first step, the last step, and the system with \texorpdfstring{$n=A$}{n=A}}
+\label{sec:Slast}
+The derivation of \cref{sec:Sder} holds for every number of spectators from $N=A$ to $N=1$. The two ends and
+the system without spectators are written out here.
+
+\paragraph{First step, $n=0$.} All $A$ nucleons are spectators, $N=A$. The state of the spectators is the
+nuclear state itself, $\be=M$, and $\varphi_0(\,|\,M)=1$. The sum of \cref{eq:Ssucc} has one term:
+\begin{equation}
+\varphi^M_1(x\,|\,\ga)=\braket{x;\ga|S|M}=\varphi_1[M](x\,|\,\ga).
+\label{eq:Sfirst}
+\end{equation}
+The first amplitude of the nucleus is $S$ applied to the nuclear state. The table $\varphi_1[\be]$ is the same
+object with the spectator state $\be$ in the place of $M$.
+
+\paragraph{Last step, $n=A-1$.} One spectator is left, $N=1$. Its state $\be$ is a state of one nucleon with
+the wave function $\braket{y|\be}$. The state $\ga$ contains no nucleon and needs no label. In \cref{eq:Swf}
+the sum over $y_2,\dots,y_N$ is absent, and in \cref{eq:Sop} the factor $1/\sqrt N$ is one:
+\begin{equation}
+\braket{x|S|\be}=\braket{x|\be},\qquad S=\sum_x\ket{x}\otimes a_x\qquad(N=1).
+\label{eq:Slastmat}
+\end{equation}
+The matrix of $S$ is the wave function of the last spectator. \Cref{eq:Ssucc} becomes
+\begin{equation}
+\varphi_A(x_1\dots x_A)=\sum_\be\braket{x_A|\be}\;\varphi_{A-1}(x_1\dots x_{A-1}\,|\,\be)=\psi(x_1,\dots,x_A).
+\label{eq:Slast}
+\end{equation}
+The step is a change of basis for one nucleon, from the states $\be$ to the quantum numbers $x$. For a
+single-nucleon label, $\be=y$, the matrix is $\braket{x|S|y}=\delta_{xy}$, and the bar reaches the right end,
+$\varphi_A(x_1\dots x_A)=\varphi_{A-1}(x_1\dots x_{A-1}\,|\,x_A)$. In this step alone $S$ is unitary,
+$S^\dagger S=SS^\dagger=1$, because no other spectator is left with which the nucleon would have to be
+antisymmetrised. In partial waves the last nucleon is coupled to the $A-1$ others (\cref{eq:succcpl} without
+$\ga$, for $A\ge3$):
+\begin{equation}
+\Phi^M_A(\mathsf p,p_A,\al_A)=\sum_{M_{A-1}M_{T,A-1}}\;\sum_{\nu_A}\int\dd\hat p_A\;
+\cc{\cpl^{\al_A}_{\al_{A-1}\nu_A}(\hat p_A)}\;\Phi^M_{A-1}(\mathsf p\,\al_{A-1}\,|\,\vp_A\nu_A)
+=\psi_{\al_A}(\mathsf p,p_A).
+\label{eq:SlastPhi}
+\end{equation}
+Here $\mathsf p=(p_2,\dots,p_{A-1})$, and $M_{A-1}$, $M_{T,A-1}$ are the projections of the total angular
+momentum and of the total isospin of the first $A-1$ nucleons.
+The total angular momentum and its projection in $\al_A$ are $J$ and $M$ of the nucleus. This is
+\cref{eq:he4phi4} for $A=4$.
+
+\paragraph{The system with $n=A$.} All nucleons are active and no spectator is left, $N=0$. The amplitude
+$\varphi_A=\psi$ has no label to the right of the bar, and $\Phi_A=\psi_{\al_A}$ is the wave function in
+partial waves, the form in which it is calculated and stored. It contains all $3(A-1)$ Clebsch--Gordan
+coefficients and the integrals over the directions of all $A-1$ Jacobi momenta. There is no further step:
+$a_x$ would act on a state without nucleons, $\sqrt N\,S\,\varphi_A=0$ (\cref{eq:Lrungs}). The sequence
+$\varphi_0,\dots,\varphi_A$ ends after $A$ steps, which together map the nuclear state to its wave function.
+
+In the density, the sum over $\be$ of \cref{eq:square} has a single term, and there is no momentum of the
+active nucleons relative to spectators that $\vq$ could shift:
+\begin{equation}
+\rho^{M'M}_{\alp_A\al_A}(\mathsf p',\mathsf p)=\cc{\Phi^{M'}_A(\mathsf p'\alp_A)}\;\Phi^M_A(\mathsf p\,\al_A)
+=\psi^\dagger_{\alp_A}(\mathsf p')\;\psi_{\al_A}(\mathsf p).
+\label{eq:rhoA}
+\end{equation}
+Here $\mathsf p=(p_2,\dots,p_A)$, and the dagger on $\psi$ is the notation of GMNP for the complex conjugate.
+This is a product of two wave functions, without sum, integral or shift (\cref{eq:A4c} for $\nuc{4}{He}$); in \cref{eq:rhon} the exponential is absent. Its unit trace
+(\cref{eq:normn}) is the norm of the wave function.
+
+\paragraph{For $n=A$ the density adds only $\delta$'s.} In \cref{eq:rhon} the operator between the two nuclear
+states is now $\ket{\mathsf p'\alp_A}\bra{\mathsf p\,\al_A}$ alone. The wave function is stored in the same
+basis, $\psi_{\al_A}(\mathsf p)=\braket{\mathsf p\,\al_A|M}$, so that the matrix elements of this operator are
+the normalisation of the basis states:
+\begin{equation}
+\begin{aligned}
+\rho^{M'M}_{\alp_A\al_A}(\mathsf p',\mathsf p)&=\sum_{\al''\al'''}\int\dd\mathsf p''\,\dd\mathsf p'''\;
+\psi^\dagger_{\al''}(\mathsf p'')\;
+\underbrace{\braket{\mathsf p''\al''|\mathsf p'\alp_A}}_{\delta_{\al''\alp_A}\prod_j\delta(p_j''-p_j')/p_j^{\prime2}}\quad
+\underbrace{\braket{\mathsf p\,\al_A|\mathsf p'''\al'''}}_{\delta_{\al_A\al'''}\prod_j\delta(p_j-p_j''')/p_j^{2}}\;
+\psi_{\al'''}(\mathsf p''')\\
+&=\psi^\dagger_{\alp_A}(\mathsf p')\;\psi_{\al_A}(\mathsf p),
+\end{aligned}
+\label{eq:rhoAdelta}
+\end{equation}
+where $\al''$ and $\al'''$ run over the partial waves of all $A$ nucleons and
+$\int\dd\mathsf p=\int\prod_{j=2}^{A}\dd p_j\,p_j^2$. Between the two wave functions stand only Kronecker
+$\delta$'s in the partial waves and $\delta$-functions in the magnitudes of the momenta. For $n<A$ the same
+place holds the coefficients $\cpl$ that uncouple the spectators from the stored wave function
+(\cref{eq:he4unc} for $A=4$), the integrals over their momenta and the shifts by fractions of $\vq$. For
+$n=A$ nothing of this is left: the ``density'' contains no information beyond the wave function, and the
+contribution of $A$ active nucleons is the kernel between the two wave functions (\cref{eq:convn}),
+\begin{equation*}
+\braket{M'|O_A|M}=\frac{1}{(2\pi)^{3(A-1)}}\sum_{\alp_A\al_A}\int\dd\mathsf p'\,\dd\mathsf p\;
+\psi^\dagger_{\alp_A}(\mathsf p')\;O_A^{\alp_A\al_A}(\mathsf p',\mathsf p;\vq)\;\psi_{\al_A}(\mathsf p).
+\end{equation*}
+$\vq$ enters only through the kernel; the $\delta$-function of the total momentum is removed from every $\rho_n$
+by definition (\cref{eq:appres}). For a single nucleon, $A=n=1$, there is no Jacobi momentum and the wave
+function itself is a Kronecker $\delta$, $\psi_M(\nu_1)=\delta_{m^s_1M}\,\delta_{m^t_1M_T}$: the density is
+$\rho^{M'M}_{\alp_1\al_1}=\delta_{m^{s\prime}M'}\,\delta_{m^sM}\,\delta_{m^tM_T}$ with $\al_1=(m^s,m^t)$,
+$\alp_1=(m^{s\prime},m^t)$ and $M_T$ the isospin projection of the nucleon, and \cref{eq:conv1} returns
+the one-nucleon kernel between the states $M$ and $M'$. Since $\rho_A$ has the square of the
+number of entries of $\Phi_A$ and contains nothing more, the amplitude is stored instead of the density.
+
+\subsection{The matrix of \texorpdfstring{$S$}{S} in a given basis}
+\label{sec:Sbasis}
+\Cref{eq:Swf} is evaluated with the wave functions of the chosen spectator states.
+
+\paragraph{(a) Single-nucleon labels.} If the spectators are labelled by their own quantum numbers,
+$\be=(y_1,\dots,y_N)$ and $\ga=(y_2',\dots,y_N')$, the matrix identifies the labels,
+\begin{equation}
+\braket{x;\ga|S|\be}=\delta_{x\,y_1}\;\delta_{y_2'y_2}\cdots\delta_{y_N'y_N},
+\label{eq:Ssingle}
+\end{equation}
+and \cref{eq:Ssucc} is the relabelling \cref{eq:move}, as shown in \cref{eq:succdelta}. There is no
+coefficient and no integral. (These labels
+are not antisymmetrised states; \cref{app:succ} gives the corresponding form of \cref{eq:Scomplete}.)
+
+\paragraph{(b) Two spectators as a pair in partial waves.} Let $N=2$, and let the two spectators $a$ and $b$
+have the momenta $\vk_a$, $\vk_b$ and the projections $\nu_a$, $\nu_b$. The pair has the total momentum
+$\vec K=\vk_a+\vk_b$ and the relative momentum $\vp=\half(\vk_a-\vk_b)$. The pair state
+$\be=(\vec K,p,\al_2)$, with the partial wave $\al_2=((l\,s)j\,m,\,t\,m^t)$ of \cref{eq:alpha12}, has the wave
+function
+\begin{equation}
+\braket{\vk_a\nu_a,\vk_b\nu_b|\vec K\,p\,\al_2}=\delta^{(3)}(\vk_a+\vk_b-\vec K)\;
+\frac{\delta(\lvert\vp\rvert-p)}{p^2}\;\cpl^{\al_2}_{\nu_a\nu_b}(\hat p),
+\label{eq:Spairstate}
+\end{equation}
+where $\cpl$ is the coupling coefficient of \cref{eq:cpl2},
+\begin{equation*}
+\cpl^{\al_2}_{\nu_a\nu_b}(\hat p)=\braket{\half\half m^s_am^s_b|s\,m^s}\;\braket{\half\half m^t_am^t_b|t\,m^t}\;
+\braket{l\,s\,(m-m^s)\,m^s|j\,m}\;Y_{l(m-m^s)}(\hat p).
+\end{equation*}
+It is normalised to $\delta^{(3)}(\vec K'-\vec K)\,\delta(p'-p)/p^2\,\delta_{\al_2'\al_2}$, where the primes
+mark a second pair state. The wave function is
+antisymmetric if $l+s+t$ is odd, and only these states occur. The remaining spectator is
+the single nucleon $b$, $\ga=(\vk_b\nu_b)$, so that \cref{eq:Swf} contains no sum:
+\begin{equation}
+\braket{\vk_a\nu_a;\vk_b\nu_b|S|\vec K\,p\,\al_2}=\delta^{(3)}(\vk_a+\vk_b-\vec K)\;
+\frac{\delta(\lvert\vp\rvert-p)}{p^2}\;\cpl^{\al_2}_{\nu_a\nu_b}(\hat p).
+\label{eq:Spair}
+\end{equation}
+The first factor conserves the momentum of the pair. The second fixes the magnitude of its relative momentum.
+The third consists of three Clebsch--Gordan coefficients and one spherical harmonic: it is the amplitude to
+find, in the partial wave $\al_2$, nucleon $a$ with $\nu_a$, nucleon $b$ with $\nu_b$ and the relative momentum
+in the direction $\hat p$. Nucleon $a$ becomes active.
+
+\paragraph{(c) Active nucleons in partial waves.} If the new active nucleon is in addition coupled to the
+$n$ others, $S$ is followed by one step of the coupling (\cref{eq:succcpl}), which adds one factor
+$\cc{\cpl}$. The two together are written $\mathcal S$, with the kernel
+\begin{equation}
+\mathcal S^{\al_{n+1}}_{M_nM_{T,n}}(p_{n+1};\ga,\be)
+=\sum_{\nu_{n+1}}\int\dd\hat p_{n+1}\;\cc{\cpl^{\al_{n+1}}_{\al_n\nu_{n+1}}(\hat p_{n+1})}\;
+\varphi_1[\be](\vp_{n+1}\nu_{n+1}\,|\,\ga),
+\label{eq:Spw}
+\end{equation}
+so that
+$\Phi_{n+1}(\mathsf p,p_{n+1},\al_{n+1}\,|\,\ga)=\sum_{M_nM_{T,n}}\sum_\be
+\mathcal S^{\al_{n+1}}_{M_nM_{T,n}}(p_{n+1};\ga,\be)\;\Phi_n(\mathsf p\,\al_n\,|\,\be)$. The kernel is diagonal
+in $\mathsf p$ and in the quantum numbers of $\al_n$ other than the projections $M_n$, $M_{T,n}$. For
+single-nucleon spectator states, $\be=(\vp\vpri\nu';\ga')$ with the prime marking the labels of $\be$, the
+table is $\delta^{(3)}(\vp_{n+1}-\vp\vpri)\,\delta_{\nu_{n+1}\nu'}\,\delta_{\ga\ga'}$ and the kernel is
+$\cc{\cpl^{\al_{n+1}}_{\al_n\nu'}(\hat p')}\;\delta(p_{n+1}-p')/p^{\prime2}\;\delta_{\ga\ga'}$.
+
+\subsection{Complete example: three nucleons with the spectator pair in partial waves}
+\label{sec:Spair3}
+Three-nucleon wave functions are calculated and stored with one pair in partial waves. This subsection
+evaluates the first step, $\Phi_2=\mathcal S\,\Phi_1$, in that basis: $S$ of \cref{eq:Spair}, followed by the
+coupling of the active pair.
+
+\paragraph{Variables.} Nucleon~1 is active, nucleons~2 and~3 are the spectators, and the nucleus is at rest,
+$\vk_1+\vk_2+\vk_3=0$. Before the step the spectators form a pair with the relative momentum
+$\vp_{23}=\half(\vk_2-\vk_3)$, and $\vlam=\vk_1$ is the momentum of nucleon~1 relative to the pair; the pair
+has the total momentum $\vec K=-\vlam$. After the step nucleons~1 and~2 are active with the relative momentum
+$\vp_2=\half(\vk_1-\vk_2)$, and nucleon~3 is the spectator with the momentum $\vp_3=\vk_3$ relative to them
+(\cref{eq:pj}). The two sets of momenta are related by
+\begin{equation}
+\vlam=\vp_2-\half\vp_3,\qquad \vp_{23}=-\half\vp_2-\tfrac34\vp_3,
+\label{eq:Sgeo}
+\end{equation}
+a transformation with unit Jacobian.
+
+\paragraph{Step i: $\Phi_1$ with the spectator pair in partial waves.} This is \cref{eq:S1} with the pair states of
+\cref{eq:Spairstate}. The $\delta$-functions leave the integral over the direction of $\vp_{23}$, and the factor
+$\delta^{(3)}(\vec K+\vlam)$ of the nucleus at rest, which is not written:
+\begin{equation}
+\Phi^M_1(\nu_1\,|\,\vlam;p_{23}\al_2')=\sum_{\nu_2\nu_3}\int\dd\hat p_{23}\;
+\cc{\cpl^{\al_2'}_{\nu_2\nu_3}(\hat p_{23})}\;\psi_M(\vk_1\nu_1,\vk_2\nu_2,\vk_3\nu_3),
+\label{eq:hepairphi1}
+\end{equation}
+with $\vk_1=\vlam$, $\vk_2=\vp_{23}-\half\vlam$ and $\vk_3=-\vp_{23}-\half\vlam$. One coupling coefficient and
+one integral over a direction put the spectator pair into the partial wave $\al_2'$; the prime distinguishes
+it from the partial wave $\al_2$ of the active pair and does not refer to the state after the interaction. For
+an antisymmetric wave function this is the stored wave function $\psi_{\al_3}$ with nucleon~3 uncoupled by
+$\cpl^{\al_3}_{\al_2\nu_3}(\hat p_3)$ of \cref{eq:cpl3} (as in \cref{eq:he4unc}), with the nucleons renamed
+cyclically.
+
+\paragraph{Step ii: the sum over $\be$.} This is \cref{eq:Ssucc} with the matrix of \cref{eq:Spair} for $a=2$
+and $b=3$. The sum over $\be$ consists of the integrals over $\vec K$ and $p$ and the sum over $\al_2'$. The
+$\delta$-functions carry out the integrals and set the arguments of $\Phi_1$ to the values of \cref{eq:Sgeo}:
+\begin{equation}
+\varphi^M_2(\vp_2;\nu_1\nu_2\,|\,\vp_3\nu_3)=\sum_{\al_2'}\cpl^{\al_2'}_{\nu_2\nu_3}(\hat p_{23})\;
+\Phi^M_1(\nu_1\,|\,\vlam;p_{23}\al_2').
+\label{eq:hepairS}
+\end{equation}
+The coefficient $\cpl$ uncouples the spectator pair into the nucleons~2 and~3. No integral remains. $\Phi_1$
+is needed at the magnitudes $\lvert\vlam\rvert$ and $p_{23}$, which are not points of the grid of the wave
+function, and for the direction of $\vlam$. The sum runs over all pair states $\al_2'$ with $l+s+t$ odd.
+
+\paragraph{Step iii: coupling of the active pair.} This is \cref{eq:cpluse} for the nucleons~1 and~2:
+\begin{equation}
+\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3)=\sum_{\nu_1\nu_2}\int\dd\hat p_2\;
+\cc{\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)}\;\varphi^M_2(\vp_2;\nu_1\nu_2\,|\,\vp_3\nu_3).
+\label{eq:hepaircouple}
+\end{equation}
+
+\paragraph{Result.} Steps~ii and~iii together are
+\begin{equation}
+\begin{aligned}
+\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3)=
+\underbrace{\vphantom{\sum_{\al_2'}}\sum_{\nu_1\nu_2}\int\dd\hat p_2\;\cc{\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)}}_{\text{the active pair is coupled}}\;\;
+&\underbrace{\sum_{\al_2'}\cpl^{\al_2'}_{\nu_2\nu_3}(\hat p_{23})}_{\text{the spectator pair is uncoupled}}\\
+&\times\Phi^M_1\bigl(\nu_1\,\big|\,\vp_2-\half\vp_3;\;\lvert\half\vp_2+\tfrac34\vp_3\rvert\,\al_2'\bigr),
+\end{aligned}
+\label{eq:hepairphi2}
+\end{equation}
+where $\hat p_{23}$ is the direction of $-\half\vp_2-\frac34\vp_3$. Each of the two marked factors contains
+three Clebsch--Gordan coefficients and one spherical harmonic. The input $\Phi_1$ is the amplitude of the
+nucleus with nucleon~1 active and the pair $(23)$ in partial waves.
+
+As a kernel that acts on $\Phi_1$,
+\begin{equation}
+\begin{aligned}
+\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3)&=\sum_{\nu_1}\sum_{\al_2'}\int\dd^3\lambda'\int\dd p'\,p^{\prime2}\;
+\mathcal S_{\text{pair}}(p_2\al_2,\vp_3\nu_3;\,\nu_1,\vlam\vpri,p'\al_2')\;\Phi^M_1(\nu_1\,|\,\vlam\vpri;p'\al_2'),\\
+\mathcal S_{\text{pair}}&=\sum_{\nu_2}\int\dd\hat p_2\;\cc{\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)}\;
+\cpl^{\al_2'}_{\nu_2\nu_3}(\hat p_{23})\;\frac{\delta(p'-p_{23})}{p^{\prime2}}\;
+\delta^{(3)}\bigl(\vlam\vpri-\vp_2+\half\vp_3\bigr).
+\end{aligned}
+\label{eq:hepairkernel}
+\end{equation}
+Here $\vlam\vpri$ and $p'$ are the integration variables: the momentum of nucleon~1 relative to the spectator
+pair and the magnitude of the relative momentum of that pair. $p_{23}$ and $\hat p_{23}$ are fixed by
+\cref{eq:Sgeo}. The kernel consists of six Clebsch--Gordan coefficients, two spherical harmonics and
+$\delta$-functions.
+
+\paragraph{Test of an implementation.} For an antisymmetric wave function, $\Phi_2$ with nucleon~3 as the
+spectator and $\Phi_1$ with nucleon~3 active and the pair $(12)$ as spectators in partial waves are the same
+array, the stored wave function with nucleon~3 uncoupled:
+$\Phi^M_2(p_2\al_2\,|\,\vp_3\nu_3)=\Phi^M_1(\nu_3\,|\,\vp_3;p_2\al_2)$. \Cref{eq:hepairphi2} then maps the stored array onto itself: the wave function is
+unchanged by a cyclic permutation of the nucleons. The sum over $\al_2'$ must be complete. With a finite set of
+pair states \cref{eq:hepairphi2} gives $\Phi_2$ of the truncated wave function, which is antisymmetric in the
+pair $(23)$ only, and the result differs from the stored array by the contribution of the missing states
+(\cref{sec:trunc}).
+
+\paragraph{The numbering of GMNP.} In GMNP, nucleon~3 is the active nucleon of $\Phi_1$ and the pair $(12)$ its spectator,
+so that the stored array enters without renaming. The step then makes the pair $(23)$ active,
+with the relative momentum $\vp_{23}=\half(\vk_2-\vk_3)$, and leaves nucleon~1 as the spectator with the momentum
+$\vp_1=\vk_1$:
+\begin{equation}
+\begin{aligned}
+\Phi^M_2(p_{23}\al_2\,|\,\vp_1\nu_1)=\sum_{\nu_2\nu_3}\int\dd\hat p_{23}\;
+&\cc{\cpl^{\al_2}_{\nu_2\nu_3}(\hat p_{23})}\;\sum_{\al_2'}\cpl^{\al_2'}_{\nu_1\nu_2}(\hat p_2)\\
+&\times\Phi^M_1\bigl(\nu_3\,\big|\,-\vp_{23}-\half\vp_1;\;\lvert\tfrac34\vp_1-\half\vp_{23}\rvert\,\al_2'\bigr),
+\end{aligned}
+\label{eq:hepairgmnp}
+\end{equation}
+where $\hat p_2$ is the direction of $\frac34\vp_1-\half\vp_{23}$. Both coefficients are written in the order
+of the nucleon numbers. In the order of \cref{eq:Spair}, with the nucleon that becomes active first, they are
+$\cpl^{\al_2'}_{\nu_2\nu_1}(-\hat p_2)$ and $\cpl^{\al_2}_{\nu_3\nu_2}(-\hat p_{23})$. Each differs by the
+factor $(-1)^{l+s+t}=-1$ of the exchange of two nucleons, and the two signs cancel: \cref{eq:hepairgmnp} is
+$\mathcal S\,\Phi_1$ without a sign.
+
+\paragraph{Relation to other forms.} With single-nucleon spectator states the same step is the relabelling
+\cref{eq:move}; the coefficients of \cref{eq:hepairS} arise only because the spectator pair is coupled.
+\Cref{eq:Sgeo,eq:hepairS} are the change from the Jacobi momenta of the partition $(23)1$ to those of
+$(12)3$. If nucleon~3 is also put into partial waves, the kernel becomes the matrix of a cyclic permutation
+of the three nucleons, one of the two terms of the permutation operator $P$ of three-nucleon
+calculations~\cite{gloeckle1983,gloeckle1996}; the kernel was not compared with a formula printed there.
+
+\section{Summary}
+\label{sec:summary}
+The transition densities $\rho_n$ can be constructed inductively in the sense of \cref{eq:peano}, through
+the amplitudes $\Phi_n$. The first object is the nuclear wave function with all nucleons as spectators. The successor
+turns one spectator into an active nucleon, and the combination $C(\Phi_b,\Phi_a)=\Phi_{a+b}$ takes the place
+of addition, where $\Phi_a$ refers to the nucleus and $\Phi_b$ to the spectator states left by $\Phi_a$. For single-nucleon spectator states
+the successor is a relabelling. For other spectator states it is a multiplication with a fixed matrix, which
+does not depend on the interaction if the spectator states are chosen without reference to a Hamiltonian.
+Each density follows from its $\Phi_n$ by \cref{eq:square}, the only step that contains the momentum transfer.
+The Clebsch--Gordan coefficients and the integrals over directions that define the partial waves of the active
+nucleons belong to the amplitudes: $\Phi_n$ is the wave function with $n$ active nucleons, $\varphi_n$, with
+these nucleons coupled (\cref{eq:pw}). All Clebsch--Gordan coefficients are contained in the coupling
+coefficient $\cpl$ (\cref{sec:cpl}). The successor is $S=(A-n)^{-1/2}\sum_x\ket{x}\otimes a_x$; it leaves the
+wave function of the spectator state unchanged and only counts one of its arguments as active
+(\cref{sec:Sexp}). \Cref{sec:he4} gives every step for $\nuc{4}{He}$.
+One array per nucleus and interaction is therefore sufficient for all $n$ and all kinematics. The $\Phi_n$
+are equivalent to the wave function, and the densities, which contain less information, do not admit a
+state-independent successor rule. The densities are defined in the conventions of GMNP with the kernel
+normalisation of ref.~\cite{hammer4He}, in which an $n$-nucleon kernel is convoluted with the measure
+$(2\pi)^{-3(n-1)}$.
+
+
+\appendix
+
+\section{Derivation of the starred equations}
+\label{app:conv}
+The four equations whose numbers are marked by a star, \cref{eq:twopi,eq:rhon,eq:projn,eq:succ}, are derived
+here from published results and from equations of this paper that are taken from the sources. The equations
+that follow from the starred ones are not used as premises; where one
+of them is mentioned, it is obtained as a consequence.
+
+\subsection{Premises}
+\label{app:premises}
+\begin{enumerate}[leftmargin=*]
+\item Single-nucleon states are normalised to $\delta$-functions (eq.~(3.1) of ref.~\cite{krebs2017}). A
+kernel is the amplitude given by the non-relativistic Feynman rules without additional factors, i.e.\ with
+the factor $(2\pi)^3\delta^{(3)}$ of momentum conservation removed (ref.~\cite{hammer4He} for $n=1,2$; the
+same convention is used here for every $n$). The nucleons of a kernel are labelled: its matrix elements are
+taken between product states, it is symmetric under permutations of its $n$ nucleons, and exchange terms
+arise only from the antisymmetry of the nuclear wave function.
+\item The transition operator is a sum of operators that act on one, two, three, \dots\ nucleons, summed over
+the nucleons, the pairs, the triples, \dots\ (eq.~(A.1) of ref.~\cite{park2003}). Each of them is connected,
+so that its matrix element contains a single $\delta$-function of the total momentum, and does not act on the
+other nucleons. This is the sum over the sets in \cref{eq:amp}, which is eq.~(2.5) of ref.~\cite{hammer4He};
+eq.~(11) of ref.~\cite{liebig2011} has the same binomial coefficient for each number of nucleons.
+\item The Jacobi momenta are those of \cref{eq:pj} (for general $A$ and up to sign and normalisation,
+eq.~(24) of ref.~\cite{navratil2000}). The nucleons have equal masses, and the internal wave function does
+not depend on the total momentum.
+\item The partial-wave states of the active nucleons are those of \cref{sec:rho12,sec:rho3n}. For $n=2$ and
+$n=3$ they are \cref{eq:alpha12,eq:alpha123}, from GMNP~(2.19) and~(2.5); for $n\ge4$ they are defined in this
+paper by the successive coupling of \cref{app:cpl}.
+\item The amplitudes have the operator form
+\begin{equation}
+\tilde\varphi^M_n(x_1\dots x_n\,|\,\be)=\bra{\be}a_{x_n}\cdots a_{x_1}\ket{M},\qquad
+\tilde\varphi_1[\be](x\,|\,\ga)=\bra{\ga}a_x\ket{\be},
+\label{eq:fock}
+\end{equation}
+for any complete orthonormal set $\ket{\be}$ of states of the $A-n$ spectators, where $a_x$ removes a nucleon
+with the quantum numbers $x$. The amplitudes of the main text are
+$\varphi_n=\sqrt{(A-n)!/A!}\;\tilde\varphi_n$ and $\varphi_1[\be]=\tilde\varphi_1[\be]/\sqrt{A-n}$, which have
+unit norm. The wave function is $\psi(x_1,\dots,x_A)=\bra{0}a_{x_A}\cdots a_{x_1}\ket{M}/\sqrt{A!}$, with
+$\ket{0}$ the state without nucleons.
+\item Standard quantum mechanics: the nuclear wave function is antisymmetric, the states $\psi_M$ with
+different $M$ are orthogonal, and the basis states are complete and orthonormal.
+\item In \cref{app:rhon} the kernel depends on the momenta of its nucleons only through their relative
+momenta. This is not needed for $n=A$.
+\end{enumerate}
+The published one- and two-nucleon formulas, \cref{eq:rho1,eq:rho2,eq:conv1,eq:conv2}, are used only as
+checks.
+
+\subsection{Nuclear states and amplitude}
+\label{app:setup}
+\paragraph{States.} Single-nucleon states are normalised to $\delta$-functions,
+$\braket{\vk\vpri\nu'|\vk\nu}=\delta^{(3)}(\vk\vpri-\vk)\,\delta_{\nu'\nu}$ with $\nu=(m^s,m^t)$. The nucleus in the
+state $M$ with total momentum $\vP$ has the wave function
+\begin{equation}
+\braket{\vk_1\nu_1,\dots,\vk_A\nu_A|M,\vP}=\delta^{(3)}(\vk_1+\dots+\vk_A-\vP)\;
+\psi_M(\vp_2,\dots,\vp_A;\nu_1,\dots,\nu_A),
+\label{eq:appwf}
+\end{equation}
+where $\vp_j$ are the Jacobi momenta of \cref{eq:pj}, $\psi_M$ is antisymmetric under the exchange of two
+nucleons, and $\sum_{\nu_1\dots\nu_A}\int\prod_{j=2}^{A}\dd^3p_j\,\lvert\psi_M\rvert^2=1$. The change of
+variables from $(\vk_1,\dots,\vk_A)$ to $(\vp_2,\dots,\vp_A,\vP)$ consists of the steps
+$(\vP_{j-1},\vk_j)\to(\vp_j,\vP_j)$, each of which has unit Jacobian by \cref{eq:pj}. With the orthogonality of the states $\psi_M$ with different $M$, $\braket{M'\vP\vpri|M\vP}=\delta_{M'M}\,\delta^{(3)}(\vP\vpri-\vP)$.
+
+\paragraph{Amplitude.} Let $\hat{\mathcal O}$ be the transition operator of the process between the initial
+and final state of the probe, regarded as an operator on the nucleons. It transfers the momentum $\vq$ to the
+nucleons, and the amplitude is its matrix element without the $\delta$-function of momentum conservation,
+\begin{equation}
+\braket{M'\vP\vpri|\hat{\mathcal O}|M\vP}=\delta^{(3)}(\vP\vpri-\vP-\vq)\;\mathcal M^{M'}_{M}(\vk,\vq).
+\label{eq:appamp}
+\end{equation}
+For a single nucleon this is
+$\braket{\vk_1\vpri\nu_1'|\hat{\mathcal O}|\vk_1\nu_1}=\delta^{(3)}(\vk_1\vpri-\vk_1-\vq)\,O_1$, so that $O_1$ is the
+probe--nucleon amplitude.
+
+\subsection{The factor \texorpdfstring{$(2\pi)^{-3(n-1)}$}{(2 pi)\^{}(-3(n-1))}}
+\label{app:twopi}
+\Cref{eq:twopi} is printed for $n=1,2,3$ in eq.~(3.4) of ref.~\cite{krebs2017} and eq.~(2.1) of
+ref.~\cite{krebs2019}, and ref.~\cite{krebs2017} states that the factors
+$(2\pi)^{-3A+3}$ are taken out of $A$-body operators. It follows from premise~1 by counting the nucleon states. Let $\hat{\mathcal O}_{1\dots n}$ be the sum of all connected contributions to $\hat{\mathcal O}$ that involve the nucleons $1,\dots,n$ and no other nucleon, in every order of these nucleons. The
+non-relativistic Feynman rules give its matrix element between product states of plane waves with one nucleon per unit volume,
+$\ket{\vk\nu}_{\rm F}=(2\pi)^{3/2}\ket{\vk\nu}$, together with the factor $(2\pi)^3\delta^{(3)}$ of momentum
+conservation. The kernel $O_n$ is the remaining factor,
+\begin{equation}
+{}_{\rm F}\!\braket{\vk_1\vpri\nu_1',\dots,\vk_n\vpri\nu_n'|\hat{\mathcal O}_{1\dots n}|\vk_1\nu_1,\dots,\vk_n\nu_n}_{\rm F}
+=(2\pi)^3\,\delta^{(3)}(\vP_n\vpri-\vP_n-\vq)\;O_n,
+\label{eq:appF}
+\end{equation}
+with the states of the probe normalised in the same way for every $n$. Each of the $2n$ nucleon states
+contributes $(2\pi)^{-3/2}$ when the $\delta$-normalised states are used, so that
+\begin{equation}
+\braket{\vk_1\vpri\nu_1',\dots,\vk_n\vpri\nu_n'|\hat{\mathcal O}_{1\dots n}|\vk_1\nu_1,\dots,\vk_n\nu_n}
+=(2\pi)^{-3(n-1)}\;\delta^{(3)}(\vP_n\vpri-\vP_n-\vq)\;O_n.
+\label{eq:apptwopi}
+\end{equation}
+This is \cref{eq:twopi}. For $n=1$ there is no factor, in agreement with \cref{eq:appamp}, and for $n=2$ the
+factor is the $(2\pi)^{-3}$ of ref.~\cite{hammer4He}. The unit of $O_n$ is that of $O_1$ times
+\unit{\fm\tothe{3(n-1)}}.
+
+\subsection{The \texorpdfstring{$n$}{n}-nucleon density}
+\label{app:rhon}
+\Cref{eq:rhon} is obtained from premises~2, 3, 6 and~7 and \cref{eq:apptwopi}, which rests on premise~1: the matrix element of the part of
+the transition operator with $n$ active nucleons is written in relative coordinates, and the density is the
+factor that multiplies the kernel.
+
+\paragraph{Sets of active nucleons.} The part of $\hat{\mathcal O}$ with $n$ active nucleons is the sum of
+$\hat{\mathcal O}_S$ over the $\binom{A}{n}$ sets $S$ of $n$ nucleons, where $\hat{\mathcal O}_S$ is obtained
+from $\hat{\mathcal O}_{1\dots n}$ by renumbering the nucleons. Since $\psi_M$ and $\psi_{M'}$ are
+antisymmetric, every set has the same matrix element, and
+\begin{equation}
+\braket{M'\vP\vpri|\textstyle\sum_S\hat{\mathcal O}_S|M\vP}=\binom{A}{n}\,\braket{M'\vP\vpri|\hat{\mathcal O}_{1\dots n}|M\vP}.
+\label{eq:appsets}
+\end{equation}
+
+\paragraph{Relative coordinates.} For the active nucleons $1,\dots,n$ we use the Jacobi momenta
+$\vp_2,\dots,\vp_n$ and the total momentum $\vP_n$, for the spectators their own Jacobi momenta and their
+total momentum $\vP_{\rm s}$, and then $\vP=\vP_n+\vP_{\rm s}$ and $\vlam=\vP_n-\frac{n}{A}\vP$ in place of
+$\vP_n$ and $\vP_{\rm s}$. All these transformations have unit Jacobian. Let $\al$ denote the internal quantum
+numbers of the active nucleons ($\vp_2,\dots,\vp_n$ and $\nu_1,\dots,\nu_n$) and $c$ those of the spectators.
+In these variables the wave function is $\psi_M(\al;\vlam,c)$, the amplitude $\varphi^M_n(\al\,|\,\vlam,c)$,
+which is that of \cref{eq:sqcluster} with the active nucleons uncoupled. The operator $\hat{\mathcal O}_{1\dots n}$ does not act on the spectators,
+which keep $\vP_{\rm s}$ and $c$. For $n=A$ there are no spectators, the variables $\vP_{\rm s}$, $\vlam$ and
+$c$ are absent, and $\rho_A=\cc{\psi_{M'}(\alp)}\,\psi_M(\al)$. For a kernel that depends on the momenta of the active nucleons only through their relative momenta (premise~7; see \cref{sec:sq1} for the other case), \cref{eq:appwf,eq:apptwopi} give
+\begin{equation}
+\begin{aligned}
+\braket{M'\vP\vpri|\hat{\mathcal O}_{1\dots n}|M\vP}={}&\frac{1}{(2\pi)^{3(n-1)}}\int_{\alp}\int_{\al}\int_c
+\int\dd^3P_n'\,\dd^3P_n\,\dd^3P_{\rm s}\\
+&\times\delta^{(3)}(\vP_n\vpri+\vP_{\rm s}-\vP\vpri)\;\delta^{(3)}(\vP_n+\vP_{\rm s}-\vP)\;\delta^{(3)}(\vP_n\vpri-\vP_n-\vq)\\
+&\times\cc{\psi_{M'}(\alp;\vlam\vpri,c)}\;O_n(\alp,\al;\vq)\;\psi_M(\al;\vlam,c),
+\end{aligned}
+\label{eq:appint}
+\end{equation}
+with $\vlam=\vP_n-\frac{n}{A}(\vP_n+\vP_{\rm s})$ and $\vlam\vpri=\vP_n\vpri-\frac{n}{A}(\vP_n\vpri+\vP_{\rm s})$. The
+integrations over $\vP_n$ and $\vP_n\vpri$ set $\vP_n=\vP-\vP_{\rm s}$ and $\vP_n\vpri=\vP\vpri-\vP_{\rm s}$. The third
+$\delta$-function becomes $\delta^{(3)}(\vP\vpri-\vP-\vq)$, and
+\begin{equation*}
+\vlam=\tfrac{A-n}{A}\vP-\vP_{\rm s},\qquad
+\vlam\vpri=\tfrac{A-n}{A}\vP\vpri-\vP_{\rm s}=\vlam+\tfrac{A-n}{A}\vq.
+\end{equation*}
+With $\vlam$ as integration variable in place of $\vP_{\rm s}$,
+\begin{align}
+\braket{M'\vP\vpri|\hat{\mathcal O}_{1\dots n}|M\vP}&=\delta^{(3)}(\vP\vpri-\vP-\vq)\;
+\frac{1}{(2\pi)^{3(n-1)}}\int_{\alp}\int_{\al}O_n(\alp,\al;\vq)\;\rho_n^{M'M}(\alp,\al;\vq),
+\label{eq:appres}\\
+\rho_n^{M'M}(\alp,\al;\vq)&=\int\dd^3\lambda\int_c
+\cc{\psi_{M'}\bigl(\alp;\vlam+\tfrac{A-n}{A}\vq,c\bigr)}\;\psi_M(\al;\vlam,c).
+\label{eq:apprho}
+\end{align}
+\Cref{eq:apprho} appears in the main text as \cref{eq:sqcluster}. The variable conjugate to $\vlam$ is the position $\vec r$ of the
+centre of mass of the active nucleons relative to that of the spectators, and $e^{i\frac{A-n}{A}\vq\cdot\vec r}$
+raises $\vlam$ by $\frac{A-n}{A}\vq$. Therefore
+\begin{equation}
+\rho_n^{M'M}(\alp,\al;\vq)=\bra{M'}\Bigl[\ket{\alp}\bra{\al}\;e^{i\frac{A-n}{A}\vq\cdot\vec r}\Bigr]\ket{M},
+\label{eq:appop}
+\end{equation}
+which is \cref{eq:rhon} in the basis of the vectors $\vp_j$ and the projections $\nu_j$. In this subsection
+$\al$ is thus uncoupled, and neither $O_n(\alp,\al;\vq)$ nor $\rho_n(\alp,\al;\vq)$ contains a Clebsch--Gordan
+coefficient; the partial waves, and with them the coupling coefficients, enter in \cref{app:projn}. For $n=1$ and $n=2$
+it is \cref{eq:rho1,eq:rho2}. \Cref{eq:appamp,eq:appsets,eq:appres} give \cref{eq:amp} with
+\begin{equation}
+\braket{M'|O_n|M}=\frac{1}{(2\pi)^{3(n-1)}}\int_{\alp}\int_{\al}O_n(\alp,\al;\vq)\;\rho_n^{M'M}(\alp,\al;\vq).
+\label{eq:appconv}
+\end{equation}
+
+\subsection{The partial-wave projection of the kernel}
+\label{app:projn}
+\Cref{eq:projn} is the matrix element of the kernel between the partial-wave states of premise~4, written
+with the help of the completeness of the states with given directions and uncoupled projections (premise~6).
+The states $\ket{\mathsf p\,\al_n}$ of \cref{sec:rho3n} are a complete orthonormal
+set for the internal motion, spins and isospins of $n$ nucleons,
+$\sum_{\al_n}\int\prod_{j=2}^{n}\dd p_j\,p_j^2\,\ket{\mathsf p\,\al_n}\bra{\mathsf p\,\al_n}=1$. Their overlap
+with the states of given vectors $\vec{\mathsf p}$ and projections $\sigma_n$ defines the
+function $\mathcal{Y}^{\al_n}_{\sigma_n}$,
+\begin{equation}
+\braket{\vec{\mathsf p};\sigma_n|\mathsf p'\al_n}=
+\prod_{j=2}^{n}\frac{\delta(p_j-p_j')}{p_j^2}\;\mathcal{Y}^{\al_n}_{\sigma_n}(\hat{\mathsf p}).
+\label{eq:appY}
+\end{equation}
+The states $\ket{\vec{\mathsf p};\sigma_n}$ also carry the spins and isospins of $\al_n$ that remain coupled ($s\uot$, $t\uot$, and $m^t\uot$ for $n=2$), in which the overlap is diagonal; they are the states of \cref{app:rhon} with the spin and isospin of the pair coupled. For the states of \cref{app:rhon} themselves, in which every nucleon has its own projections, the overlap is the coupling coefficient of \cref{eq:cpldef},
+$\braket{\vec{\mathsf p};\nu_1\dots\nu_n|\mathsf p'\al_n}=\prod_{j=2}^{n}\delta(p_j-p_j')/p_j^2\;\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})$,
+which differs from \cref{eq:appY} by the two Clebsch--Gordan coefficients of \cref{eq:cplY}. Inserting the complete set on both sides of the kernel in
+\cref{eq:appconv} gives \cref{eq:convn}, with the density \cref{eq:appop} between the states
+$\ket{\mathsf p'\alp_n}$ and $\ket{\mathsf p\,\al_n}$, which is \cref{eq:rhon}, and with the kernel between
+these states,
+$\sum_{\sigma_n'\sigma_n}\int\cc{\mathcal{Y}^{\alp_n}_{\sigma_n'}}\,\mathcal{Y}^{\al_n}_{\sigma_n}\,O_n$ integrated
+over the directions, which is \cref{eq:projn}. For $n=2$ it is the projection in the last three lines of
+\cref{eq:conv2} (GMNP~(2.20); eq.~(7) of ref.~\cite{golak2010}). At $\vq=0$ the sum of \cref{eq:rhon} over the
+complete set is $\braket{M'|M}=\delta_{M'M}$, which is \cref{eq:normn}. For $n=1$ and $n=2$,
+\cref{eq:amp,eq:convn,eq:projn} are eqs.~(2.5), (2.1) and (2.3) of ref.~\cite{hammer4He}, including the
+factors $A$, $\binom{A}{2}$ and $(2\pi)^{-3}$; for $n=3$ they give \cref{eq:conv3}.
+
+\subsection{The successor rule}
+\label{app:succ}
+\Cref{eq:succ} follows from the operator form \cref{eq:fock} and the completeness of the spectator states
+(premises~5 and~6). For the step from one to two nucleons it is a published relation of the shell model
+(eq.~(23.15) of ref.~\cite{brown2005}). The state $a_{x_n}\cdots a_{x_1}\ket{M}$
+contains $A-n$ nucleons, and a complete orthonormal set $\ket{\be}$ of states of $A-n$ nucleons can be
+inserted in front of it:
+\begin{equation}
+\begin{aligned}
+\tilde\varphi^M_{n+1}(x_1\dots x_n,x\,|\,\ga)&=\bra{\ga}a_x\,a_{x_n}\cdots a_{x_1}\ket{M}
+=\sum_\be\bra{\ga}a_x\ket{\be}\,\bra{\be}a_{x_n}\cdots a_{x_1}\ket{M}\\
+&=\sum_\be\tilde\varphi_1[\be](x\,|\,\ga)\;\tilde\varphi^M_n(x_1\dots x_n\,|\,\be).
+\end{aligned}
+\label{eq:appsucc}
+\end{equation}
+A change of basis for the active nucleons is linear and acts on both sides in the same way, so that
+$x_1\dots x_n$ can be replaced by $(\mathsf p,\al_n)$, which gives \cref{eq:succpw}; the coupling of the
+nucleon $x$ to the others is a further change of basis (\cref{eq:succcpl}). With $\varphi_n=\sqrt{(A-n)!/A!}\;\tilde\varphi_n$ and
+$\varphi_1[\be]=\tilde\varphi_1[\be]/\sqrt{A-n}$ the factors on the two sides are equal,
+$\sqrt{(A-n-1)!/A!}=\sqrt{(A-n)!/A!}\,/\sqrt{A-n}$, and \cref{eq:appsucc} becomes \cref{eq:succ}.
+
+For single-nucleon spectator states let $N=A-n$ and
+$\ket{y_1\dots y_N}=a^\dagger_{y_1}\cdots a^\dagger_{y_N}\ket{0}$. These states are not normalised: their overlap is a determinant of $\delta$-functions, and every state of $N$ nucleons occurs $N!$ times in the sum over the labels, so that the amplitude of unit norm is $\tilde\varphi_n/\sqrt{A!}$. The completeness relation on the states of $N$ nucleons,
+\begin{equation*}
+\frac{1}{N!}\sum_{y_1\dots y_N}\ket{y_1\dots y_N}\bra{y_1\dots y_N}=1,
+\end{equation*}
+takes the place of the sum over $\be$ in \cref{eq:appsucc}. Let $\bra{\ga}=\bra{x_{n+2}\dots x_A}$. The factor $\bra{\ga}a_x\ket{y_1\dots y_N}$ is
+then the determinant of the $\delta$-functions that identify $y_1,\dots,y_N$ with $x,x_{n+2},\dots,x_A$.
+Because
+$\tilde\varphi_n$ is antisymmetric in the spectators, the sum gives
+\begin{equation}
+\begin{aligned}
+\tilde\varphi^M_{n+1}(x_1\dots x_n,x\,|\,x_{n+2}\dots x_A)&=\tilde\varphi^M_n(x_1\dots x_n\,|\,x,x_{n+2}\dots x_A)\\
+&=\sqrt{A!}\;\psi(x_1,\dots,x_n,x,x_{n+2},\dots,x_A),
+\end{aligned}
+\label{eq:appmove}
+\end{equation}
+where the last step uses premise~5. This is \cref{eq:move} for $\varphi_n=\tilde\varphi_n/\sqrt{A!}=\psi$ of \cref{eq:bar}.
+
+\section{Coupling coefficients for general \texorpdfstring{$n$}{n}}
+\label{app:cpl}
+\Cref{sec:cpl} gives the coupling coefficient for one, two and three nucleons. This appendix gives the step
+that adds nucleon $n+1$ for every $n\ge2$, and the complete coefficient.
+
+\paragraph{Labels.} Let $\al_n=(\bar\al_n,J_nM_n,T_nM_{T,n})$, where $J_n$, $M_n$ are the total angular momentum
+of the $n$ nucleons and its projection, $T_n$, $M_{T,n}$ their total isospin and its projection, and
+$\bar\al_n$ the remaining quantum numbers, including the intermediate angular momenta and isospins:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+$n$ & $J_n$, $M_n$ & $T_n$, $M_{T,n}$ & $\bar\al_n$\\
+\midrule
+2 & $j\uot$, $m\uot$ & $t\uot$, $m^t\uot$ & $l\uot$, $s\uot$\\
+3 & $j_{123}$, $m_{123}$ & $t_{123}$, $m^t_{123}$ & $l\uot$, $s\uot$, $j\uot$, $t\uot$, $l_3$, $j_3$\\
+4 & $j_{1234}$, $m_{1234}$ & $t_{1234}$, $m^t_{1234}$ & $\bar\al_3$, $j_{123}$, $t_{123}$, $l_4$, $j_4$\\
+\bottomrule
+\end{tabular}
+\end{center}
+For $n=A$ the totals are those of the nucleus, $J_A=J$, $M_A=M$ and $M_{T,A}=M_T$. The partial wave
+$\al_{n+1}$ consists of $\bar\al_n$, $J_n$, $T_n$, the orbital angular momentum $l_{n+1}$ associated with
+$\vp_{n+1}$, its coupling $j_{n+1}$ with the spin $\half$ of nucleon $n+1$, and the totals $J_{n+1}M_{n+1}$
+and $T_{n+1}M_{T,n+1}$.
+
+\paragraph{One step.} Nucleon $n+1$ is coupled to the $n$ others, for $n\ge2$, by
+\begin{equation}
+\begin{aligned}
+\cpl^{\al_{n+1}}_{\al_n\nu_{n+1}}(\hat p_{n+1})={}&
+\underbrace{\braket{l_{n+1}\,\half\,(\mu-m^s_{n+1})\,m^s_{n+1}|j_{n+1}\,\mu}}_{l_{n+1}\text{ and spin of }n+1\;\to\;j_{n+1}}\;\;
+\underbrace{Y_{l_{n+1}(\mu-m^s_{n+1})}(\hat p_{n+1})}_{\text{direction of }\vp_{n+1}\;\to\;l_{n+1}}\\
+&\times\underbrace{\braket{J_n\,j_{n+1}\,M_n\,\mu|J_{n+1}M_{n+1}}}_{J_n\text{ and }j_{n+1}\;\to\;J_{n+1}}\;\;
+\underbrace{\braket{T_n\,\half\,M_{T,n}\,m^t_{n+1}|T_{n+1}M_{T,n+1}}}_{T_n\text{ and isospin of }n+1\;\to\;T_{n+1}},
+\end{aligned}
+\label{eq:cplstep}
+\end{equation}
+with $\mu=M_{n+1}-M_n$ the projection of $j_{n+1}$. The lower index $\al_n$ stands for the quantum numbers
+$\bar\al_n$, $J_n$, $T_n$ contained in $\al_{n+1}$ together with the projections $M_n$, $M_{T,n}$. For $n=2$
+this is \cref{eq:cpl3}, and for $n=3$ it is the coefficient written out in \cref{eq:he4phi4}.
+
+\paragraph{All steps.} The coefficient for $n+1$ uncoupled nucleons is the step times the coefficient for $n$,
+summed over the intermediate projections:
+\begin{equation}
+\cpl^{\al_{n+1}}_{\nu_1\dots\nu_{n+1}}(\hat{\mathsf p},\hat p_{n+1})=\sum_{M_nM_{T,n}}
+\cpl^{\al_{n+1}}_{\al_n\nu_{n+1}}(\hat p_{n+1})\;\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p}).
+\label{eq:cpln}
+\end{equation}
+Applied down to the pair, this gives the product of the pair coefficient \cref{eq:cpl2} and one step for each
+further nucleon,
+\begin{equation}
+\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat p_2,\dots,\hat p_n)=\sum_{M_2\dots M_{n-1}}\;\sum_{M_{T,2}\dots M_{T,n-1}}
+\cpl^{\al_2}_{\nu_1\nu_2}(\hat p_2)\;\prod_{k=3}^{n}\cpl^{\al_k}_{\al_{k-1}\nu_k}(\hat p_k),
+\label{eq:cplprod}
+\end{equation}
+where $\al_k$ for $k<n$ consists of the quantum numbers of the first $k$ nucleons contained in $\al_n$ and of
+the summed projections $M_k$, $M_{T,k}$. Every step contributes three Clebsch--Gordan coefficients and one
+spherical harmonic, so that $\cpl^{\al_n}_{\nu_1\dots\nu_n}$ contains $3(n-1)$ coefficients and $n-1$ spherical
+harmonics. Each sum over $M_{T,k}$ has one term, $M_{T,k}=m^t_1+\dots+m^t_k$. \Cref{eq:cplprod} for $n=3$ is
+\cref{eq:cpl123}.
+
+\clearpage
+\section{Symbols}
+\label{app:symbols}
+The table lists the symbols of the construction and what each of them contains. Symbols that occur only in
+equations quoted from a source are not listed.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{9.0cm}>{\raggedright\arraybackslash}p{2.5cm}@{}}
+\toprule
+Symbol & Meaning and content & Defined in\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$A$, $n$, $N$ & numbers of nucleons, of active nucleons and of spectators, $N=A-n$ & \cref{sec:Sdef}\\
+$\nu_i$ & $(m^s_i,m^t_i)$, the spin and isospin projections of nucleon $i$; four values & \cref{eq:nu}\\
+$x_i$ & $(\vk_i,\nu_i)$, all quantum numbers of nucleon $i$; a sum over $x$ includes the integral over $\vk$ &
+\cref{sec:cpl}\\
+$\vp_j$; $\vec{\mathsf p}$, $\mathsf p$, $\hat{\mathsf p}$ & Jacobi momentum of nucleon $j$; for the active
+nucleons the lists of the vectors $(\vp_2,\dots,\vp_n)$, of their magnitudes and of their directions;
+$\vp_2$ is $\vp_{12}$ of GMNP & \cref{eq:pj}\\
+$\al_n$ & partial wave of $n$ active nucleons: orbital angular momenta, intermediate and total angular
+momenta and isospins, projections of the totals; $\al_1=\nu_1$ & \cref{eq:alpha12,eq:alpha123,eq:alpha1234}\\
+$\al$, $\alp$ without index & $(\mathsf p,\al_n)$ before and after the interaction & \cref{sec:rho3n}\\
+$M_n$, $M_{T,n}$ & projections of the total angular momentum and of the total isospin of $n$ active nucleons &
+\cref{app:cpl}\\
+$M$, $M'$ & spin projection of the nucleus before and after the interaction; as a superscript it names the
+nuclear state & \cref{sec:intro}\\
+$\psi$, $\psi_M$ & wave function of the nucleus with the quantum numbers of every nucleon; no
+Clebsch--Gordan coefficient & \cref{eq:bar}\\
+$\psi_{\al_A}$ & wave function in partial waves, equal to $\Phi_A$; one $\cpl$ & \cref{eq:SlastPhi}\\
+$Y_{lm}$ & spherical harmonic; no Clebsch--Gordan coefficient & \cref{sec:rho12}\\
+$\cpl^{\al_n}_{\nu_1\dots\nu_n}(\hat{\mathsf p})$ & coupling coefficient
+$\braket{\hat{\mathsf p};\nu_1\dots\nu_n|\al_n}$; $3(n-1)$ Clebsch--Gordan coefficients and $n-1$ spherical
+harmonics; $\delta_{\al_1\nu_1}$ for $n=1$ & \cref{eq:cpldef}\\
+$\cpl^{\al_{n+1}}_{\al_n\nu_{n+1}}(\hat p_{n+1})$ & one step: nucleon $n+1$ is coupled to $n$ nucleons in the
+partial wave $\al_n$; three Clebsch--Gordan coefficients and one spherical harmonic & \cref{eq:cpl3,eq:cplstep}\\
+$\mathcal{Y}^{\al_n}_{\sigma_n}$ & $\cpl$ without the two coefficients of the spin and the isospin of the
+pair; used only in the projection of the kernels & \cref{eq:cplY}\\
+the bar $|$ & separates the active nucleons (left) from the label of the spectators (right) & \cref{eq:bar}\\
+$\varphi_n(x_1\dots x_n\,|\,\be)$ & amplitude with $n$ active nucleons, each with its own quantum numbers,
+and the spectators in the state $\be$; no Clebsch--Gordan coefficient & \cref{eq:bar,eq:phi}\\
+$\Phi_n(\mathsf p\,\al_n\,|\,\be)$ & the same amplitude with the active nucleons in the partial wave $\al_n$;
+one $\cpl$ & \cref{eq:pw}\\
+$\be$, $\ga$ & state of the $A-n$ spectators and of $A-n-1$ spectators; includes their motion relative to the
+active nucleons & \cref{eq:phi}\\
+$\sum_\be$ & sum over the discrete and integral over the continuous quantum numbers of the spectators; for
+single-nucleon labels $\sum_{\nu_j}\int\dd^3p_j$ for every spectator $j$ & \cref{sec:sq1}\\
+$\be_{\vq}$ & the spectator state $\be$ relative to the active nucleons after the momentum transfer:
+$\vp_j\to\vp_j-\vq/j$ for $j\ge3$, and $\vp_2\to\vp_2+\half\vq$ for $n=1$ & \cref{sec:sq1}\\
+$\varphi_n[\Psi]$, $\varphi_1[\be](x\,|\,\ga)$ & amplitude of the state $\Psi$, or of the spectator state
+$\be$, in the place of the nucleus; a table of $\delta$-functions for single-nucleon labels, with $\cpl$ for
+coupled spectators & \cref{eq:bracket}\\
+$S$ & successor: the sum over $\be$ with the table $\varphi_1[\be]$; $N^{-1/2}\sum_x\ket{x}\otimes a_x$; no
+coupling coefficient of the active nucleons & \cref{eq:succ,eq:Sop}\\
+$\mathcal S$ & $S$ followed by the coupling of the new active nucleon; one step of $\cpl$ & \cref{eq:succcpl}\\
+$C(\Phi_b,\Phi_a)$ & combination, equal to $\Phi_{a+b}$; the first argument is the amplitude of the spectator
+states & \cref{eq:add}\\
+$a_x$, $a_x^\dagger$ & remove and create a nucleon with the quantum numbers $x$ & \cref{sec:Sder}\\
+$\rho_n$ & $n$-nucleon transition density; two $\cpl$ for $n\ge2$; for $n=A$ the product
+$\psi^\dagger\psi$ (\cref{eq:rhoAdelta}) & \cref{eq:rhon,eq:square}\\
+$O_n$ & kernel for one set of $n$ active nucleons & \cref{sec:conv}\\
+$\vq$ & momentum transferred to the nucleus & \cref{sec:intro}\\
+prime & after the interaction; in \cref{sec:Sprop} also a second value of the same quantum number & \\
+overline, dagger & complex conjugate; the dagger is the notation of GMNP for $Y$ and $\psi$ & \cref{sec:conv}\\
+\end{longtable}
+}
+
+\printbibliography
+\end{document}

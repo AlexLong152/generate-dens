@@ -13,7 +13,10 @@ contain, above all densities with three active nucleons.
 
 Each folder has its own README with the method, the tests and the numbers. This file is the overview;
 `VALIDATION.md` has the full comparison for ³He and ³H, and `SPEC.md` the conventions (basis, units, file
-formats) that the parts share.
+formats) that the parts share. The method of the direct route is written up in `directphi.pdf` (source
+`directphi.tex`); `inductiveApproach/` keeps the description of the earlier, inductive method.
+
+To start: `python3 generateDens.py` (section Quick start below).
 
 ## Two routes to Φ_n
 
@@ -224,14 +227,75 @@ that was written to look for errors (none was found).
 - `construct/` reproduces the downloaded ³H densities at 60 MeV, 180° to 2.1e-5 (ρ_1) and 6.1e-5 (ρ_2) of the
   largest value, and those of ³He at 132 MeV, 60° to 2.8e-5 and 1.2e-4.
 
-## Building and running
+## Quick start: `generateDens.py`
+
+One script sets up a computer, builds the programs and runs the chains:
+
+```
+python3 generateDens.py                      # first start on a computer: set-up, then help and state
+python3 generateDens.py build                # compiles all folders (30 s)
+python3 generateDens.py density 6Li --angles 125          # two-nucleon density file at 60 MeV, 125°
+python3 generateDens.py density 3He --energy 60 --angles 180
+python3 generateDens.py list                 # stored Φ: N_max, ħω, energy, potential
+python3 generateDens.py show FILE            # every parameter stored with a Φ or a density file
+```
+
+**Set-up.** It runs by itself at the first start on a computer (again with `setup`). It looks for gfortran with
+OpenMP, LAPACK and BLAS, the OpenBLAS inside the numpy wheel, the Python modules, the checkout of DensityScattering
+and the downloaded densities, and it asks for the target folders and the number of threads. The answers go to
+`local.env` in the top folder, which the Makefiles and run scripts read and git ignores. The Python modules are
+listed in `requirements.txt`: give the set-up the interpreter of an environment that has them. A separate
+environment is made only if that check fails and you then answer `y` to the question whether to create one in
+`./.venv` of this folder; with `--yes` or without a terminal nothing is installed. No Fortran program here
+links HDF5 or the H5Z-ZFP filter: the density files are written from Python through `h5py` and `hdf5plugin`, and
+the set-up only checks that these two provide them.
+
+**Φ is calculated once.** Φ_n is the state of the nucleus and does not depend on the probe, its energy or the
+angle. `phi` calculates it for a nucleus, a model space and an interaction and stores it; `density` makes every
+density from the stored Φ.
+
+- Without `--Nmax`, `density` uses the stored Φ with the largest N_max.
+- If no Φ is stored, the script proposes the largest N_max whose memory (table in `generateDens.py`, measured
+  values) fits into the free memory of the computer, with the expected time, and starts after `y`.
+- `--potential FILE` takes another NN potential (format of `SPEC.md` Sec. 3; for ⁶Li on the mesh
+  `radial_mesh(200, 48, 5, 10, 36)`, for ³He and ³H on `nn/data/mesh_44_20_1_7_35.dat`). What is derived from it
+  (charge average, SRG, three-nucleon SRG: about 15 min) is kept in a folder named by the sha256 of the file. The
+  three-nucleon force stays the N²LO force of Λ = 450 MeV.
+
+**Target folders** (settings `PHI_DIR`, `DENSITY_DIR`; `{nucName}` is the nucleus):
+
+```
+6Li-output/phi-N_max=8-omegaH=24-lambdaSRG=1.880-LambdaCut=450.h5      stored Φ
+6Li-output/densities/rho-n=2-N_max=8-omegaH=24-lambdaSRG=1.880-LambdaCut=450.bin    moments of ρ_2(q), every q
+6Li-output/densities/twobody-6Li.060MeV-125deg. … -back3N.h5          layout of the downloaded files
+6Li-output/work/<parameters>/                                          namelists, logs, files of the programs
+```
+
+**A stored Φ** is one HDF5 file: `/parameters` (nucleus, quantum numbers, model space, interaction with the
+sha256 of the potential file, SRG), `/result` (energy, binding energy, kinetic energy, residual, dimensions,
+memory, time), `/provenance` (date, computer, threads, compiler, revision of this repository, command), `/files`
+(the amplitudes exactly as the programs wrote them), `/text` (inputs and logs) and `/tables`. A density file
+carries the parameters of its Φ and its own kinematics, as the attribute `generateDens` of an HDF5 file and as
+`FILE.json` next to a file in another format.
+
+The amplitudes of ⁶Li are coefficients in the basis of the antisymmetric three-nucleon states of
+`directphi/output/cfp`. These states are eigenvectors of a degenerate eigenvalue, so another computer may produce
+another basis. `/tables` holds the sha256 of every table file, and `density` refuses a stored Φ whose tables are
+not the ones on disk. A Φ file of ⁶Li is therefore usable only together with the `cfp` folder it was made with.
+
+Not wired into the script yet: ⁴He (`he4/README.md`), the one-nucleon density file of ⁶Li in the layout of the
+downloaded files, and the conversion of the ³He and ³H densities to that layout
+(`construct/write_densfiles.py`, which needs the downloaded files as templates).
+
+## Building and running by hand
 
 You need gfortran with OpenMP (we use 13.3), LAPACK and BLAS, and Python 3 with numpy, scipy, sympy, mpmath, h5py,
-hdf5plugin, pandas, pyyaml and f90nml (`densfiles/verify_files.py` also uses `nucdens`). Every folder has its
+hdf5plugin, pandas, pyyaml and f90nml (`requirements.txt`; `densfiles/verify_files.py` also uses `nucdens`). Every folder has its
 own Makefile. Two things are less standard:
 
 - `he4/`, `directphi/` and `inductiveN/` link the 64-bit-integer OpenBLAS that ships inside the numpy wheel. The
   Makefiles find it through the interpreter `PYTHON`; set `OBDIR` and `OBLIB` by hand if yours is elsewhere.
+  `faddeev/`, `srg/` and `nn/` link `LAPACK_LIB` and `BLAS_LIB` (default `-llapack -lblas`).
 - `dens/` and `construct/` compile three routines (Lebedev–Laikov grids, a Gauss–Legendre map, Clebsch–Gordan
   coefficients) from the reaction code [DensityScattering](https://github.com/AlexLong152/DensityScattering),
   which is a separate project. `MANTLE` points to its checkout.
@@ -270,22 +334,27 @@ they have to be downloaded separately.
 
 | variable | meaning | default |
 |---|---|---|
+| `FC` | Fortran compiler | `gfortran` |
 | `PYTHON` | interpreter used by the run scripts and by the Makefiles of `he4/`, `directphi/` and `inductiveN/` | `python3` |
+| `LAPACK_LIB`, `BLAS_LIB` | libraries of `faddeev/`, `srg/`, `nn/` | `-llapack`, `-lblas` |
+| `OBDIR`, `OBLIB` | folder and file of the OpenBLAS with 64-bit integers | inside the numpy wheel of `PYTHON` |
+| `PHI_DIR`, `DENSITY_DIR` | target folders of `generateDens.py` | `./{nucName}-output`, `./{nucName}-output/densities` |
+| `THREADS` | threads of a run of `generateDens.py` | number of cores, at most 16 |
+| `NN_POTENTIAL_FINE`, `NN_POTENTIAL_FADDEEV` | NN potential files used instead of the tables of `nn/` (as `--potential`) | none |
 | `MANTLE` | checkout of DensityScattering (for `dens/`, `construct/`, `densfiles/dbrows.py`) | `DensityScattering` next to this repository |
 | `DENSITIES_ROOT` | folder that holds the downloaded densities, `densities-<nucleus>/` | the folder that contains this repository |
 | `RESULTS_ROOT` | folder that holds the trees of stored results (used by `file_generated.py`) | `~/Dropbox` |
 | `DENS_SAVED` | store of `construct` and of the `he4/` density codes | `~/.dens-saved` |
 | `INDUCTIVEN_WFDIR` | wave functions read by `construct` | `run/output` |
 
-`PYTHON` can also be set once in a file `local.env` in the top folder (one line, `PYTHON=/path/to/python`), which
-the Makefiles and the run scripts read and git ignores. The tables of antisymmetric states that are kept between
+`generateDens.py setup` writes these to the file `local.env` in the top folder (one `KEY=value` per line, no
+blanks), which the Makefiles and the run scripts read and git ignores; it can be edited by hand. The tables of antisymmetric states that are kept between
 runs live in `he4/output/cfp`, `directphi/output/cfp`, `directphi/output/tower` and `inductiveN/output/tower`; the
 Makefiles compile the location of the repository into the programs for that, so rebuild after moving it.
 
 Some READMEs and comments mention `inductiveN/checks/…`, `inductiveN/testSuite/…`, `inductiveN/test-densGeneration/…`,
-`DensityScattering/…` or `Compton-fixes/…`. These are companion projects (notes, test suite, reaction codes) that
-are not part of this repository. The notes project has the name of the folder `inductiveN/` here, which holds
-only the code described above.
+`DensityScattering/…` or `Compton-fixes/…`. These are companion projects (checks of the notes, test suite, reaction codes) that
+are not part of this repository. The folder `inductiveN/` here holds only the code described above.
 
 ## Filing
 

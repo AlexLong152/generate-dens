@@ -47,4 +47,19 @@ results/
 
 # --- settings of this machine (PYTHON=...; read by the Makefiles and run scripts) and local notes
 /local.env
+/.venv/
 CLAUDE.md
+
+# --- amplitudes and densities written by generateDens.py: one folder per nucleus (default ./{nucName}-output)
+/*-output/
+
+# --- LaTeX build files of the notes (directphi.tex, inductiveApproach/)
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.run.xml
+*.synctex.gz
+*.toc

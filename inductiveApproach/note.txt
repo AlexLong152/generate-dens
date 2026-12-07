@@ -1,0 +1,2 @@
+This is a left over description of a previous methodology that motivated the current direct Phi calculation approach.
+This description of the numerical technique is being left here because deleting documentation is almost never a good idea.

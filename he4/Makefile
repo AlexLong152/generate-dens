@@ -1,9 +1,11 @@
 # Jacobi oscillator basis for three and four nucleons, three-nucleon-level SRG, 4He (see README.md)
-FC     = gfortran
 FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument
 # fast BLAS/LAPACK: the OpenBLAS library shipped with the numpy wheel (64-bit integers, symbols scipy_*_64_) of the
 # interpreter PYTHON (default python3; ../local.env may set it), or OBDIR/OBLIB given directly
 -include ../local.env
+ifeq ($(origin FC),default)
+FC = gfortran
+endif
 PYTHON ?= python3
 OBDIR  ?= $(shell $(PYTHON) -c "import numpy, os; print(os.path.dirname(numpy.__file__) + '.libs')")
 OBLIB  ?= $(firstword $(wildcard $(OBDIR)/libscipy_openblas64_*.so))

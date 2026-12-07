@@ -10,11 +10,17 @@ SHELL := /bin/sh
 SRC_DIR := src
 OBJ_DIR := build
 
+# settings of this computer (written by ../generateDens.py setup): FC, LAPACK_LIB, BLAS_LIB, MANTLE, ...
+-include ../local.env
+ifeq ($(origin FC),default)
 FC = gfortran
+endif
 opt_FFLAGS   = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument -Wno-unused-variable
 debug_FFLAGS = -O0 -g -fopenmp -ffree-line-length-none -Wall -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow
 FFLAGS ?= $(opt_FFLAGS)
-LIBS = -llapack -lblas
+LAPACK_LIB ?= -llapack
+BLAS_LIB ?= -lblas
+LIBS = $(LAPACK_LIB) $(BLAS_LIB)
 
 TNF_SRC ?= $(SRC_DIR)/tnf_dummy.f90
 TNF_EXTRA ?=

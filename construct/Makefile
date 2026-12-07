@@ -1,6 +1,10 @@
 # construct: constructPhi and constructRho (src/construct.f90) with a command-line driver (src/main.f90).
 # The amplitudes, contractions and quadratures are the objects of ../dens (phi_rho.f90 etc.), shared with he3dens.
-FC      = gfortran
+# settings of this computer (written by ../generateDens.py setup): FC, LAPACK_LIB, BLAS_LIB, MANTLE, ...
+-include ../local.env
+ifeq ($(origin FC),default)
+FC = gfortran
+endif
 FFLAGS  = -O2 -march=native -fopenmp -ffree-line-length-none -Wall
 DENS    = ../dens/build
 LIB     = $(DENS)/kinds.o $(DENS)/precision.o $(DENS)/clebsch.o $(DENS)/LebedevLaikov.o $(DENS)/andreasquads.o $(DENS)/quadrature.o $(DENS)/angmom.o $(DENS)/phi_rho.o $(DENS)/successor.o

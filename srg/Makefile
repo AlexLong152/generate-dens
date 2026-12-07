@@ -1,7 +1,13 @@
 # SRG evolution of the NN potential and the transformation back (see README.md)
-FC     = gfortran
+# settings of this computer (written by ../generateDens.py setup): FC, LAPACK_LIB, BLAS_LIB, MANTLE, ...
+-include ../local.env
+ifeq ($(origin FC),default)
+FC = gfortran
+endif
 FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall
-LIBS   = -llapack -lblas
+LAPACK_LIB ?= -llapack
+BLAS_LIB ?= -lblas
+LIBS   = $(LAPACK_LIB) $(BLAS_LIB)
 FAD    = ../faddeev/src
 B      = build
 COMMON = $(B)/kinds.o $(B)/quadrature.o $(B)/srg_flow.o

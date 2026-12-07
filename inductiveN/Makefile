@@ -2,10 +2,12 @@
 # function, chain Phi_1 -> Phi_2 -> Phi_3 and the densities (README.md).
 # The modules of ../directphi/src (tables, h_3, step, densities), ../he4/src and ../faddeev/src are compiled from
 # their place and are not changed here.
-FC     = gfortran
 FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument -Wno-unused-variable
 # OpenBLAS of the numpy wheel of the interpreter PYTHON (default python3; ../local.env may set it), see ../he4/Makefile
 -include ../local.env
+ifeq ($(origin FC),default)
+FC = gfortran
+endif
 PYTHON ?= python3
 OBDIR  ?= $(shell $(PYTHON) -c "import numpy, os; print(os.path.dirname(numpy.__file__) + '.libs')")
 OBLIB  ?= $(firstword $(wildcard $(OBDIR)/libscipy_openblas64_*.so))

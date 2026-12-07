@@ -5,7 +5,11 @@
 # Run with at most 12 threads:  OMP_NUM_THREADS=12 ./bin/<program>
 
 SHELL := /bin/bash
+# settings of this computer (written by ../generateDens.py setup): FC, LAPACK_LIB, BLAS_LIB, MANTLE, ...
+-include ../local.env
+ifeq ($(origin FC),default)
 FC = gfortran
+endif
 opt_FFLAGS   = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument
 debug_FFLAGS = -O0 -g -fopenmp -ffree-line-length-none -Wall -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow
 FFLAGS ?= $(opt_FFLAGS)

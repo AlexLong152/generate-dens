@@ -1,0 +1,14 @@
+# Python modules of the scripts of this repository: pip install -r requirements.txt in the environment you use.
+# numpy has to come from a wheel: he4/, directphi/ and inductiveN/ link the OpenBLAS with 64-bit integers that
+# ships inside it (numpy.libs/libscipy_openblas64_*.so, numpy 2 or later).
+# Tested with numpy 2.4.6, scipy 1.15.3, sympy 1.14.0, mpmath 1.3.0, h5py 3.13.0, hdf5plugin 5.1.0, pandas 2.2.2,
+# PyYAML 6.0.2, f90nml 1.4.5.
+numpy>=2.0
+scipy
+sympy
+mpmath
+h5py
+hdf5plugin
+pandas
+pyyaml
+f90nml

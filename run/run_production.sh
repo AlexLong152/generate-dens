@@ -5,7 +5,7 @@
 #   set "fit": c_E = -0.384809, chosen so that E(3He) equals the value of the density index, -7.7396739 MeV
 # Solver: ../faddeev/fad3n_tnf (linked with ../tnf/src/tnf_mod.f90); potential: ../nn/data/vnn_sms_n4lop_lam450.bin
 cd "$(dirname "$0")"
-export OMP_NUM_THREADS=12
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-12}
 POT=../nn/data/vnn_sms_n4lop_lam450.bin
 md5sum ../faddeev/fad3n_tnf ../tnf/src/tnf_mod.f90 ../faddeev/build_tnf/snapshot/tnf_mod.f90 $POT > logs/production_md5.txt
 for set in pub fit; do

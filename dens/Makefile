@@ -2,12 +2,16 @@
 #
 # Three routines are taken from the MANTLE code (DensityScattering) and compiled from there, nothing is written there.
 # MANTLE = its checkout, by default the folder DensityScattering next to this repository:
-#   twobodyvia2Ndensity/LebedevLaikov.f              Lebedev-Laikov grids (LebedevLaikovWts)
+#   common-densities/LebedevLaikov.f                 Lebedev-Laikov grids (LebedevLaikovWts)
 #   common-densities/andreasquads.f                  Gauss-Legendre points and the radial map (gausleg, TRNS)
 #   common-densities/density-modules/clebsch.F       Clebsch-Gordan coefficients (CG)
 # The two .f files are compiled with -fdefault-real-8 -fdefault-double-8: most tables of LebedevLaikov.f and pi are
 # written without a D exponent and would otherwise be single precision (sum of the weights off by 3e-8).
-FC      = gfortran
+# settings of this computer (written by ../generateDens.py setup): FC, LAPACK_LIB, BLAS_LIB, MANTLE, ...
+-include ../local.env
+ifeq ($(origin FC),default)
+FC = gfortran
+endif
 MANTLE ?= ../../DensityScattering
 FFLAGS  = -O2 -march=native -fopenmp -ffree-line-length-none -Wall
 XFLAGS  = -O2 -march=native -fopenmp -cpp -w -ffixed-line-length-0

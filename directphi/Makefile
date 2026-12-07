@@ -2,10 +2,12 @@
 # nucleons, the step between Phi_n and Phi_(n+1), the solver, the densities at momentum transfer q, the three-nucleon
 # SRG and the export of the natural states.
 # The modules of ../he4/src, ../faddeev/src and ../srg/src are compiled from their place and are not changed here.
-FC     = gfortran
 FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument -Wno-unused-variable
 # OpenBLAS of the numpy wheel of the interpreter PYTHON (default python3; ../local.env may set it), see ../he4/Makefile
 -include ../local.env
+ifeq ($(origin FC),default)
+FC = gfortran
+endif
 PYTHON ?= python3
 OBDIR  ?= $(shell $(PYTHON) -c "import numpy, os; print(os.path.dirname(numpy.__file__) + '.libs')")
 OBLIB  ?= $(firstword $(wildcard $(OBDIR)/libscipy_openblas64_*.so))

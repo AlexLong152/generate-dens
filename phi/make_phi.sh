@@ -4,7 +4,7 @@
 #   Phi2_sms450_<nuc>_<set>.bin  Phi_2(p12 alpha_2 | p3 vector, ms3) = Phi_1(ms3 mt3 | p3 vector; p12 alpha_2) on a grid
 # usage: ./make_phi.sh [sets, default "fit pub"]
 cd "$(dirname "$0")"
-export OMP_NUM_THREADS=12
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-12}
 [ -f ../local.env ] && . ../local.env
 PY=${PYTHON:-python3}
 for set in ${1:-fit pub}; do
