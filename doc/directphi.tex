@@ -8,7 +8,7 @@
 \usepackage{braket}
 \usepackage{siunitx}
 \usepackage{enumitem}
-\usepackage{array,booktabs,longtable}
+\usepackage{array,booktabs}
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage[backend=biber,style=numeric-comp,sorting=none,maxbibnames=99]{biblatex}
@@ -130,7 +130,7 @@ $n=3$, and $\Phi_2=\cS^\dagger\Phi_3$ and $\Phi_1=\cS^\dagger\Phi_2$ follow with
 (\cref{eq:down}).
 
 \Cref{sec:def} gives the notation, \cref{sec:amp} the amplitude, its density and its calculation, and
-\cref{sec:ho} the implementation with the measured cost and the checks.
+\cref{sec:ho} the implementation, its cost and the checks.
 
 \section{Notation}
 \label{sec:def}
@@ -541,8 +541,7 @@ The $B^s_{\ga x}$ are the coefficients of fractional parentage. They are the eig
 the antisymmetriser $[1-(j-1)P_{j-1,j}]/j$ in the basis $[\ga\times x]$ (\cref{eq:antisym} for states that are
 antisymmetric in the first $j-1$ nucleons). The table of these coefficients is real, depends only on $j$ and the
 quantum numbers, and is computed once. It holds the amplitudes of \cref{eq:tabA,eq:tabS}:
-$\braket{\al_{n+1}|\al;x}$ for $j=n+1$, and $\braket{x;\ga|\be}$ for the $j=A-n$ spectators, there with the
-momentum of $x$ relative to $\ga$ (\cref{sec:hostep}).
+$\braket{\al_{n+1}|\al;x}$ for $j=n+1$, and $\braket{x;\ga|\be}$ for the $j=A-n$ spectators.
 
 In $\Phi_n$ the active nucleons are in an antisymmetric state $\al$ (angular momentum $J_n$, isospin $T_n$,
 $\Nq_\al$ quanta), the $A-n$ spectators in an antisymmetric state $s$ ($J_s$, $T_s$, $\Nq_s$), and the motion of
@@ -555,30 +554,13 @@ with $\Nq_\al+\Nq_s+2n_r+l_r\le\Nmax+\Nq_0$. $l_r$ and $J_n$ are coupled to $G$,
 momentum $J$ of the nucleus, and the isospins to $T$; $G$ is part of the label. This is \cref{eq:phi} with
 $\be=(s,n_rl_r)$ and the angular momenta coupled. $\Phi_n$ is real and does not depend on $M$ and $M_T$.
 
-\subsection{The step \texorpdfstring{$\cS$}{S}}
-\label{sec:hostep}
-$\cS$ takes $\Phi_n(\al\,|\,s,n_rl_r)$ to $\Phi_{n+1}(\al_{n+1}\,|\,\ga,n_r'l_r')$. Between the
-two factors of \cref{eq:calS} the momentum of $x$, which was relative to $\ga$, has to be referred to the active
-nucleons:
-\begin{enumerate}[nosep]
-\item The spectator state is expanded with its table, $s=[\ga\times x]$ (\cref{eq:cfp}). This is
-$\braket{x;\ga|\be}$ with the momentum of $x$ relative to $\ga$.
-\item Recoupling ($6j$ and $9j$ symbols), so that the orbital angular momenta of $x$ and of the relative
-motion are coupled to each other.
-\item Change of Jacobi coordinates: a rotation of two Jacobi momenta by the angle $\chi$ with
-\begin{equation}
-\cos\chi=\sqrt{\frac{n\,(A-n-1)}{(n+1)(A-n)}},\qquad\sin\chi=\sqrt{\frac{A}{(n+1)(A-n)}}.
-\label{eq:rot}
-\end{equation}
-\item Recoupling to $[\al\times x]$, with the isospins $[(T_\ga\half)T_s,T_n]T\to[T_\ga,(T_n\half)T_{n+1}]T$.
-\item Projection of $[\al\times x]$ on the antisymmetric states $\al_{n+1}$ with the table of $n+1$ nucleons.
-This is $\braket{\al_{n+1}|\al;x}$.
-\end{enumerate}
-$\cS$ is a real matrix, and $\cS^\dagger=\cS^T$. Parts 1--4 conserve the norm, and part~5 is the projector
-$\cA_{n+1}$ of \cref{sec:direct}. $\cS^T$ is the same sequence in the opposite order. For $\widetilde\Phi_1$
-(\cref{eq:phi1}) the spectator index is the product state $[\ga\times x]\,J_sT_s$ of \cref{eq:cfp} itself, with
-$\ga$ an antisymmetric state of four nucleons: the table of part~1 is the unit matrix, and the antisymmetric
-states of five nucleons are not calculated.
+In the table of the spectators the momentum of $x$ is relative to the other spectators $\ga$, and in the table of
+$n+1$ nucleons it is relative to the active nucleons. Between the two factors of \cref{eq:calS}, $\cS$ therefore
+contains a change of Jacobi coordinates, a rotation of two Jacobi momenta by the angle $\chi$ with
+$\cos\chi=\sqrt{n\,(A-n-1)/((n+1)(A-n))}$, and the recoupling of the angular momenta and isospins that goes with
+it. $\cS$ is a real matrix, so $\cS^\dagger=\cS^T$. For $\widetilde\Phi_1$ (\cref{eq:phi1}) the spectator index is
+the product state $[\ga\times x]\,J_sT_s$ of \cref{eq:cfp} itself, with $\ga$ an antisymmetric state of four
+nucleons, so the antisymmetric states of five nucleons are not calculated.
 
 \subsection{The density}
 \label{sec:hodens}
@@ -612,67 +594,9 @@ $T_n$, parity); those with a weight above $10^{-12}$ are kept. The kernel is nee
 entries of $\rho_n$ at the momenta and partial waves of GMNP follow with the oscillator functions of the states
 $\al$.
 
-\begin{table}[!tbp]
-\centering
-\caption{$\nuc{6}{Li}$ ($J^\pi=1^+$, $T=0$), $n=3$, $\hbar\omega=\qty{24}{\MeV}$: measured peak resident memory, disk
-space and wall time (12--16 threads, shared machine). $1\GB=10^9$ bytes.}
-\label{tab:meas}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-$\Nmax$ & 6 & 8 & 10 & 12\\
-\midrule
-components of $\Phi_3$ & \num{55690} & \num{256127} & \num{976337} & \num{3222644}\\
-antisymmetric four-nucleon states & \num{10494} & \num{34628} & \num{97306} & \num{242156}\\
-natural states of $\rho_3$ & 432 & 932 & 1834 & 3293\\
-\midrule
-\multicolumn{5}{@{}l}{\emph{RAM (GB)}}\\
-solver (tables, Lanczos) & 0.71 & 1.82 & 5.79 & 26.5\\
-$\Phi_2$ and $\rho_2(\vq)$ & & & 4.63 & 22.3\\
-$\rho_3(\vq)$ & 0.82\textsuperscript{a} & 0.68 & 29.5\textsuperscript{a} & 10.6\\
-natural states & & 0.44 & 0.50 & 0.62\\
-two-nucleon density at one $\theta$ & & 2.14 & 2.52 & 4.98\\
-\midrule
-\multicolumn{5}{@{}l}{\emph{Disk during the run (GB)}}\\
-tables & 0.086 & 0.70 & 4.27 & 21.1\\
-$\rho_3(\vq)$ in the oscillator basis & 0.68 & 5.14 & 29.3 & 130.7\\
-\midrule
-\multicolumn{5}{@{}l}{\emph{Final storage (GB)}}\\
-$\Phi_3$ & 0.0006 & 0.0023 & 0.0084 & 0.027\\
-natural states & 0.029 & 0.056 & 0.103 & 0.173\\
-$\rho_3(\vq)$ between natural states, all $\vq$ & 0.072 & 0.48 & 2.51 & 10.5\\
-total & 0.10 & 0.54 & 2.62 & 10.7\\
-two-nucleon density, one energy and $\theta$\textsuperscript{b} & 0.041 & 0.041 & 0.041 & 0.041\\
-\midrule
-\multicolumn{5}{@{}l}{\emph{Time (s)}}\\
-tables & 1.2 & 16 & 78 & 844\\
-Lanczos (iterations) & 4.5 (45) & 24 (55) & 92 (65) & 692 (70)\\
-$\rho_3(\vq)$ & 4 & 21 & 66 & 444\\
-natural states & & 5 & 23 & 156\\
-two-nucleon density at one $\theta$ & & 44 & 62 & 200\\
-\bottomrule
-\multicolumn{5}{@{}l}{\footnotesize\textsuperscript{a} all channels in memory; the other two runs keep
-one channel.}\\
-\multicolumn{5}{@{}l}{\footnotesize\textsuperscript{b} layout of the reaction code, independent of $\Nmax$.}
-\end{tabular}
-\end{table}
-
-\subsection{Steps of the calculation and their cost}
+\subsection{Cost}
 \label{sec:steps}
-\begin{enumerate}[nosep]
-\item Tables of the antisymmetric states of $2,\dots,n+1$ and of $A-n$ nucleons (\cref{eq:cfp}).
-\item $h_n$ in the antisymmetric states of the active nucleons. Its cost is negligible.
-\item Lanczos iteration for $H$ with full reorthogonalisation. One iteration is one application of $h_n$
-and $\min(n,A-n)$ of $Q$, each of which is one of $\cS$ and one of $\cS^T$.
-\item $\rho_n(\vq)$: the matrices $C_p$ of \cref{eq:moments}, written one channel of the active nucleons
-($J_n$, $T_n$, parity) after the other.
-\item Natural states and $\rho_n(\vq)$ between them (\cref{sec:hodens}).
-\item Fewer active nucleons (\cref{sec:down}): $\Phi_2=\cS^T\Phi_3$ with the four-nucleon table of step~1,
-$\widetilde\Phi_1$ from $\Phi_2$ without a further table, and $\rho_2(\vq)$, $\rho_1(\vq)$ as in step~4.
-\end{enumerate}
-\Cref{tab:meas} lists the measured cost. The largest RAM is that of the solver. For
-$\Nmax=14$ the extrapolation of \cref{tab:summary} gives about \qty{580}{GB} of disk during the run.
-
-\paragraph{Powers of $\Nmax$.} A set of $j$ nucleons has $3j-3$ internal degrees of freedom, so that the number
+A set of $j$ nucleons has $3j-3$ internal degrees of freedom, so that the number
 of its states with at most $\Nq$ quanta grows as $\Nq^{3j-3}$, and as $\Nq^{3j-6}$ for fixed angular momentum,
 isospin and number of quanta.
 \begin{itemize}[nosep]
@@ -681,7 +605,7 @@ sets of quantum numbers: size $\propto\Nq^{6j-10}$, and time $\propto\Nq^{9j-16}
 antisymmetriser. For $j=n+1$ these are $\Nq^{6n-4}$ and $\Nq^{9n-7}$. For $A-n>n+1$ the table of the spectators
 is the largest, and $n$ is replaced by $A-n-1$.
 \item $\Phi_n$ has $\binom{A}{n}$ times as many components as the nucleus has states, $\propto\Nq^{3A-6}$. The
-angular coefficients of $\cS$ (parts 2--4), a number $\propto\Nq$ for every component, give the memory
+coefficients of the change of Jacobi coordinates in $\cS$, a number $\propto\Nq$ for every component, give the memory
 $\propto\Nq^{3A-5}$.
 \item $\rho_n(\vq)$ has of the order of the square of the number of states of $n$ nucleons, $\propto\Nq^{6n-6}$
 entries, and the sum over the spectator states in \cref{eq:Rklk} the power $3A+3n-8$.
@@ -689,6 +613,9 @@ entries, and the sum over the spectator states in \cref{eq:Rklk} the power $3A+3
 $\propto\Nq^{3A-6}$: space $\propto\Nq^{6A-12}$, and time $\propto\Nq^{9A-18}$ when it is built with matrix
 products.
 \end{itemize}
+For $\nuc{6}{Li}$ the largest RAM is that of the solver (\cref{tab:summary}). During the run the tables and the
+matrices $C_p$ of $\rho_3(\vq)$ in the oscillator basis take $34\GB$ of disk at $\Nmax=10$ and $152\GB$ at
+$\Nmax=12$; the extrapolation gives about $580\GB$ for $\Nmax=14$.
 
 \subsection{Checks for \texorpdfstring{$\nuc{6}{Li}$}{6Li}}
 \label{sec:checks}
@@ -974,79 +901,6 @@ x_m=\frac{A}{2}+\Bigl(n-\frac{A}{2}\Bigr)^2-\Bigl(\frac{A}{2}-m\Bigr)\Bigl(\frac
 With \cref{eq:Q}, $q_m=(A-n-x_m)/((n+1)(A-n))$ is \cref{eq:qm}. For $m=0$, $\cK=\frac{A}{2}$: $\Psi$ is symmetric
 in the new labels and therefore antisymmetric in the labels $x_i$ alone, a state of the nucleus. Each of the
 $n(A-n)$ exchanges then gives $-1$.
-
-\paragraph{Check.} $\cK_+=\sum_i\kappa_{+,i}$ makes one spectator active. The component of $\cK_+\Psi$ with the
-first $n+1$ nucleons active is a sum over the nucleon $i\le n+1$ that was a spectator in $\Psi$, which is
-$(1-\sum_{i\le n}P_{i,n+1})$ acting on the component \cref{eq:appPsi}. With \cref{eq:antisym} and the factors of
-\cref{eq:appPsi},
-\begin{equation}
-\cK_+=\sqrt{(n+1)(A-n)}\;\cS,\qquad
-Q=\frac{\cK_-\cK_+}{(n+1)(A-n)}=\frac{\vec{\cK}^{\,2}-\cK_z^2-\cK_z}{(n+1)(A-n)}.
-\label{eq:appKp}
-\end{equation}
-With \cref{eq:appXK} this is \cref{eq:Q} again, and its eigenvalues
-$(\cK-\cK_z)(\cK+\cK_z+1)/((n+1)(A-n))$ are those of \cref{eq:qm}. The amplitudes $\Phi_0,\dots,\Phi_A$ of a state
-of the nucleus are the members of the multiplet $\cK=\frac{A}{2}$, and $\cS$ is its raising operator with every
-member at unit norm. The algebra is that of isospin, with active and spectator in the place of proton and
-neutron.
-
-\clearpage
-\section{Symbols}
-\label{app:symbols}
-{\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{9.2cm}>{\raggedright\arraybackslash}p{2.3cm}@{}}
-\toprule
-Symbol & Meaning & Defined in\\
-\midrule
-\endhead
-\bottomrule
-\endfoot
-$A$, $n$, $N$ & numbers of nucleons, of active nucleons and of spectators, $N=A-n$ & \cref{sec:phidef}\\
-$\ket{M}$; $\vq$ & state of the nucleus with the projection $M$; momentum transfer & \cref{sec:conv}\\
-$\vp_j$ & Jacobi momentum of nucleon $j$; $\vp_2$ is $\vp_{12}$ of GMNP & \cref{eq:pj}\\
-$\nu_i$; $x_i$ & $(m^s_i,m^t_i)$; $(\vk_i,\nu_i)$ & \cref{eq:nu}\\
-$\SumInt$ & sum over the discrete and integral over the continuous parts of a label & \cref{eq:sumint}\\
-$\al$, $\alp$; $\al_{n+1}$ & quantum numbers of the $n$ active nucleons before and after the interaction; of
-$n+1$ active nucleons & \cref{eq:alset}, \cref{sec:direct}\\
-$\mathsf p$, $\al_n$ & magnitudes of the Jacobi momenta and partial wave of $n$ nucleons in GMNP &
-\cref{sec:mom}\\
-$\rho_n$, $O_n$ & $n$-nucleon transition density; kernel for one set of $n$ active nucleons &
-\cref{eq:rhon,eq:amp}\\
-$\vec r$; $\vlam$ & position of the active nucleons relative to the spectators; the conjugate momentum &
-\cref{eq:rhon}, \cref{sec:phidef}\\
-$\psi_M$; $\psi$ & wave function of the nucleus; function that is antisymmetric in the active nucleons and in the
-spectators, with the coefficients $\Phi(\al\,|\,\be)$ & \cref{sec:phidef,sec:direct}\\
-$\be$, $\ga$; $c$ & states of $N$ and of $N-1$ spectators, including their motion relative to the active
-nucleons; internal state of the spectators & \cref{sec:phidef,sec:direct}\\
-$\Phi_n(\al\,|\,\be)$ & amplitude with $n$ active nucleons (left of the bar) in the state $\al$ and the spectators
-in the state $\be$ & \cref{eq:phi}\\
-$\braket{x;\ga|\be}$, $\braket{\al_{n+1}|\al;x}$ & amplitudes for one nucleon at $x$ in a state of the
-spectators and in a state of $n+1$ active nucleons & \cref{eq:tabS,eq:tabA}\\
-$\cS$; $\cS_{n-1}$ & step to one more active nucleon; the step from $n-1$ to $n$ active nucleons &
-\cref{eq:calS,eq:down}\\
-$\widetilde\Phi_1(\al_1\,|\,x;\ga)$ & amplitude with one active nucleon and the five spectators in the product
-state $(x;\ga)$ & \cref{eq:phi1}\\
-$P_{ij}$; $\cA_{n+1}$ & exchange of nucleons $i$ and $j$; antisymmetriser of $n+1$ nucleons & \cref{eq:antisym}\\
-$Q$, $q_m$ & $\cS^\dagger\cS$; its eigenvalues & \cref{eq:Qdef,eq:qm}\\
-$X$, $x_m$ & sum of the exchanges of an active with a spectator nucleon; its eigenvalues & \cref{eq:Xdef,eq:X}\\
-$h_n$, $T_n$ & part of the Hamiltonian for one set of $n$ nucleons; kinetic energy of their internal motion &
-\cref{eq:hn}\\
-$P$, $H$ & projector on the states of the nucleus; matrix of the eigenvalue problem & \cref{eq:P,eq:H}\\
-$\Nmax$, $\Nq$, $\Nq_0$ & quanta above the lowest configuration; number of quanta; quanta of the lowest
-configuration & \cref{sec:hostates}\\
-$b$ & oscillator length & \cref{sec:hostates}\\
-$B^s_{\ga x}$ & coefficients of fractional parentage & \cref{eq:cfp}\\
-$\Phi_n(\al\,|\,s,n_rl_r)$ & amplitude in the oscillator basis: antisymmetric states $\al$ and $s$, relative
-motion in $(n_rl_r)$, coupling $G$ & \cref{eq:phiho}\\
-$J_n$, $T_n$, $\Nq_\al$; $J_s$, $T_s$, $\Nq_s$ & angular momentum, isospin and quanta of the active nucleons; of the
-spectators & \cref{sec:hostates}\\
-$\chi$ & angle of the change of Jacobi coordinates in $\cS$ & \cref{eq:rot}\\
-$R^{KLk}_{T_s}$, $C_p$, $u$, $Y$ & reduced density; its $\vq$-independent matrices; $q\,b\sqrt{(A-n)/(nA)}$;
-$u^2/4$ & \cref{eq:Rklk,eq:moments}\\
-$\vec\kappa_i$, $\vec{\cK}$ & spin $\half$ of the label active or spectator of nucleon $i$; their sum &
-\cref{app:X}\\
-\end{longtable}
-}
 
 \printbibliography
 \end{document}
