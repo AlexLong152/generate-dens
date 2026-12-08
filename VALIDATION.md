@@ -314,6 +314,17 @@ potential file, T = 3/2, Coulomb force, the dummy three-nucleon force, all inter
 - Compiled with `-fcheck=all`, the programs ran the inputs above (without `srg_nn`, ρ₂ of ³He and N_max = 6) and the
   tests without a run-time error.
 
+## Radial integrals in the three-nucleon term of the ⁶Li density files (8 Dec 2026)
+
+The routine `radpoly` of `directphi/src/rhoq.f90` lost accuracy for many oscillator quanta: its sums cancel (error
+2e-11 for n = n′ = 6, 1e-4 for 12, order one from 16 on in double precision). The moments of ρ_n(q) use n ≤ 7 and
+were right to rounding. The three-nucleon term of the back-transformation (`rho2_from3`) uses n ≤ 18: the density
+files of ⁶Li at N_max = 4, 6, 8 were wrong by 1.2e-4 to 1.6e-4 of 3.2 to 3.9 (3e-5 to 5e-5), most in the entries
+with pair j = 1. The sums are now made in quadruple precision and agree with a quadrature in 50 digits to 6e-13 or
+better (n, n′ ≤ 18, l ≤ 36, s ≤ 2); `directphi/README.md` has the details. The ⁶Li density files change by the
+amounts above; the Φ files and the densities in the oscillator basis do not (ρ₂(q) on the momentum mesh: 1e-16).
+The ⁶Li density files and the Compton results that were filed before this date were made with the old sums.
+
 ## Summary by folder
 
 | Folder | Content |

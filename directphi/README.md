@@ -374,6 +374,24 @@ with, in H(λ) (low space, used by `h3_build`) and in U (full space N ≤ 36, us
 `src/rhoq.f90` was changed in one place (5 Dec 2026): the blocks that stay zero are removed by moving the moments, not
 by copying them (the copy doubled the memory: 58 GB at N ≤ 12). The files are identical bit for bit.
 
+## Radial integrals at high oscillator quanta (8 Dec 2026)
+
+`radpoly` of `src/rhoq.f90` gives the radial integral ∫ R_n′l′(x) j_L(s x) R_nl(x) x² dx as
+exp(−Y) s^L Σ_p d_p Y^p. The d_p are sums of products of coefficients of Laguerre polynomials with alternating
+signs. Until 8 Dec 2026 they were summed in double precision, which loses about 1.7 bits for each unit of n + n′:
+the integral was wrong by 2e-11 at n = n′ = 6, 2.5e-6 at 10, 1e-4 at 12 and by order one from 16 on.
+
+- The amplitudes of the tower have n ≤ 7 (N ≤ 14). The moments of ρ_n(q) were therefore right to rounding: with the
+  corrected sums the coefficients change in their last digits and ρ₂(q) on the momentum mesh by 1e-16.
+- `rho2_from3` uses the routine for the third nucleon of the transformed three-nucleon states, which reach N = 36
+  (n ≤ 18). Their components with many quanta are small, but there the error entered the three-nucleon term of
+  the density files: ⁶Li at 60 MeV changes by 1.6e-4 of 3.22 (N_max = 4, 125°), 1.2e-4 of 3.83 (N_max = 6, 55°) and
+  1.4e-4 of 3.95 (N_max = 8, 125°; rms 9e-7; by the larger pair j of the entry: 4.5e-5 for j = 0, 1.4e-4 for j = 1,
+  1.0e-6 for j = 2). The ⁶Li files filed before 8 Dec 2026 have the old sums.
+
+The sums are now done with `real(qp)` (33 digits), and the routine stops if that would not be enough. Its values
+agree with a quadrature in 50 digits to 1e-16 at s = 0.31 and to 6e-13 at s = 2 for n, n′ ≤ 18 and l ≤ 36.
+
 ## What limits the next N cut
 
 N ≤ 14 (N_max 12) fits: the four-nucleon tables take 20.3 GB in memory and the moments of ρ₃(q) in the basis of the

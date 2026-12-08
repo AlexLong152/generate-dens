@@ -43,44 +43,50 @@ module rhoq
 contains
 
   !> d(0:np-1): (-1)^(n1+n) int R_{n1 l1} j_L(s x) R_{n l} x^2 dx = exp(-s^2/4) s^L sum_p d_p (s^2/4)^p
+  !> The d_p are sums of products of coefficients of Laguerre polynomials with alternating signs, which cancel by
+  !> 2 (n1 + n) to 4 (n1 + n) bits: they are summed with real(qp) and are then accurate to the last digit of real(dp)
+  !> up to n1 + n = 36 (the third nucleon of a transformed three-nucleon state with N <= 36, rho2_from3); summed with
+  !> real(dp) the error is 2e-11 at n1 = n = 6 and 1e-4 at n1 = n = 12.  Beyond the reach of real(qp): error stop.
   subroutine radpoly(n1, l1, n0, l0, lm, d, np)
     integer, intent(in) :: n1, l1, n0, l0, lm
     real(dp), intent(out) :: d(0:)
     integer, intent(out) :: np
-    real(dp) :: c1(0:n1), c2(0:n0), cp(0:n1 + n0), f
+    integer, parameter :: qp = selected_real_kind(30)
+    real(qp) :: c1(0:n1), c2(0:n0), cp(0:n1 + n0), f, w
+    real(qp) :: cl(0:(l1 + l0 - lm) / 2 + n1 + n0), dq(0:(l1 + l0 - lm) / 2 + n1 + n0), da(0:(l1 + l0 - lm) / 2 + n1 + n0)
     integer :: i, m, p
-    call lagc(n1, l1 + 0.5_dp, c1); call lagc(n0, l0 + 0.5_dp, c2)
-    cp = 0.0_dp
+    call lagc(n1, l1 + 0.5_qp, c1); call lagc(n0, l0 + 0.5_qp, c2)
+    cp = 0.0_qp
     do i = 0, n1
       cp(i:i + n0) = cp(i:i + n0) + c1(i) * c2
     end do
-    f = sqrt(2.0_dp * exp(log_gamma(n1 + 1.0_dp) - log_gamma(n1 + l1 + 1.5_dp))) &
-        * sqrt(2.0_dp * exp(log_gamma(n0 + 1.0_dp) - log_gamma(n0 + l0 + 1.5_dp))) * phase(n1 + n0)
+    f = sqrt(2.0_qp * exp(log_gamma(n1 + 1.0_qp) - log_gamma(n1 + l1 + 1.5_qp))) &
+        * sqrt(2.0_qp * exp(log_gamma(n0 + 1.0_qp) - log_gamma(n0 + l0 + 1.5_qp))) * (1 - 2 * mod(n1 + n0, 2))
     np = (l1 + l0 - lm) / 2 + n1 + n0 + 1
-    d(0:np - 1) = 0.0_dp
+    dq = 0.0_qp; da = 0.0_qp
     do m = 0, n1 + n0
       p = (l1 + l0 + 2 * m - lm) / 2
       ! int x^(L + 2p + 2) exp(-x^2) j_L(s x) dx = sqrt(pi)/2^(L+2) p! s^L exp(-s^2/4) L_p^(L+1/2)(s^2/4)
-      call lagc(p, lm + 0.5_dp, c1(0:0), d, cp(m) * f * sqrt(pi) / 2.0_dp**(lm + 2) * exp(log_gamma(p + 1.0_dp)))
+      w = cp(m) * f * sqrt(acos(-1.0_qp)) / 2.0_qp**(lm + 2) * exp(log_gamma(p + 1.0_qp))
+      call lagc(p, lm + 0.5_qp, cl(0:p))
+      dq(0:p) = dq(0:p) + w * cl(0:p); da(0:p) = da(0:p) + abs(w * cl(0:p))
     end do
+    ! rounding error of the sum for s^2/4 <= 1, where the densities are used
+    if (epsilon(1.0_qp) * sum(da) > 1.0e-12_qp) error stop 'radpoly: oscillator quanta too large for this sum'
+    d(0:np - 1) = real(dq, dp)
   contains
-    !> coefficients of the generalised Laguerre polynomial L_k^a(y); with dd and w: dd(0:k) += w * coefficients
-    subroutine lagc(k, a, c, dd, w)
+    !> coefficients c(0:k) of the generalised Laguerre polynomial L_k^a(y) = sum_j (-1)^j binom(k + a, k - j) y^j / j!
+    pure subroutine lagc(k, a, c)
       integer, intent(in) :: k
-      real(dp), intent(in) :: a
-      real(dp), intent(out) :: c(0:)
-      real(dp), intent(inout), optional :: dd(0:)
-      real(dp), intent(in), optional :: w
+      real(qp), intent(in) :: a
+      real(qp), intent(out) :: c(0:)
       integer :: j
-      real(dp) :: x
-      do j = 0, k
-        x = phase(j) * exp(log_gamma(k + a + 1.0_dp) - log_gamma(k - j + 1.0_dp) - log_gamma(a + j + 1.0_dp) &
-                           - log_gamma(j + 1.0_dp))
-        if (present(dd)) then
-          dd(j) = dd(j) + w * x
-        else
-          c(j) = x
-        end if
+      c(0) = 1.0_qp
+      do j = 1, k
+        c(0) = c(0) * (a + j) / j
+      end do
+      do j = 0, k - 1
+        c(j + 1) = -c(j) * (k - j) / ((a + j + 1) * (j + 1))
       end do
     end subroutine lagc
   end subroutine radpoly
