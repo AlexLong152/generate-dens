@@ -13,7 +13,7 @@ import sys, os
 # only the filters that hdf5plugin registers (a ZFP plugin of a system HDF5 can belong to another HDF5 library and
 # fail on writing); set before hdf5plugin, which imports h5py
 os.environ['HDF5_PLUGIN_PATH'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'no-hdf5-plugins')
-import numpy as np, hdf5plugin, h5py
+import numpy as np, hdf5plugin, h5py  # noqa: F401  (hdf5plugin registers the ZFP filter when it is imported)
 ZFP = 32013
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dens'))
 import compare

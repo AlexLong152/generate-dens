@@ -1,22 +1,27 @@
 !> Angular momentum: Clebsch-Gordan coefficients (arguments are twice the quantum numbers) and spherical
 !> harmonics with the Condon-Shortley phase.
 module angmom
-  use kinds
+  use kinds, only: dp, pi, ci
   implicit none
   private
-  public :: cg, ylm, direction
+  public :: angmom_init, cg, ylm, direction
   integer, parameter :: lmax_y = 8
   real(dp) :: fac(0:60)
   logical :: ready = .false.
 contains
 
+  !> Table of factorials.  cg and ylm call it on first use; a program with OpenMP regions calls it once before them.
   subroutine angmom_init()
     integer :: i
-    fac(0) = 1.0_dp
-    do i = 1, 60
-      fac(i) = fac(i - 1) * i
-    end do
-    ready = .true.
+    !$omp critical (angmom_factorials)
+    if (.not. ready) then
+      fac(0) = 1.0_dp
+      do i = 1, 60
+        fac(i) = fac(i - 1) * i
+      end do
+      ready = .true.
+    end if
+    !$omp end critical (angmom_factorials)
   end subroutine angmom_init
 
   !> <j1 m1 j2 m2 | j m>; every argument is twice the physical value.

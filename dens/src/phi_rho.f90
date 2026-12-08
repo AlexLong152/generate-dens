@@ -5,19 +5,14 @@
 !>   - the contribution of one shell to rho_1 (eq. A3a, with its K = 1 part) and to rho_2 (eq. A3b).
 !> Conventions: ../../SPEC.md.  Arrays th(alpha_2, p12, direction, ms3, M): index 1 = +1/2, 2 = -1/2.
 module phi_rho
-  use kinds
-  use quadrature
-  use angmom
+  use kinds, only: dp, ci
+  use quadrature, only: spline_setup
+  use sphere_quad, only: locate, spline_eval
+  use angmom_mantle, only: CG, ylm, direction
   implicit none
 
   private
-  public :: wf_read, wf_channels, wf_splines, phi_shell, k1_components, rho1_shell, rho2_shell, wf_t, &
-            pauli_forbidden_pairs
-  !> .true.: wf_channels appends the pair states that violate the Pauli principle, (-1)^(l+s+t) = +1, to the pair
-  !> channels and to alpha_2.  They are needed when a state that is not antisymmetric in the nucleons of the projected
-  !> pair is expanded (successor step applied to U^dagger(12) Psi, ../../srg); for an antisymmetric state their
-  !> amplitudes vanish.
-  logical :: pauli_forbidden_pairs = .false.
+  public :: wf_read, wf_channels, wf_splines, phi_shell, k1_components, rho1_shell, rho2_shell, wf_t
 
   type wf_t
     integer :: twoMT = 0, np = 0, nq = 0, nch = 0
@@ -67,9 +62,14 @@ contains
   end subroutine wf_read
 
   !> Pair channels with j12 <= jdens and the labels alpha_2, ordered by mt12: blocks of equal mt12 are contiguous.
-  subroutine wf_channels(wf, jdens)
+  !> pauli_forbidden_pairs = .true. appends the pair states that violate the Pauli principle, (-1)^(l+s+t) = +1, to
+  !> the pair channels and to alpha_2.  They are needed when a state that is not antisymmetric in the nucleons of the
+  !> projected pair is expanded (successor step applied to U^dagger(12) Psi, ../../srg); for an antisymmetric state
+  !> their amplitudes vanish.
+  subroutine wf_channels(wf, jdens, pauli_forbidden_pairs)
     type(wf_t), intent(inout) :: wf
     integer, intent(in) :: jdens
+    logical, intent(in) :: pauli_forbidden_pairs
     integer :: k, i, ic, pass, n, mt, m, jj, ss, ll, tt, nmax
     nmax = wf%nch + 8 * (min(jdens, maxval(wf%cj(1:wf%nch))) + 2)
     allocate (wf%c2l(nmax), wf%c2s(nmax), wf%c2j(nmax), wf%c2t(nmax))

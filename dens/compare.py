@@ -5,7 +5,7 @@
 # The orientation of the stored arrays (which index is the outgoing state) and possible sign conventions
 # ((-1)^(l+l'), i.e. the direction of q; (-1)^((l-l')/2), i.e. factors i^l in the basis) are not assumed: all
 # variants are tried and the residuals of each are printed.  Read-only on the density folder.
-import sys, argparse, itertools
+import argparse, itertools
 import numpy as np
 
 
@@ -82,7 +82,7 @@ def compare_1N(d, fn, verbose=True):
 
 
 def compare_2N(d, fn):
-    import hdf5plugin, h5py
+    import hdf5plugin, h5py  # noqa: F401  (hdf5plugin registers the ZFP filter when it is imported)
     with h5py.File(fn, 'r') as hf:
         g = hf[[k for k in hf.keys() if k.startswith('RHO')][0]]
         rho = g['RHO'][()]; q = float(g['qval'][()]); th = float(g['thetaval'][()]); om = float(g['omval'][()])
@@ -106,7 +106,7 @@ def compare_2N(d, fn):
     for orient, sgnq, sgni in itertools.product(('rhoindx[a\',a], RHO[.,p\',p]', 'rhoindx[a\',a], RHO[.,p,p\']', 'rhoindx[a,a\'], RHO[.,p\',p]',
                                                  'rhoindx[a,a\'], RHO[.,p,p\']'), (1, -1), (1, -1)):
         variants[(orient, sgnq, sgni)] = [0.0, 0.0, 0]
-    big = 0.0; worst = {}
+    big = 0.0
     for iMp in range(2):
         for iM in range(2):
             for iap in range(d['na2']):

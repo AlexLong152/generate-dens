@@ -1,7 +1,7 @@
 !> Quadrature: Gauss-Legendre points, the radial mesh of the kernel code (hyperbolic + linear map),
 !> and a product grid on the sphere.
 module quadrature
-  use kinds
+  use kinds, only: dp, pi
   implicit none
   private
   public :: gauleg, radial_mesh, spline_setup

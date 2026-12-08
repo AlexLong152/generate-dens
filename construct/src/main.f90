@@ -16,9 +16,8 @@
 !>   --mesh       product grid NTH x NPH instead (Gauss-Legendre in cos(theta), equidistant in phi)
 !>   --out FILE   write the densities in the layout of he3dens (read by ../dens/compare.py); implies --n 1
 program construct_main
-  use kinds
-  use construct_mod
-  use phi_rho, only: pauli_forbidden_pairs
+  use kinds, only: dp
+  use construct_mod, only: phi_t, rho_t, constructPhi, constructRho, construct_settings, construct_configure
   implicit none
   real(dp) :: energy = -1.0_dp, angle = -1.0_dp
   integer :: Z = -1, N = -1, nb, i, ia, ip, iM, ip3, u, ios, row
@@ -26,6 +25,7 @@ program construct_main
   character(len=600) :: arg, outfile = ''
   type(phi_t) :: Phi
   type(rho_t) :: rho1, rho2
+  type(construct_settings) :: s          ! defaults of construct_mod, changed by the options
   real(dp) :: nrm(2), f2(-1:1), wsh
 
   i = 1
@@ -43,17 +43,17 @@ program construct_main
     case ('--save'); save_phi = .true.; save_rho = .true.
     case ('--save-phi'); save_phi = .true.
     case ('--save-rho'); save_rho = .true.
-    case ('--fresh'); lookup = .false.
-    case ('--quiet'); verbose = .false.
-    case ('--wfset'); i = i + 1; call get_command_argument(i, wfset)
-    case ('--store'); i = i + 1; call get_command_argument(i, store)
+    case ('--fresh'); s%lookup = .false.
+    case ('--quiet'); s%verbose = .false.
+    case ('--wfset'); i = i + 1; call get_command_argument(i, s%wfset)
+    case ('--store'); i = i + 1; call get_command_argument(i, s%store)
     case ('--out'); i = i + 1; call get_command_argument(i, outfile)
-    case ('--leb'); mesh_nleb = int_arg(i)
-    case ('--inductive'); route = 'inductive'
-    case ('--omega'); succ_nomega = int_arg(i)
-    case ('--jdens'); jdens = int_arg(i)
-    case ('--allpairs'); pauli_forbidden_pairs = .true.
-    case ('--mesh'); mesh_nth = int_arg(i); mesh_nph = int_arg(i)
+    case ('--leb'); s%mesh_nleb = int_arg(i)
+    case ('--inductive'); s%route = 'inductive'
+    case ('--omega'); s%succ_nomega = int_arg(i)
+    case ('--jdens'); s%jdens = int_arg(i)
+    case ('--allpairs'); s%pauli_forbidden_pairs = .true.
+    case ('--mesh'); s%mesh_nth = int_arg(i); s%mesh_nph = int_arg(i)
     case default; call usage('unknown argument '//trim(arg))
     end select
     i = i + 1
@@ -62,8 +62,9 @@ program construct_main
   if (len_trim(outfile) > 0) want(1) = .true.
   if (.not. any(want)) want(1) = .true.
 
+  call construct_configure(s)
   call constructPhi(energy, angle, Z, N, Phi, save=save_phi)
-  write (*, '(a,a)') ' generation: ', trim(route)
+  write (*, '(a,a)') ' generation: ', trim(s%route)
   write (*, '(a,i0,a,i0,a,i0,a,i0,a,i0,a,i0,a)') ' Z = ', Z, ', N = ', N, ':  alpha_2 ', Phi%wf%na2, ', p12 ', Phi%wf%np, ', p3 ', Phi%np3, &
     ', directions ', Phi%nang, merge(' (Lebedev-Laikov)', ' (product grid)  ', Phi%nleb > 0)
   write (*, '(a,f10.7,a,f8.3,a,3f11.7,a,f10.7,a)') ' omega = ', Phi%omega, ' fm^-1,  angle = ', Phi%angle, ' deg,  q = ', Phi%q, &

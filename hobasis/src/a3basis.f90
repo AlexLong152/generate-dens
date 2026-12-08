@@ -10,20 +10,22 @@
 !> |(n1 (l1 s) j1 t), (n2 (l2 1/2) I); J> by the matrix B.  For an operator O_12 of the pair, B^T O B is its matrix
 !> between antisymmetric states.
 module a3basis
-  use kinds
-  use sysutil
-  use fastla
-  use ho_lib
-  use pairme
+  use kinds, only: int32, dp, pi
+  use sysutil, only: process_id, rename_file
+  use fastla, only: tmm, symeig
+  use ho_lib, only: ho_init, tri, cgc, ninej, twoblock, twoblock_make, twoblock_gen, expm_skew, phase
+  use pairme, only: pairop, pair_get, pair_isospin
   implicit none
   private
-  public :: lsblock, a3set, a3_build, chan, a3_chan, a3_pair_matrix, theta23, a3_maxdev, a3_free_chan
+  public :: lsblock, a3set, a3_build, chan, a3_chan, a3_pair_matrix, theta23, a3_maxdev, a3_free_chan, a3_cache, &
+            a3_set_cache
   real(dp), parameter :: theta23 = -pi / 3.0_dp
   !> The antisymmetric states are fixed only up to rotations within a block; every block is therefore computed
   !> once and kept in this folder, so that all programs use the same states.  GENDENS_ROOT is the top folder of the
   !> repository; the Makefile sets it at compile time (preprocessor), so the default does not depend on where a program runs.
-  character(400), public :: a3_cache = GENDENS_ROOT//'/hobasis/output/cfp'
-  real(dp) :: a3_maxdev = 0.0_dp       !< largest |e (e - 1)| of the eigenvalues e of the antisymmetrisers built so far
+  !> Programs whose results must refer to the same states set the same folder with a3_set_cache.
+  character(400), protected :: a3_cache = GENDENS_ROOT//'/hobasis/output/cfp'
+  real(dp), protected :: a3_maxdev = 0.0_dp   !< largest |e (e - 1)| of the eigenvalues e of the antisymmetrisers built so far
 
   type lsblock
     integer :: N = 0, L = 0, twoS = 0, twoT = 0, dna = 0, d = 0
@@ -61,6 +63,14 @@ contains
     end do; end do
   end subroutine spin_p23
 
+  !> Folder of the blocks for all later calls of a3_build.
+  subroutine a3_set_cache(dir)
+    character(*), intent(in) :: dir
+    if (len_trim(dir) == 0) error stop 'a3_set_cache: empty folder name'
+    if (len_trim(dir) > len(a3_cache)) error stop 'a3_set_cache: the path is too long'
+    a3_cache = trim(dir)
+  end subroutine a3_set_cache
+
   subroutine a3_build(set, nmax, lmax, twoT, verbose, withpos)
     type(a3set), intent(out) :: set
     integer, intent(in) :: nmax, lmax, twoT
@@ -77,7 +87,7 @@ contains
     character(500) :: fn, tmp
     call ho_init()
     set%nmax = nmax; set%lmax = lmax; set%twoT = twoT
-    call execute_command_line('mkdir -p ' // trim(a3_cache))
+    call execute_command_line('mkdir -p "' // trim(a3_cache) // '"')
     allocate (set%b(0:nmax, 0:lmax, 2))
     call spin_p23(twoT, xt)
     do N = 0, nmax
@@ -124,7 +134,7 @@ contains
             if (ex) then
               open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
               read (u) hd
-              if (hd(1) /= b%dna) stop 'a3_build: cached block does not fit'
+              if (hd(1) /= b%dna) error stop 'a3_build: cached block does not fit'
               b%d = hd(2); allocate (b%cfp(b%dna, b%d)); read (u) b%cfp
               close (u)
               cycle
@@ -184,7 +194,7 @@ contains
     real(dp) :: c
     logical :: wb
     wb = .true.; if (present(withB)) wb = withB
-    if (2 * set%lmax < twoJ + 3 .and. set%lmax < nmax) stop 'a3_chan: lmax of the set too small'
+    if (2 * set%lmax < twoJ + 3 .and. set%lmax < nmax) error stop 'a3_chan: lmax of the set too small'
     ch%twoJ = twoJ; ch%par = par; ch%twoT = set%twoT; ch%nmax = nmax; nm = nmax / 2
     do pass = 1, 2
       k = 0
@@ -248,7 +258,7 @@ contains
                   do twoI = abs(2 * b%l2(kb) - 1), 2 * b%l2(kb) + 1, 2
                     if (.not. tri(2 * j1, twoI, twoJ)) cycle
                     ig = ch%idx(b%n1(kb), b%l1(kb), b%s(kb), j1 - b%l1(kb), b%n2(kb), b%l2(kb), (twoI - 2 * b%l2(kb) + 3) / 2)
-                    if (ig == 0) stop 'a3_chan: jj state not found'
+                    if (ig == 0) error stop 'a3_chan: jj state not found'
                     c = sqrt(real((2 * L + 1) * (twoS + 1) * (2 * j1 + 1) * (twoI + 1), dp)) &
                         * ninej(2 * b%l1(kb), 2 * b%l2(kb), 2 * L, 2 * b%s(kb), 1, twoS, 2 * j1, twoI, twoJ)
                     ch%B(ig, a0 + 1:a0 + b%d) = ch%B(ig, a0 + 1:a0 + b%d) + c * b%cfp(kb, :)

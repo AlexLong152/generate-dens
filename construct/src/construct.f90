@@ -8,11 +8,13 @@
 !> Z, N   : proton and neutron number; (2, 1) = 3He and (1, 2) = 3H are available
 !> nbody  : number of active nucleons n of the density rho_n (Fortran does not distinguish n from N)
 !> save   : .true. writes the result to the store; default .false.
+!> Everything else (store, wave function, meshes, route, ...) is a component of the type construct_settings; a
+!> program changes the defaults with one call of construct_configure(settings) before the first constructPhi.
 !>
 !> Integration over p3: radial Gauss-Legendre points with the map TRNS of the kernel code (20 + 6 points up to
 !> 10 fm^-1), directions on a Lebedev-Laikov grid (routine of the kernel code; mesh_nleb points).
 !>
-!> Store: directory `store` (default $DENS_SAVED, else ~/.dens-saved; sub-directories phi/ and rho/).  File names
+!> Store: directory `store` (if not set: $DENS_SAVED, else ~/.dens-saved; sub-directories phi/ and rho/).  File names
 !> carry Z=, N=, energy=, Theta= (the angle), n= (densities), the wave function, the p3 mesh and a time stamp.  Each call
 !> first looks there (unless lookup = .false.): a result for the same arguments is read, not recomputed.  Nothing is
 !> written unless save = .true.
@@ -40,30 +42,37 @@
 !> jdens: the pair partial waves of the densities are those with j12 <= jdens; a wave-function file with more channels
 !>        (wfset 'fitj10': j12 <= 10) enters the inductive route with all its pair states.
 module construct_mod
-  use kinds
-  use sysutil
-  use quadrature
-  use angmom
-  use phi_rho
-  use successor
-  use omp_lib
+  use kinds, only: int64, dp, pi, hbarc
+  use sysutil, only: process_id, rename_file
+  use quadrature, only: radial_mesh
+  use sphere_quad, only: sphere_grid, sphere_lebedev
+  use angmom_mantle, only: angmom_init
+  use phi_rho, only: wf_read, wf_channels, wf_splines, phi_shell, k1_components, rho1_shell, rho2_shell, wf_t
+  use successor, only: succ_t, succ_setup, phi_shell_successor
+  use omp_lib, only: omp_get_wtime
   implicit none
   private
   public :: phi_t, rho_t, constructPhi, constructRho
-  public :: store, wfdir, wfset, mesh_nleb, mesh_nth, mesh_nph, lookup, verbose, route, succ_nomega, jdens
+  public :: construct_settings, construct_configure, cfg
 
-  ! ---- settings (may be changed before the first call)
-  character(len=400) :: store = ''                   ! '' = $DENS_SAVED, else $HOME/.dens-saved
-  character(len=400) :: wfdir = GENDENS_ROOT//'/run/output'   ! GENDENS_ROOT: top folder of the repository, set by the Makefile
-  character(len=16) :: wfset = 'fit'                 ! wave function sms450_<nucleus>_<wfset>_full.wf ('fit' or 'pub')
-  integer :: mesh_nleb = 0                           ! directions of p3: Lebedev-Laikov grid with mesh_nleb points;
+  !> Settings of constructPhi and constructRho.  They are set as a whole with construct_configure before the first
+  !> call; without that call the defaults below hold.
+  type construct_settings
+    character(len=400) :: store = ''                 ! store; '' = $DENS_SAVED, else $HOME/.dens-saved
+    character(len=400) :: wfdir = ''                 ! folder of the wave functions; '' = $GENDENS_WFDIR, else run/output
+                                                     ! of the repository (GENDENS_ROOT, set by the Makefile)
+    character(len=16) :: wfset = 'fit'               ! wave function sms450_<nucleus>_<wfset>_full.wf ('fit' or 'pub')
+    integer :: mesh_nleb = 0                         ! directions of p3: Lebedev-Laikov grid with mesh_nleb points;
                                                      ! 0: nleb_coarse points for |q| <= qmax_coarse, nleb_fine above
-  integer :: mesh_nth = 0, mesh_nph = 0              ! both > 0: product grid instead (Gauss-Legendre x equidistant)
-  character(len=16) :: route = 'classic'             ! 'classic' or 'inductive' (successor step)
-  integer :: succ_nomega = 434                       ! inductive route: Lebedev-Laikov points of the inner integral
-  integer :: jdens = 5                               ! pair partial waves of the densities: j12 <= jdens
-  logical :: lookup = .true.                         ! .false.: do not read results from the store, compute
-  logical :: verbose = .true.
+    integer :: mesh_nth = 0, mesh_nph = 0            ! both > 0: product grid instead (Gauss-Legendre x equidistant)
+    character(len=16) :: route = 'classic'           ! 'classic' or 'inductive' (successor step)
+    integer :: succ_nomega = 434                     ! inductive route: Lebedev-Laikov points of the inner integral
+    integer :: jdens = 5                             ! pair partial waves of the densities: j12 <= jdens
+    logical :: lookup = .true.                       ! .false.: do not read results from the store, compute
+    logical :: verbose = .true.
+    logical :: pauli_forbidden_pairs = .false.       ! also the pair states with (-1)^(l+s+t) = +1 (wf_channels)
+  end type construct_settings
+  type(construct_settings), protected :: cfg         ! the settings in force (read-only outside this module)
   real(dp), parameter :: qmax_coarse = 0.70_dp       ! fm^-1
   integer, parameter :: nleb_coarse = 110, nleb_fine = 194
   integer, parameter :: np3a = 20, np3b = 6          ! radial mesh of p3: Gauss-Legendre, map TRNS of the kernel code
@@ -115,12 +124,12 @@ contains
 
     dosave = .false.
     if (present(save)) dosave = save
-    call settings_from_environment()
-    if (trim(route) /= 'classic' .and. trim(route) /= 'inductive') then
-      write (*, '(a,a)') ' constructPhi: route is classic or inductive, not ', trim(route)
+    call default_folders()
+    if (trim(cfg%route) /= 'classic' .and. trim(cfg%route) /= 'inductive') then
+      write (*, '(a,a)') ' constructPhi: route is classic or inductive, not ', trim(cfg%route)
       stop 1
     end if
-    Phi%route = route
+    Phi%route = cfg%route
     call kinematics(energy, angle, Phi%omega, Phi%theta_rad, Phi%q)
     call choose_mesh(Phi%q, nleb, nth, nph)
     Phi%Z = Z; Phi%N = N; Phi%energy = energy; Phi%angle = angle; Phi%nleb = nleb; Phi%nth = nth; Phi%nph = nph
@@ -129,26 +138,26 @@ contains
     tag = make_tag(Z, N, energy, angle, nleb, nth, nph)
 
     fn = ''
-    if (lookup) call find_newest(trim(store)//'/phi', 'Phi_'//trim(tag), '.bin', fn)
+    if (cfg%lookup) call find_newest(trim(cfg%store)//'/phi', 'Phi_'//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
       call phi_read(fn, Phi, ok)
       if (ok) then
         Phi%file = fn; Phi%loaded = .true.
-        if (verbose) write (*, '(a,a)') ' constructPhi: read ', trim(fn)
+        if (cfg%verbose) write (*, '(a,a)') ' constructPhi: read ', trim(fn)
         return
       end if
-      if (verbose) write (*, '(a,a)') ' constructPhi: not usable (incomplete or other kinematics), recomputing: ', trim(fn)
+      if (cfg%verbose) write (*, '(a,a)') ' constructPhi: not usable (incomplete or other kinematics), recomputing: ', trim(fn)
     end if
 
     t0 = omp_get_wtime()
     call angmom_init()
-    wffile = trim(wfdir)//'/sms450_'//trim(nuc)//'_'//trim(wfset)//'_full.wf'
+    wffile = trim(cfg%wfdir)//'/sms450_'//trim(nuc)//'_'//trim(cfg%wfset)//'_full.wf'
     call wf_read(wffile, Phi%wf, ios, 99, 99, 99, 99, nfile)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructPhi: cannot open the wave-function file ', trim(wffile)
       stop 1
     end if
-    call wf_channels(Phi%wf, jdens)
+    call wf_channels(Phi%wf, cfg%jdens, cfg%pauli_forbidden_pairs)
     Phi%np3 = np3a + np3b
     allocate (Phi%p3(Phi%np3), Phi%w3(Phi%np3), Phi%dir(3, Phi%nang), Phi%wang(Phi%nang), acth(Phi%nang), aphi(Phi%nang))
     call radial_mesh(np3a, np3b, p3a, p3b, p3c, Phi%p3, Phi%w3)
@@ -160,10 +169,10 @@ contains
     call wf_splines(Phi%wf)
     allocate (Phi%phi(Phi%wf%na2, Phi%wf%np, Phi%nang, 2, 2, 3, Phi%np3))
     zero3 = 0.0_dp
-    if (trim(route) == 'inductive') then
-      call succ_setup(Phi%wf, succ_nomega, 1, sc)
-      if (verbose) write (*, '(a,i0,a,i0,a,i0,a)') ' constructPhi: successor step with ', Phi%wf%nch, ' channels, ', sc%nb, &
-        ' pair states (channel, m12, mt12) and ', succ_nomega, ' directions of the relative momentum of the new pair'
+    if (trim(cfg%route) == 'inductive') then
+      call succ_setup(Phi%wf, cfg%succ_nomega, 1, sc)
+      if (cfg%verbose) write (*, '(a,i0,a,i0,a,i0,a)') ' constructPhi: successor step with ', Phi%wf%nch, ' channels, ', sc%nb, &
+        ' pair states (channel, m12, mt12) and ', cfg%succ_nomega, ' directions of the relative momentum of the new pair'
       do ip3 = 1, Phi%np3
         do ish = 1, 3
           if (ish > 1 .and. sum(Phi%q**2) == 0.0_dp) then
@@ -187,11 +196,11 @@ contains
       end do
     end if
     deallocate (Phi%wf%psi, Phi%wf%ps, Phi%wf%y2)        ! the wave function itself is not needed any more
-    if (verbose) write (*, '(a,a,a,a,a,f7.1,a,i0,a,i0,a,i0,a,i0,a)') ' constructPhi: ', trim(nuc), ' (', trim(route), ') computed in', &
+    if (cfg%verbose) write (*, '(a,a,a,a,a,f7.1,a,i0,a,i0,a,i0,a,i0,a)') ' constructPhi: ', trim(nuc), ' (', trim(cfg%route), ') computed in', &
       omp_get_wtime() - t0, ' s  (alpha_2 ', Phi%wf%na2, ', p12 ', Phi%wf%np, ', p3 ', Phi%np3, ', directions ', Phi%nang, ')'
     if (dosave) then
       call phi_write(tag, Phi)
-    else if (verbose) then
+    else if (cfg%verbose) then
       write (*, '(a)') ' constructPhi: not saved (save = .false.)'
     end if
   end subroutine constructPhi
@@ -201,8 +210,8 @@ contains
     type(phi_t), intent(inout) :: Phi
     character(len=600) :: fn
     integer :: u, ip3, ios
-    call execute_command_line('mkdir -p "'//trim(store)//'/phi"')
-    fn = trim(store)//'/phi/Phi_'//trim(tag)//'_'//stamp()//'.bin'
+    call execute_command_line('mkdir -p "'//trim(cfg%store)//'/phi"')
+    fn = trim(cfg%store)//'/phi/Phi_'//trim(tag)//'_'//stamp()//'.bin'
     open (newunit=u, file=trim(fn)//'.part', access='stream', form='unformatted', status='replace', iostat=ios)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructPhi: cannot write ', trim(fn)
@@ -219,7 +228,7 @@ contains
     close (u)
     call rename_file(trim(fn)//'.part', fn)
     Phi%file = fn
-    if (verbose) write (*, '(a,a)') ' constructPhi: saved ', trim(fn)
+    if (cfg%verbose) write (*, '(a,a)') ' constructPhi: saved ', trim(fn)
   end subroutine phi_write
 
   !> Read a Phi file of the store; ok = .false. if it is incomplete or belongs to other kinematics.
@@ -289,11 +298,11 @@ contains
       write (*, '(a)') ' constructRho: nbody = 1 and nbody = 2 only (A = 3)'
       stop 1
     end if
-    call settings_from_environment()
+    call default_folders()
     call kinematics(energy, angle, omega, theta_rad, q)
     if (allocated(Phi%phi)) then
       if (Phi%Z /= Z .or. Phi%N /= N .or. abs(Phi%energy - energy) > 5.0e-4_dp .or. abs(Phi%angle - angle) > 5.0e-4_dp &
-          .or. trim(Phi%route) /= trim(route)) then
+          .or. trim(Phi%route) /= trim(cfg%route)) then
         write (*, '(a)') ' constructRho: Phi was constructed for other arguments or by the other route'
         stop 1
       end if
@@ -305,15 +314,15 @@ contains
     write (stem, '(a,i0,a)') 'Rho_n=', nbody, '_'
 
     fn = ''
-    if (lookup) call find_newest(trim(store)//'/rho', trim(stem)//trim(tag), '.bin', fn)
+    if (cfg%lookup) call find_newest(trim(cfg%store)//'/rho', trim(stem)//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
       call rho_read(fn, rho, ok)
       if (ok .and. rho%nbody == nbody .and. abs(rho%omega - omega) < 1.0e-9_dp .and. abs(rho%theta_rad - theta_rad) < 1.0e-9_dp) then
         rho%file = fn; rho%loaded = .true.
-        if (verbose) write (*, '(a,a)') ' constructRho: read ', trim(fn)
+        if (cfg%verbose) write (*, '(a,a)') ' constructRho: read ', trim(fn)
         return
       end if
-      if (verbose) write (*, '(a,a)') ' constructRho: not usable, recomputing: ', trim(fn)
+      if (cfg%verbose) write (*, '(a,a)') ' constructRho: not usable, recomputing: ', trim(fn)
     end if
 
     if (.not. allocated(Phi%phi)) call constructPhi(energy, angle, Z, N, Phi)
@@ -342,10 +351,10 @@ contains
         call rho2_shell(Phi%wf, Phi%nang, Phi%wang, wsh, Phi%phi(:, :, :, :, :, 1, ip3), Phi%phi(:, :, :, :, :, 2, ip3), rho%r2, av, bv)
       end do
     end if
-    if (verbose) write (*, '(a,i0,a,f7.1,a)') ' constructRho: n = ', nbody, ' computed in', omp_get_wtime() - t0, ' s'
+    if (cfg%verbose) write (*, '(a,i0,a,f7.1,a)') ' constructRho: n = ', nbody, ' computed in', omp_get_wtime() - t0, ' s'
     if (dosave) then
       call rho_write(trim(stem)//trim(tag), rho)
-    else if (verbose) then
+    else if (cfg%verbose) then
       write (*, '(a)') ' constructRho: not saved (save = .false.)'
     end if
   end subroutine constructRho
@@ -355,8 +364,8 @@ contains
     type(rho_t), intent(inout) :: rho
     character(len=600) :: fn
     integer :: u, ios
-    call execute_command_line('mkdir -p "'//trim(store)//'/rho"')
-    fn = trim(store)//'/rho/'//trim(stem)//'_'//stamp()//'.bin'
+    call execute_command_line('mkdir -p "'//trim(cfg%store)//'/rho"')
+    fn = trim(cfg%store)//'/rho/'//trim(stem)//'_'//stamp()//'.bin'
     open (newunit=u, file=trim(fn)//'.part', access='stream', form='unformatted', status='replace', iostat=ios)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructRho: cannot write ', trim(fn)
@@ -374,7 +383,7 @@ contains
     close (u)
     call rename_file(trim(fn)//'.part', fn)
     rho%file = fn
-    if (verbose) write (*, '(a,a)') ' constructRho: saved ', trim(fn)
+    if (cfg%verbose) write (*, '(a,a)') ' constructRho: saved ', trim(fn)
   end subroutine rho_write
 
   subroutine rho_read(fn, rho, ok)
@@ -420,10 +429,10 @@ contains
     real(dp), intent(in) :: q(3)
     integer, intent(out) :: nleb, nth, nph
     nleb = 0; nth = 0; nph = 0
-    if (mesh_nth > 0 .and. mesh_nph > 0) then
-      nth = mesh_nth; nph = mesh_nph
-    else if (mesh_nleb > 0) then
-      nleb = mesh_nleb
+    if (cfg%mesh_nth > 0 .and. cfg%mesh_nph > 0) then
+      nth = cfg%mesh_nth; nph = cfg%mesh_nph
+    else if (cfg%mesh_nleb > 0) then
+      nleb = cfg%mesh_nleb
     else if (sqrt(sum(q**2)) <= qmax_coarse) then
       nleb = nleb_coarse
     else
@@ -460,9 +469,9 @@ contains
       write (sm, '(i0,a,i0)') nth, 'x', nph
     end if
     write (tag, '(a,i0,a,i0,a,a,a,a,a,a,a,i0,a,i0,a,a)') 'Z=', Z, '_N=', N, '_energy=', trim(adjustl(se)), 'MeV_Theta=', &
-      trim(adjustl(sa)), 'deg_wf=sms450-', trim(wfset), '_mesh=', np3a, '+', np3b, 'x', trim(sm)
-    if (trim(route) == 'inductive') then
-      write (sm, '(a,i0)') '_gen=inductive-LL', succ_nomega
+      trim(adjustl(sa)), 'deg_wf=sms450-', trim(cfg%wfset), '_mesh=', np3a, '+', np3b, 'x', trim(sm)
+    if (trim(cfg%route) == 'inductive') then
+      write (sm, '(a,i0)') '_gen=inductive-LL', cfg%succ_nomega
       tag = trim(tag)//trim(sm)
     end if
   end function make_tag
@@ -492,17 +501,31 @@ contains
     end if
   end subroutine find_newest
 
-  subroutine settings_from_environment()
+  !> Settings as a whole (construct_settings() gives the defaults).  Before the first constructPhi: a Phi that was
+  !> constructed with other settings is refused by constructRho only if the route differs.
+  subroutine construct_configure(settings)
+    type(construct_settings), intent(in) :: settings
+    cfg = settings
+  end subroutine construct_configure
+
+  !> The folders that the settings leave open: store = $DENS_SAVED, else $HOME/.dens-saved; wfdir = $GENDENS_WFDIR,
+  !> else run/output of the repository.
+  subroutine default_folders()
     character(len=400) :: val
     integer :: stat
-    call get_environment_variable('DENS_SAVED', val, status=stat)
-    if (stat == 0 .and. len_trim(val) > 0) store = val
-    if (len_trim(store) == 0) then
-      call get_environment_variable('HOME', val, status=stat)
-      store = '.dens-saved'; if (stat == 0 .and. len_trim(val) > 0) store = trim(val)//'/.dens-saved'
+    if (len_trim(cfg%store) == 0) then
+      call get_environment_variable('DENS_SAVED', val, status=stat)
+      if (stat == 0 .and. len_trim(val) > 0) then
+        cfg%store = val
+      else
+        call get_environment_variable('HOME', val, status=stat)
+        cfg%store = '.dens-saved'; if (stat == 0 .and. len_trim(val) > 0) cfg%store = trim(val)//'/.dens-saved'
+      end if
     end if
-    call get_environment_variable('GENDENS_WFDIR', val, status=stat)
-    if (stat == 0 .and. len_trim(val) > 0) wfdir = val
-  end subroutine settings_from_environment
+    if (len_trim(cfg%wfdir) == 0) then
+      call get_environment_variable('GENDENS_WFDIR', val, status=stat)
+      cfg%wfdir = GENDENS_ROOT//'/run/output'; if (stat == 0 .and. len_trim(val) > 0) cfg%wfdir = val
+    end if
+  end subroutine default_folders
 
 end module construct_mod

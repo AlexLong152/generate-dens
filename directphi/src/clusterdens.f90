@@ -5,10 +5,10 @@
 !>   rho(a', a; MT_a) = sum_{s l_r G} <T_s MT-MT_a T_a' MT_a|T MT> <T_s MT-MT_a T_a MT_a|T MT> Phi(a'; ..) Phi(a; ..),
 !> for one cluster (trace over a and MT_a equal to 1).
 module clusterdens
-  use kinds
-  use ho_lib
-  use jtower
-  use clusterop
+  use kinds, only: dp
+  use ho_lib, only: cgc
+  use jtower, only: tower
+  use clusterop, only: opset
   use phiamp, only: phiset
   implicit none
   private

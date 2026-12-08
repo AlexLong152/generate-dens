@@ -8,7 +8,7 @@ until 7 Dec 2026, when the ⁴He programs were removed; these are the files it h
 | `src/ho_lib.f90`, `src/fastla.f90`, `src/pairme.f90`, `src/a3basis.f90` | oscillator functions and brackets, OpenBLAS interface, pair operators, antisymmetric three-nucleon basis | compiled into `../directphi` and into the programs here |
 | `src/a3_tnf.f90` (`a3_tnf`, with the module `../tnf/src/tnf_mod.f90`) | matrix of the N²LO three-nucleon force in the oscillator basis | `../directphi/run_srg_om.sh` |
 | `src/vnn_avg.f90` (`vnn_avg`) | charge average of an NN potential file | `../generateDens.py` |
-| `src/rho2_table.f90`, `src/rdens.f90`, `src/ho_ops.f90` (`rho2_table`) | a two-nucleon density given in the oscillator basis of the pair on the momenta and in the channel layout of a downloaded file, as it is and with the pair transformation of the SRG applied | `../directphi/run_rho2.sh` |
+| `src/rho2_table.f90`, `src/rdens.f90` (`rho2_table`) | a two-nucleon density given in the oscillator basis of the pair on the momenta and in the channel layout of a downloaded file, as it is and with the pair transformation of the SRG applied | `../directphi/run_rho2.sh` |
 | `tools/dump_2N.py`, `tools/write_2N_h5.py` | a downloaded two-nucleon file as plain binary; a table of `rho2_table` as an HDF5 file in the layout of the downloaded ones | `../directphi/run_rho2.sh` |
 
 The ⁴He programs (`a3_energy`, `a3_srg`, `he4_solve`, `he4_back`, `he4_rho1`, `a3_ff`, `pair_ucheck`, `test_ho`),
@@ -135,7 +135,7 @@ bare 0.998497):
 1. **Forces.** SMS N⁴LO⁺ (450 MeV) NN potential on the mesh `radial_mesh(200, 48, 5, 10, 36)`, isospin-1 blocks
    averaged over nn, np, pp with weights 1/3 (`vnn_avg`); Coulomb force with weight 1/3 in the isospin-1 pairs, not
    evolved. N²LO three-nucleon force with the constants of the density files (c_D = 0.8918, c_E = −0.38595), pair
-   states j12 ≤ 5 (`a3_tnf`, module `tnf_modj` = `../tnf` generalised to any J).
+   states j12 ≤ 5 (`a3_tnf`, module `../tnf/src/tnf_mod.f90` with `twoJ` of its options).
 2. **Evolution.** NN: `../srg/srg_nn` (potential and U₂). Three nucleons: for every channel J₃^π (T = 1/2) the
    Hamiltonian T + V_NN + V_3N in the antisymmetric Jacobi oscillator basis (ħω = 32 MeV, N ≤ NMAX₃) is evolved with
    dH/ds = [[T, H], H] to λ = 1.88 fm⁻¹ (`a3_srg`); kept are H(λ), T and the rows of U₃ for N ≤ 20.

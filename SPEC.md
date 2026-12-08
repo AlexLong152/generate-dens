@@ -89,10 +89,11 @@ Fortran 90 interface (module `tnf_mod`):
 
     subroutine tnf_init(lambda_MeV, c1, c3, c4, cD, cE, np, p, wp, nq, q, wq, &
                         nch_in, l_in, s_in, j_in, t_in, lam_in, twoI_in, twoT_in, &
-                        nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT)
+                        nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT [, options])
     subroutine tnf_apply(psi_in, psi_out)     ! psi_in(np, nq, nch_in) = Ψ;  psi_out(np, nq, nch_out) = V^(3) Ψ
 
-(c_i in GeV⁻¹, c_D, c_E dimensionless, meshes and channel tables as in Sec. 4.)
+(c_i in GeV⁻¹, c_D, c_E dimensionless, meshes and channel tables as in Sec. 4. `options`, of the type `tnf_options`
+of the module, is optional: constants and numerical settings other than the defaults, `tnf/README.md` Sec. 6.)
 
 ## 6. Reference values (Λ = 450 MeV)
 

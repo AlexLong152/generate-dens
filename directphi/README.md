@@ -366,7 +366,9 @@ with, in H(λ) (low space, used by `h3_build`) and in U (full space N ≤ 36, us
 - The energies above are not affected: every block with N ≤ 12 of `output/cfp_fresh` equals the one of
   `output/cfp` to rounding. The first export with `output/cfp_fresh` was wrong by 4e-3 in the density file.
 - `h3_build` and `rho3_export` compare labels only; they cannot detect another basis.
-- `output/cfp` is the default of every program that reads three-nucleon blocks: `a3_srg_t`, `rho3_export` and
+- `output/cfp` is the folder of every program that reads three-nucleon blocks: `a3_srg_t`, `rho3_export`,
+  `../hobasis/a3_tnf` as `run_srg_om.sh` calls it (the force matrix and the SRG matrices must refer to the same states;
+  until 8 Dec 2026 `a3_tnf` read `../hobasis/output/cfp`, whose blocks with N ≤ 36 are identical files) and
   `../inductiveN/nucl_rho`.
 
 `src/rhoq.f90` was changed in one place (5 Dec 2026): the blocks that stay zero are removed by moving the moments, not

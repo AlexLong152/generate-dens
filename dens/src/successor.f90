@@ -30,10 +30,11 @@
 !> continued.
 !> The integral over phat uses a Lebedev-Laikov grid with nomega points.
 module successor
-  use kinds
-  use quadrature
-  use angmom
-  use phi_rho
+  use kinds, only: dp
+  use quadrature, only: spline_setup
+  use sphere_quad, only: sphere_lebedev, locate
+  use angmom_mantle, only: angmom_init, CG, ylm, ylm_table, direction, lmax_y
+  use phi_rho, only: wf_t
   implicit none
   private
   public :: succ_t, succ_setup, phi_shell_successor

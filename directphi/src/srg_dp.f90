@@ -9,7 +9,7 @@
 !> v stays symmetric, so N needs two symmetric rank-n products (dsyrk; T_k >= 0): v v and (T^1/2 v)^T (T^1/2 v).
 !> Error per step: max(|dv|/max|v(0)|, |du|) <= tol, as in srg_flow.
 module srg_dp
-  use kinds
+  use kinds, only: dp, i8
   use fastla, only: scipy_dgemm_64, scipy_dsyrk_64
   implicit none
   private
@@ -18,18 +18,18 @@ module srg_dp
   real(dp), parameter :: c(7) = [0.0_dp, 0.2_dp, 0.3_dp, 0.8_dp, 8.0_dp / 9.0_dp, 1.0_dp, 1.0_dp]
   real(dp), parameter :: e(7) = [71.0_dp / 57600.0_dp, 0.0_dp, -71.0_dp / 16695.0_dp, 71.0_dp / 1920.0_dp, &
                                  -17253.0_dp / 339200.0_dp, 22.0_dp / 525.0_dp, -1.0_dp / 40.0_dp]
-  real(dp) :: a(7, 7)
+  !> Butcher tableau of the pair: row i holds a(i, 1:i-1)
+  real(dp), parameter :: a(7, 7) = transpose(reshape([ &
+    0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+    0.2_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+    3.0_dp / 40.0_dp, 9.0_dp / 40.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+    44.0_dp / 45.0_dp, -56.0_dp / 15.0_dp, 32.0_dp / 9.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+    19372.0_dp / 6561.0_dp, -25360.0_dp / 2187.0_dp, 64448.0_dp / 6561.0_dp, -212.0_dp / 729.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+    9017.0_dp / 3168.0_dp, -355.0_dp / 33.0_dp, 46732.0_dp / 5247.0_dp, 49.0_dp / 176.0_dp, -5103.0_dp / 18656.0_dp, &
+    0.0_dp, 0.0_dp, &
+    35.0_dp / 384.0_dp, 0.0_dp, 500.0_dp / 1113.0_dp, 125.0_dp / 192.0_dp, -2187.0_dp / 6784.0_dp, 11.0_dp / 84.0_dp, &
+    0.0_dp], [7, 7]))
 contains
-
-  subroutine set_tableau()
-    a = 0.0_dp
-    a(2, 1) = 0.2_dp
-    a(3, 1:2) = [3.0_dp / 40.0_dp, 9.0_dp / 40.0_dp]
-    a(4, 1:3) = [44.0_dp / 45.0_dp, -56.0_dp / 15.0_dp, 32.0_dp / 9.0_dp]
-    a(5, 1:4) = [19372.0_dp / 6561.0_dp, -25360.0_dp / 2187.0_dp, 64448.0_dp / 6561.0_dp, -212.0_dp / 729.0_dp]
-    a(6, 1:5) = [9017.0_dp / 3168.0_dp, -355.0_dp / 33.0_dp, 46732.0_dp / 5247.0_dp, 49.0_dp / 176.0_dp, -5103.0_dp / 18656.0_dp]
-    a(7, 1:6) = [35.0_dp / 384.0_dp, 0.0_dp, 500.0_dp / 1113.0_dp, 125.0_dp / 192.0_dp, -2187.0_dp / 6784.0_dp, 11.0_dp / 84.0_dp]
-  end subroutine set_tableau
 
   !> Evolve v (n x n, symmetric) from s = 0 to s = sfin; u returns U_s.  t(n) >= 0: kinetic energies.
   subroutine srg_evolve_dp(n, t, v, u, sfin, tol, nstep, nrej)
@@ -41,8 +41,7 @@ contains
     real(dp), allocatable :: nk(:, :, :), kk(:, :, :), vs(:, :), us(:, :), lin(:, :)
     real(dp) :: s, h, err, errv, erru, vscale, fac, x, val
     integer :: i, j, p, q
-    if (any(t < 0.0_dp)) stop 'srg_evolve_dp: negative kinetic energy'
-    call set_tableau()
+    if (any(t < 0.0_dp)) error stop 'srg_evolve_dp: negative kinetic energy'
     allocate (nk(n, n, 7), kk(n, n, 7), vs(n, n), us(n, n), lin(n, n))
     !$omp parallel do private(p, q)
     do q = 1, n
@@ -59,7 +58,7 @@ contains
     call rhs(n, t, v, u, nk(:, :, 1), kk(:, :, 1))
     s = 0.0_dp; h = min(sfin, 1.0e-6_dp); nstep = 0; nrej = 0
     do while (s < sfin * (1.0_dp - 1.0e-14_dp))
-      if (nstep + nrej > maxstep .or. h /= h .or. h < 1.0e-30_dp) stop 'srg_evolve_dp: no convergence of the step control'
+      if (nstep + nrej > maxstep .or. h /= h .or. h < 1.0e-30_dp) error stop 'srg_evolve_dp: no convergence of the step control'
       h = min(h, sfin - s)
       do i = 2, 7
         !$omp parallel do private(p, q, x, val, j)
@@ -101,7 +100,7 @@ contains
       end do
       !$omp end parallel do
       err = max(errv / vscale, erru)
-      if (err /= err) stop 'srg_evolve_dp: not a number in the flow'
+      if (err /= err) error stop 'srg_evolve_dp: not a number in the flow'
       if (err <= tol) then
         v = 0.5_dp * (vs + transpose(vs)); u = us
         nk(:, :, 1) = nk(:, :, 7); kk(:, :, 1) = kk(:, :, 7)

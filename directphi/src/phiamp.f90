@@ -8,9 +8,9 @@
 !> A sector is one set (cs, N_s, n_r, l_r, 2G, ca, N_a): channel and quanta of the spectators, oscillator state of the
 !> relative motion, G, channel and quanta of the active cluster.  The sectors are sorted by their key (pkey).
 module phiamp
-  use kinds
-  use ho_lib
-  use jtower
+  use kinds, only: dp, i8
+  use ho_lib, only: tri
+  use jtower, only: tower, chan_dimn
   use clusterop, only: dmat
   implicit none
   private
@@ -92,7 +92,7 @@ contains
       end if
     end do
     do k = 2, ps%ns
-      if (ps%key(k) <= ps%key(k - 1)) stop 'phi_alloc: keys not sorted'
+      if (ps%key(k) <= ps%key(k - 1)) error stop 'phi_alloc: keys not sorted'
     end do
   end subroutine phi_alloc
 

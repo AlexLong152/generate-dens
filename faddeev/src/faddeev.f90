@@ -8,35 +8,40 @@
 !>   <(t 1/2) T' | t | (t 1/2) T> = sum_mt <1 mt 1/2 M_T - mt|T' M_T> <1 mt 1/2 M_T - mt|T M_T> t^(mt)
 !>   P          : module perm_mod (source and target on the solver meshes)
 !> The eigenvalue eta(E) of the kernel is found by Arnoldi iteration; the bound state has eta(E) = 1.
+!>
+!> State: one problem per run.  Meshes, channels, permutation operators and t-matrices are module variables that only
+!> the routines of this module write (protected).  Order of the set-up: fad_channels, (pot_setup,) fad_init,
+!> fad_perm, optionally fad_tnf_channels; then tmatrix(E) before kernel or arnoldi at that energy.
 module faddeev
-  use kinds
-  use lapack_interfaces
-  use channels
-  use potential
-  use perm_mod
+  use kinds, only: dp
+  use lapack_interfaces, only: dgemv, dgesv, dgeev
+  use channels, only: build_chset, iso_cmt, find_channel, chset_t, nblk, bj, bs, bt, bnc
+  use potential, only: hb2m, vnn, vcoul, coulomb_on
+  use perm_mod, only: perm_setup, perm_apply, perm_t
   use tnf_mod, only: tnf_init, tnf_apply
   implicit none
 
   private
-  public :: papply, fad_init, tmatrix, vnn_apply, tnf_wave, kernel, dotw, arnoldi, np, nq, twoMT, p, wp, q, wq, wpq, &
-            g0, fset, tset, pff, pft, use_tnf, tnf_same, f2t, nkernel, smooth_interp
-  integer :: np = 0, nq = 0, twoMT = -1
-  real(dp), allocatable :: p(:), wp(:), q(:), wq(:), wpq(:, :), g0(:, :)
-  type(chset_t) :: fset, tset                 ! Faddeev channels; channels of (1 + P) psi handed to the 3N force
-  type(perm_t) :: pff, pft
-  logical :: use_tnf = .false., tnf_same = .true.
+  public :: papply, fad_channels, fad_init, fad_perm, fad_tnf_channels, tmatrix, vnn_apply, tnf_wave, kernel, dotw, &
+            arnoldi, np, nq, twoMT, p, wp, q, wq, wpq, g0, fset, tset, pff, use_tnf, tnf_same, nkernel
+  integer, protected :: np = 0, nq = 0, twoMT = -1
+  real(dp), allocatable, protected :: p(:), wp(:), q(:), wq(:), wpq(:, :), g0(:, :)
+  type(chset_t), protected :: fset, tset      ! Faddeev channels; channels of (1 + P) psi handed to the 3N force
+  type(perm_t), protected :: pff              ! P between the Faddeev channels
+  type(perm_t) :: pft                         ! P from the Faddeev channels to the channels of the 3N force
+  logical, protected :: use_tnf = .false., tnf_same = .true.
   integer, allocatable :: f2t(:)
   type tblk_t
     real(dp), allocatable :: t(:, :, :, :)    ! (n, n, nq, imt)
   end type tblk_t
   type(tblk_t), allocatable :: tm(:)
   real(dp) :: cmt(2, 2, 0:1) = 0.0_dp         ! cmt(iT, imt, t)
-  integer :: nkernel = 0
-  logical :: smooth_interp = .true.           ! interpolate (E - H0) psi instead of psi in the permutation operator
+  integer, protected :: nkernel = 0           ! number of kernel applications so far
+  logical :: smooth = .true.                  ! interpolate (E - H0) psi instead of psi in the permutation operator
 
 contains
 
-  !> out = P psi. Because H0 is invariant under permutations, P psi = G0 P (E - H0) psi; with smooth_interp the
+  !> out = P psi. Because H0 is invariant under permutations, P psi = G0 P (E - H0) psi; with smooth (fad_init) the
   !> smoother function (E - H0) psi is interpolated. g0s, g0t: G0 on the source and target meshes.
   subroutine papply(pm, psi, out, g0s, g0t)
     type(perm_t), intent(in) :: pm
@@ -44,7 +49,7 @@ contains
     real(dp), intent(out) :: out(pm%npt, pm%nqt, pm%tgt%nch)
     real(dp), allocatable :: f(:, :, :)
     integer :: k
-    if (.not. smooth_interp) then
+    if (.not. smooth) then
       call perm_apply(pm, psi, out)
       return
     end if
@@ -59,11 +64,21 @@ contains
     deallocate (f)
   end subroutine papply
 
-  subroutine fad_init(np_in, p_in, wp_in, nq_in, q_in, wq_in, twoMT_in)
+  !> Faddeev channels (after setup_blocks of module channels).
+  subroutine fad_channels(j12max, l12max, lammax, lsummax, t32)
+    integer, intent(in) :: j12max, l12max, lammax, lsummax
+    logical, intent(in) :: t32
+    call build_chset(fset, j12max, l12max, lammax, lsummax, t32)
+  end subroutine fad_channels
+
+  !> Meshes of the solver (p = mesh of the NN potential) and storage of the t-matrices.
+  !> smooth_interp: interpolate (E - H0) psi instead of psi in the permutation operator.
+  subroutine fad_init(np_in, p_in, wp_in, nq_in, q_in, wq_in, twoMT_in, smooth_interp)
     integer, intent(in) :: np_in, nq_in, twoMT_in
     real(dp), intent(in) :: p_in(np_in), wp_in(np_in), q_in(nq_in), wq_in(nq_in)
+    logical, intent(in) :: smooth_interp
     integer :: ip, iq, ib, iT, imt, t
-    np = np_in; nq = nq_in; twoMT = twoMT_in
+    np = np_in; nq = nq_in; twoMT = twoMT_in; smooth = smooth_interp
     if (allocated(p)) deallocate (p, wp, q, wq, wpq, g0)
     allocate (p(np), wp(np), q(nq), wq(nq), wpq(np, nq), g0(np, nq))
     p = p_in; wp = wp_in; q = q_in; wq = wq_in
@@ -86,6 +101,35 @@ contains
       end do
     end do
   end subroutine fad_init
+
+  !> Permutation operator between the Faddeev channels on the solver meshes: nx angular points, interpolation mode.
+  subroutine fad_perm(nx, mode)
+    integer, intent(in) :: nx, mode
+    call perm_setup(pff, fset, np, p, nq, q, fset, np, p, nq, q, nx, mode)
+  end subroutine fad_perm
+
+  !> Switches the three-nucleon force on and sets the channels of (1 + P) psi handed to it: the Faddeev channels
+  !> (tnf_jmax < 0) or the channels with j12 <= tnf_jmax, lam <= tnf_lammax, l + lam <= tnf_lsummax.
+  subroutine fad_tnf_channels(tnf_jmax, tnf_lammax, tnf_lsummax, t32, nx, mode)
+    integer, intent(in) :: tnf_jmax, tnf_lammax, tnf_lsummax, nx, mode
+    logical, intent(in) :: t32
+    integer :: k, a
+    use_tnf = .true.
+    tnf_same = tnf_jmax < 0
+    if (tnf_same) then
+      tset = fset
+    else
+      call build_chset(tset, tnf_jmax, 99, tnf_lammax, tnf_lsummax, t32)
+      if (allocated(f2t)) deallocate (f2t)
+      allocate (f2t(fset%nch))
+      do k = 1, fset%nch
+        a = fset%ch_ss(k)
+        f2t(k) = find_channel(tset, fset%l(a), fset%s(a), fset%j(a), fset%lam(a), fset%twoI(a), fset%ch_twoT(k))
+        if (f2t(k) == 0) error stop 'the channels of the 3N force input must contain the Faddeev channels'
+      end do
+      call perm_setup(pft, fset, np, p, nq, q, tset, np, p, nq, q, nx, mode)
+    end if
+  end subroutine fad_tnf_channels
 
   !> Free propagator and two-body t-matrices for the three-body energy e.
   subroutine tmatrix(e)
@@ -115,7 +159,7 @@ contains
             a(k, k) = a(k, k) + 1.0_dp
           end do
           call dgesv(n, n, a, n, ipiv, b, n, info)
-          if (info /= 0) stop 'tmatrix: dgesv failed'
+          if (info /= 0) error stop 'tmatrix: dgesv failed'
           do k = 1, n
             ip = mod(k - 1, np) + 1
             tm(ib)%t(:, k, iq, imt) = b(:, k) * wp(ip) * p(ip)**2
@@ -285,7 +329,7 @@ contains
       v(:, :, :, k + 1) = w / h(k + 1, k)
       hc(1:k, 1:k) = h(1:k, 1:k)
       call dgeev('N', 'V', k, hc, kmax, wr, wi, vl, 1, vr, kmax, work, size(work), info)
-      if (info /= 0) stop 'arnoldi: dgeev failed'
+      if (info /= 0) error stop 'arnoldi: dgeev failed'
       ibest = 0
       do i = 1, k
         if (abs(wi(i)) > 1.0e-10_dp * max(1.0_dp, abs(wr(i)))) cycle

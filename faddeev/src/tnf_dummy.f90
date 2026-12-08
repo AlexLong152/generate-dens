@@ -4,7 +4,7 @@
 !> the bound state must be that of the NN potential scaled by (1 + cE) without three-nucleon force.
 !> The real force replaces this file (module name tnf_mod, same two routines).
 module tnf_mod
-  use kinds
+  use kinds, only: dp
   use channels, only: nblk, bj, bs, bt, bnc, bl, iso_cmt
   use potential, only: vnn, npv, pv, wv
   implicit none
@@ -29,8 +29,8 @@ contains
     integer, intent(in) :: l_out(nch_out), s_out(nch_out), j_out(nch_out), t_out(nch_out), lam_out(nch_out), &
                            twoI_out(nch_out), twoT_out(nch_out)
     integer :: ko, ki, ib, ico, ici, i, pass, n, imt
-    if (np /= npv) stop 'tnf_dummy: mesh differs from the mesh of the NN potential'
-    if (maxval(abs(p - pv)) > 1.0e-12_dp .or. maxval(abs(wp - wv)) > 1.0e-12_dp) stop 'tnf_dummy: mesh differs'
+    if (np /= npv) error stop 'tnf_dummy: mesh differs from the mesh of the NN potential'
+    if (maxval(abs(p - pv)) > 1.0e-12_dp .or. maxval(abs(wp - wv)) > 1.0e-12_dp) error stop 'tnf_dummy: mesh differs'
     np_s = np; nq_s = nq; nin = nch_in; nout = nch_out
     strength = cE
     if (allocated(ck_out)) deallocate (ck_out, ck_in, cblk, cic_out, cic_in, ccoef)
@@ -64,6 +64,7 @@ contains
         allocate (ck_out(n), ck_in(n), cblk(n), cic_out(n), cic_in(n), ccoef(2, n))
       end if
     end do
+    ! arguments of the interface that this force does not need (named once, so that the compiler does not report them)
     if (.false.) print *, lambda_MeV, c1, c3, c4, cD, q(1), wq(1), l_in(1), lam_in(1)
   end subroutine tnf_init
 

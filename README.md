@@ -20,8 +20,8 @@ formats. Every code folder has its own README.
 - gfortran with OpenMP (we use 13.3), LAPACK and BLAS.
 - Python 3 with numpy, scipy, sympy, h5py, hdf5plugin and f90nml (`requirements.txt`). numpy has to be the pip
   wheel, because `hobasis/` and `directphi/` link the OpenBLAS with 64-bit integers that is shipped inside it.
-- A checkout of DensityScattering. `construct/` compiles three of its routines (Lebedev–Laikov grids, a
-  Gauss–Legendre map, Clebsch–Gordan coefficients).
+- A checkout of DensityScattering. `construct/` compiles two of its files (Lebedev–Laikov grids, Clebsch–Gordan
+  coefficients).
 - The downloaded density files of the nucleus. Our density files are written in their layout, with the momentum
   mesh and the labels of the downloaded file of the same energy and angle.
 
@@ -172,6 +172,7 @@ phi/          reading and writing of the Φ₃ file of ³H and ³He
 srg/          SRG evolution of the NN potential
 hobasis/      Jacobi oscillator basis, three-nucleon force in this basis, two-nucleon density files
 directphi/    ⁶Li: solution for Φ₃, densities, three-nucleon SRG, files for the three-nucleon kernels
+tests/        regression tests that need no input files
 ```
 
 Git tracks sources, inputs, run scripts and the note. Everything the codes write is ignored, and the downloaded
@@ -365,6 +366,23 @@ cd directphi; ./run_rho2.sh PREFIX 12 125 OUTDIR                     # two-nucle
 interpreter `PYTHON`; set `OBDIR` and `OBLIB` if it is somewhere else. `faddeev/` and `srg/` link `LAPACK_LIB` and
 `BLAS_LIB`.
 
+## Tests
+
+```
+python3 generateDens.py build
+python3 tests/run_tests.py
+```
+
+runs in 20 s and needs no input files. It solves the Faddeev equation for the Malfliet–Tjon I-III and V potentials
+and for the Reid soft-core potential, and computes the matrix of the three-nucleon force in the oscillator basis in
+two ways. Each number is compared with the value this code gave before (to the digits a change of compiler or
+thread number may move), with the published value where there is one [11], or with an identity (⟨H⟩ = E, both
+routes give one matrix). The exit status is the number of failed comparisons. The comparisons with the downloaded
+densities need those files and are in `VALIDATION.md`.
+
+The Fortran sources compile without warnings under `-Wall -Wextra -Wimplicit-interface`; `make -C faddeev debug`
+builds the Faddeev code with run-time checks.
+
 ## Settings
 
 `generateDens.py setup` writes these to `local.env` in the top folder, one `KEY=value` per line without blanks.
@@ -385,8 +403,8 @@ The Makefiles and the run scripts read this file.
 | `DENS_SAVED` | store of `construct` (`--save`) | `~/.dens-saved` |
 | `GENDENS_WFDIR` | wave functions read by `construct` | `run/output` |
 
-The tables of antisymmetric states are kept between runs in `directphi/output/cfp`, `directphi/output/tower` and
-`hobasis/output/cfp`. The Makefiles compile the location of the repository into the programs for this, so rebuild
+The tables of antisymmetric states are kept between runs in `directphi/output/cfp` and `directphi/output/tower`
+(`hobasis/output/cfp` only when `hobasis/a3_tnf` is run by hand without a folder). The Makefiles compile the location of the repository into the programs for this, so rebuild
 after moving it.
 
 ## Filing generated files
@@ -472,6 +490,10 @@ files for new kinematics are made from.
     decomposition*, Few-Body Syst. 27, 83 (1999), [arXiv:nucl-th/9805018](https://arxiv.org/abs/nucl-th/9805018).
 
 The READMEs of the folders give further references for individual benchmarks.
+
+## Citing
+
+`CITATION.cff` has the data of this repository; please cite the papers above for the methods and the densities.
 
 ## Licence
 

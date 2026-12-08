@@ -1,9 +1,9 @@
 !> Operators of one nucleon pair in the oscillator basis of its relative momentum p = (k1 - k2)/2:
 !> phi_nl(p) = b12^(3/2) R_nl(p b12), b12^2 = 2 hbar^2/(m omega).  Matrix elements in MeV (or dimensionless).
 module pairme
-  use kinds
-  use quadrature
-  use ho_lib
+  use kinds, only: int32, dp, hbarc, mnuc
+  use quadrature, only: gauleg, radial_mesh
+  use ho_lib, only: ho_radial, phase
   implicit none
   private
   public :: pairop, pair_get, pair_kinetic, pair_coulomb, pair_from_file, pair_from_ufile, hb2m, pair_isospin
@@ -142,11 +142,11 @@ contains
     call radial_mesh(np1, np2, mesh(3), mesh(4), mesh(5), p, w)
     open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
     read (u) npts4; npts = npts4
-    if (npts /= np1 + np2) stop 'pairme: mesh of the file differs from the mesh given'
+    if (npts /= np1 + np2) error stop 'pairme: mesh of the file differs from the mesh given'
     allocate (pf(npts), wf(npts), lam(1))
     read (u) pf
     if (isu) read (u) wf, lam(1)
-    if (maxval(abs(pf - p)) > 1.0e-10_dp) stop 'pairme: momenta of the file differ from the mesh given'
+    if (maxval(abs(pf - p)) > 1.0e-10_dp) error stop 'pairme: momenta of the file differ from the mesh given'
     read (u) nb4
     call pair_alloc(op, nq, 8)
     allocate (phi(npts, 0:nm, 0:9))
@@ -164,7 +164,7 @@ contains
       j = hd(1); s = hd(2); t = hd(3); mt = hd(4); nc = hd(5); l(1) = hd(6); l(2) = hd(7)
       allocate (v(nc * npts, nc * npts)); read (u) v
       jmaxf = max(jmaxf, j)
-      if (j > 8) stop 'pairme: j > 8 in the file'
+      if (j > 8) error stop 'pairme: j > 8 in the file'
       f = 1.0_dp
       if (t == 1) f = wt(mt)
       if (f /= 0.0_dp) then

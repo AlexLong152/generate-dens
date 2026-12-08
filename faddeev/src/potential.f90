@@ -7,44 +7,48 @@
 !> vnn(:, :, imt, ib): strong potential of block ib; imt = 1: np pair, imt = 2: pp (3He) or nn (3H) pair.
 !> vcoul(:, :, ib):    point Coulomb potential of a pp pair, cut off at r = rcoul (zero for 3H).
 !> Index of a coupled block: (ic - 1) * np + ip.
+!>
+!> State: one potential per run.  The mesh and the matrices are written by the routines of this module only
+!> (protected).  The parameters of the built-in models and the test factors are an argument of pot_setup (type
+!> pot_model, whose defaults are the published parameters).
 module potential
-  use kinds
-  use lapack_interfaces
-  use quadrature
-  use channels
+  use kinds, only: dp, pi, hbarc, mnuc
+  use lapack_interfaces, only: dgemm, dsyev, dgesv
+  use quadrature, only: gauleg
+  use channels, only: find_block, nblk, bj, bs, bt, bnc, bl
   implicit none
 
   private
-  public :: pot_setup, two_body_report, hb2m, npv, pv, wv, vnn, vcoul, coulomb_on, vscale, cd_like, rcoul, &
-            coul_scale, jpot_required, mtv_va, mtv_vr, mt13_vat, mt13_vas, mt13_vr, mt_mua, mt_mur, og_vpi, og_mu, &
-            og_b, og_vr, og_kr, og_vt, og_kt, og_vs, og_ks, og_vodd, og_kodd, og_vls, og_kls
+  public :: pot_model, pot_setup, pot_set_hb2m, pot_restrict, pot_np_in_all_pairs, pot_reverse_tensor, &
+            two_body_report, hb2m, npv, pv, wv, vnn, vcoul, coulomb_on
   real(dp), parameter :: alpha_fs = 1.0_dp / 137.035999_dp
-  real(dp) :: hb2m = hbarc**2 / mnuc
+  real(dp), protected :: hb2m = hbarc**2 / mnuc        ! pot_set_hb2m
 
-  integer :: npv = 0
-  real(dp), allocatable :: pv(:), wv(:)
-  real(dp), allocatable :: vnn(:, :, :, :), vcoul(:, :, :)
-  logical :: coulomb_on = .false.
+  integer, protected :: npv = 0
+  real(dp), allocatable, protected :: pv(:), wv(:)
+  real(dp), allocatable, protected :: vnn(:, :, :, :), vcoul(:, :, :)
+  logical, protected :: coulomb_on = .false.
   integer :: pot_twoMT = -1
 
-  ! ---- parameters of the built-in models
-  real(dp) :: vscale = 1.0_dp          ! factor on the whole strong potential
-  real(dp) :: cd_like = 1.0_dp         ! factor on the 1S0 potential of the pp/nn pair (test of charge dependence)
-  real(dp) :: rcoul = 20.0_dp          ! cut-off radius of the Coulomb potential (fm)
-  real(dp) :: coul_scale = 1.0_dp      ! factor on the Coulomb potential (test of dE/d(scale) = <V_C>)
-  integer :: jpot_required = 99        ! blocks with j above this value may be absent from a potential file
-  ! Malfliet-Tjon V: Elster, Schadow, Nogga, Gloeckle, Few-Body Syst. 27, 83 (1999), Table I
-  real(dp) :: mtv_va = -570.3316_dp, mtv_vr = 1438.4812_dp
-  ! Malfliet-Tjon I-III: triplet, singlet attraction and repulsion (e.g. Kievsky et al., J. Phys. G 35, 063101)
-  real(dp) :: mt13_vat = -626.885_dp, mt13_vas = -513.968_dp, mt13_vr = 1438.72_dp
-  real(dp) :: mt_mua = 1.55_dp, mt_mur = 3.11_dp
-  ! OPEG model: regularised one-pion exchange plus Gaussians
-  real(dp) :: og_vpi = 3.5_dp, og_mu = 0.7_dp, og_b = 1.0_dp
-  real(dp) :: og_vr = 200.0_dp, og_kr = 1.487_dp
-  real(dp) :: og_vt = -112.5_dp, og_kt = 0.639_dp        ! triplet even
-  real(dp) :: og_vs = -81.5_dp, og_ks = 0.465_dp         ! singlet even
-  real(dp) :: og_vodd = 0.0_dp, og_kodd = 0.5_dp         ! odd partial waves
-  real(dp) :: og_vls = 0.0_dp, og_kls = 2.0_dp           ! spin-orbit Gaussian (s = 1)
+  !> Parameters of the built-in models and test factors (input of pot_setup).
+  type :: pot_model
+    real(dp) :: vscale = 1.0_dp          ! factor on the whole strong potential
+    real(dp) :: cd_like = 1.0_dp         ! factor on the 1S0 potential of the pp/nn pair (test of charge dependence)
+    real(dp) :: rcoul = 20.0_dp          ! cut-off radius of the Coulomb potential (fm)
+    real(dp) :: coul_scale = 1.0_dp      ! factor on the Coulomb potential (test of dE/d(scale) = <V_C>)
+    ! Malfliet-Tjon V: Elster, Schadow, Nogga, Gloeckle, Few-Body Syst. 27, 83 (1999), Table I
+    real(dp) :: mtv_va = -570.3316_dp, mtv_vr = 1438.4812_dp
+    ! Malfliet-Tjon I-III: triplet, singlet attraction and repulsion (e.g. Kievsky et al., J. Phys. G 35, 063101)
+    real(dp) :: mt13_vat = -626.885_dp, mt13_vas = -513.968_dp, mt13_vr = 1438.72_dp
+    real(dp) :: mt_mua = 1.55_dp, mt_mur = 3.11_dp
+    ! OPEG model: regularised one-pion exchange plus Gaussians
+    real(dp) :: og_vpi = 3.5_dp, og_mu = 0.7_dp, og_b = 1.0_dp
+    real(dp) :: og_vr = 200.0_dp, og_kr = 1.487_dp
+    real(dp) :: og_vt = -112.5_dp, og_kt = 0.639_dp        ! triplet even
+    real(dp) :: og_vs = -81.5_dp, og_ks = 0.465_dp         ! singlet even
+    real(dp) :: og_vodd = 0.0_dp, og_kodd = 0.5_dp         ! odd partial waves
+    real(dp) :: og_vls = 0.0_dp, og_kls = 2.0_dp           ! spin-orbit Gaussian (s = 1)
+  end type pot_model
 
   type rmesh_t
     integer :: nr = 0, lmax = -1
@@ -191,11 +195,20 @@ contains
     v = v0 / (2.0_dp * pi * p * pp) * log(((p + pp)**2 + mu**2) / ((p - pp)**2 + mu**2))
   end function yukawa_s
 
+  !> hbar^2/m in MeV fm^2 (default hbarc^2/mnuc of module kinds); before pot_setup.
+  subroutine pot_set_hb2m(x)
+    real(dp), intent(in) :: x
+    if (x <= 0.0_dp) error stop 'pot_set_hb2m: hbar^2/m must be positive'
+    hb2m = x
+  end subroutine pot_set_hb2m
+
   !> Sets the momentum mesh and builds the potential.
   !>   name = 'MTV', 'MT13', 'MTVL', 'OPEG', 'RSC', 'FILE' (then fname is the file of SPEC Sec. 3), 'ZERO'.
-  subroutine pot_setup(name, fname, twoMT, np_in, p_in, w_in, with_coulomb, unit)
+  !>   jrequired: blocks with j above this value may be absent from a potential file.
+  subroutine pot_setup(name, fname, twoMT, np_in, p_in, w_in, with_coulomb, unit, jrequired, model)
     character(*), intent(in) :: name, fname
-    integer, intent(in) :: twoMT, np_in, unit
+    integer, intent(in) :: twoMT, np_in, unit, jrequired
+    type(pot_model), intent(in) :: model
     real(dp), intent(in) :: p_in(np_in), w_in(np_in)
     logical, intent(in) :: with_coulomb
     integer :: ib, n2, i, k, lmaxb, imt
@@ -219,15 +232,15 @@ contains
       do ib = 1, nblk
         if (bl(1, ib) /= 0) cycle
         if (trim(name) == 'MTV') then
-          va = mtv_va; vr = mtv_vr
+          va = model%mtv_va; vr = model%mtv_vr
         else if (bs(ib) == 1) then
-          va = mt13_vat; vr = mt13_vr
+          va = model%mt13_vat; vr = model%mt13_vr
         else
-          va = mt13_vas; vr = mt13_vr
+          va = model%mt13_vas; vr = model%mt13_vr
         end if
         do k = 1, npv
           do i = 1, npv
-            vnn(i, k, 1, ib) = yukawa_s(pv(i), pv(k), va, mt_mua) + yukawa_s(pv(i), pv(k), vr, mt_mur)
+            vnn(i, k, 1, ib) = yukawa_s(pv(i), pv(k), va, model%mt_mua) + yukawa_s(pv(i), pv(k), vr, model%mt_mur)
           end do
         end do
         vnn(:, :, 2, ib) = vnn(:, :, 1, ib)
@@ -242,9 +255,9 @@ contains
       allocate (fc(rm%nr), ft(rm%nr), fls(rm%nr))
       do ib = 1, nblk
         if (trim(name) == 'OPEG') then
-          call opeg_radial(rm, bs(ib), bt(ib), fc, ft, fls)
+          call opeg_radial(rm, bs(ib), bt(ib), model, fc, ft, fls)
         else if (trim(name) == 'MTVL') then
-          fc = (mtv_va * exp(-mt_mua * rm%r) + mtv_vr * exp(-mt_mur * rm%r)) / rm%r
+          fc = (model%mtv_va * exp(-model%mt_mua * rm%r) + model%mtv_vr * exp(-model%mt_mur * rm%r)) / rm%r
           ft = 0.0_dp; fls = 0.0_dp
         else
           call rsc_radial(rm, ib, fc, ft, fls)
@@ -254,28 +267,28 @@ contains
       end do
       deallocate (fc, ft, fls)
     case ('FILE')
-      call read_potfile(fname, twoMT, unit)
+      call read_potfile(fname, twoMT, unit, jrequired)
     case default
       write (unit, *) 'unknown potential ', trim(name); stop 1
     end select
 
-    vnn = vscale * vnn
+    vnn = model%vscale * vnn
     do ib = 1, nblk
-      if (bj(ib) == 0 .and. bs(ib) == 0) vnn(:, :, 2, ib) = cd_like * vnn(:, :, 2, ib)
+      if (bj(ib) == 0 .and. bs(ib) == 0) vnn(:, :, 2, ib) = model%cd_like * vnn(:, :, 2, ib)
       if (bt(ib) == 0) vnn(:, :, 2, ib) = 0.0_dp
     end do
 
     ! point Coulomb force of the pp pair, cut off at rcoul:  (2/pi) alpha hbarc int_0^R dr r j_l(pr) j_l(p'r)
     coulomb_on = with_coulomb .and. twoMT == 1
     if (coulomb_on) then
-      call rmesh_init(rm, rcoul, lmaxb)
+      call rmesh_init(rm, model%rcoul, lmaxb)
       allocate (jl(rm%nr, npv), a(rm%nr, npv), vv(npv, npv))
       do ib = 1, nblk
         if (bt(ib) /= 1) cycle
         do imt = 1, bnc(ib)
           jl = rm%bes(:, :, bl(imt, ib))
           do k = 1, npv
-            a(:, k) = coul_scale * (2.0_dp / pi) * alpha_fs * hbarc * rm%w * rm%r * jl(:, k)
+            a(:, k) = model%coul_scale * (2.0_dp / pi) * alpha_fs * hbarc * rm%w * rm%r * jl(:, k)
           end do
           call dgemm('T', 'N', npv, npv, rm%nr, 1.0_dp, a, rm%nr, jl, rm%nr, 0.0_dp, vv, npv)
           vcoul((imt - 1) * npv + 1:imt * npv, (imt - 1) * npv + 1:imt * npv, ib) = vv
@@ -285,14 +298,44 @@ contains
     end if
   end subroutine pot_setup
 
+  !> Removes the potential (strong and Coulomb) in the partial waves with l > l12max or j > j12max.
+  subroutine pot_restrict(l12max, j12max)
+    integer, intent(in) :: l12max, j12max
+    integer :: ib, ic
+    do ib = 1, nblk
+      do ic = 1, bnc(ib)
+        if (bl(ic, ib) > l12max .or. bj(ib) > j12max) then
+          vnn((ic - 1) * npv + 1:ic * npv, :, :, ib) = 0.0_dp; vnn(:, (ic - 1) * npv + 1:ic * npv, :, ib) = 0.0_dp
+          vcoul((ic - 1) * npv + 1:ic * npv, :, ib) = 0.0_dp; vcoul(:, (ic - 1) * npv + 1:ic * npv, ib) = 0.0_dp
+        end if
+      end do
+    end do
+  end subroutine pot_restrict
+
+  !> The np potential in the pp (nn) pair as well (test without charge dependence of the strong force).
+  subroutine pot_np_in_all_pairs()
+    vnn(:, :, 2, :) = vnn(:, :, 1, :)
+  end subroutine pot_np_in_all_pairs
+
+  !> Diagnostic: opposite sign of the coupling l = j - 1 <-> j + 1 (potential with factors i^l).
+  subroutine pot_reverse_tensor()
+    integer :: ib
+    do ib = 1, nblk
+      if (bnc(ib) /= 2) cycle
+      vnn(1:npv, npv + 1:2 * npv, :, ib) = -vnn(1:npv, npv + 1:2 * npv, :, ib)
+      vnn(npv + 1:2 * npv, 1:npv, :, ib) = -vnn(npv + 1:2 * npv, 1:npv, :, ib)
+    end do
+  end subroutine pot_reverse_tensor
+
   !> OPEG model (test potential of this code):
   !>   V = V_c^{st}(r) + V_pi (tau1.tau2) [ (sigma1.sigma2) Y(x) R(r) + S12 T(x) R(r)^2 ] + V_ls(r) L.S,
   !>   x = mu r, Y = e^-x / x, T = (1 + 3/x + 3/x^2) Y, R = 1 - exp(-r^2/b^2),
   !>   V_c = V_R exp(-k_R r^2) + V_A^{st} exp(-k_A^{st} r^2)   (even waves: triplet, singlet; odd waves: V_odd),
   !>   V_ls = V_LS exp(-k_LS r^2) for s = 1.
-  subroutine opeg_radial(rm, s, t, fc, ft, fls)
+  subroutine opeg_radial(rm, s, t, model, fc, ft, fls)
     type(rmesh_t), intent(in) :: rm
     integer, intent(in) :: s, t
+    type(pot_model), intent(in) :: model
     real(dp), intent(out) :: fc(rm%nr), ft(rm%nr), fls(rm%nr)
     real(dp) :: tt, ss, x, y, reg, r
     integer :: i
@@ -300,19 +343,19 @@ contains
     ss = 2.0_dp * s * (s + 1) - 3.0_dp
     do i = 1, rm%nr
       r = rm%r(i)
-      x = og_mu * r; y = exp(-x) / x; reg = 1.0_dp - exp(-(r / og_b)**2)
-      fc(i) = og_vr * exp(-og_kr * r * r) + og_vpi * tt * ss * y * reg
+      x = model%og_mu * r; y = exp(-x) / x; reg = 1.0_dp - exp(-(r / model%og_b)**2)
+      fc(i) = model%og_vr * exp(-model%og_kr * r * r) + model%og_vpi * tt * ss * y * reg
       if (s == 1 .and. t == 0) then
-        fc(i) = fc(i) + og_vt * exp(-og_kt * r * r)
+        fc(i) = fc(i) + model%og_vt * exp(-model%og_kt * r * r)
       else if (s == 0 .and. t == 1) then
-        fc(i) = fc(i) + og_vs * exp(-og_ks * r * r)
+        fc(i) = fc(i) + model%og_vs * exp(-model%og_ks * r * r)
       else
-        fc(i) = fc(i) + og_vodd * exp(-og_kodd * r * r)
+        fc(i) = fc(i) + model%og_vodd * exp(-model%og_kodd * r * r)
       end if
       ft(i) = 0.0_dp; fls(i) = 0.0_dp
       if (s == 1) then
-        ft(i) = og_vpi * tt * (1.0_dp + 3.0_dp / x + 3.0_dp / (x * x)) * y * reg**2
-        fls(i) = og_vls * exp(-og_kls * r * r)
+        ft(i) = model%og_vpi * tt * (1.0_dp + 3.0_dp / x + 3.0_dp / (x * x)) * y * reg**2
+        fls(i) = model%og_vls * exp(-model%og_kls * r * r)
       end if
     end do
   end subroutine opeg_radial
@@ -343,9 +386,9 @@ contains
   end subroutine rsc_radial
 
   !> Reads the potential file of SPEC Sec. 3; its mesh must be the momentum mesh of the solver.
-  subroutine read_potfile(fname, twoMT, unit)
+  subroutine read_potfile(fname, twoMT, unit, jrequired)
     character(*), intent(in) :: fname
-    integer, intent(in) :: twoMT, unit
+    integer, intent(in) :: twoMT, unit, jrequired
     integer :: u, npts, nb, k, hdr(7), ib, imt, n, ios, nfound(2, nblk), nc
     real(dp), allocatable :: pf(:), v(:, :)
     open (newunit=u, file=trim(fname), access='stream', form='unformatted', status='old', action='read', iostat=ios)
@@ -387,7 +430,7 @@ contains
     end do
     close (u)
     do ib = 1, nblk
-      if (bj(ib) > jpot_required .and. sum(nfound(:, ib)) == 0) cycle
+      if (bj(ib) > jrequired .and. sum(nfound(:, ib)) == 0) cycle
       if (nfound(1, ib) /= 1 .or. (bt(ib) == 1 .and. nfound(2, ib) /= 1)) then
         write (unit, '(a,4i3,a,2i3)') ' potential file: block j s t l1 =', bj(ib), bs(ib), bt(ib), bl(1, ib), &
           ' found (np, pp/nn) times:', nfound(:, ib)

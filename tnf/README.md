@@ -19,7 +19,7 @@ operator, the method and the validation made with them. The commands were:
     use tnf_mod
     call tnf_init(lambda_MeV, c1, c3, c4, cD, cE, np, p, wp, nq, q, wq, &
                   nch_in,  l_in,  s_in,  j_in,  t_in,  lam_in,  twoI_in,  twoT_in, &
-                  nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT)
+                  nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT [, options])
     call tnf_apply(psi_in, psi_out)      ! psi_in(np,nq,nch_in) = Psi,  psi_out(np,nq,nch_out) = V^(3) Psi
 
 `c1, c3, c4` in GeV⁻¹, `cD, cE` dimensionless, momenta in fm⁻¹, bare weights, Ψ normalised as in SPEC Sec. 2,
@@ -32,7 +32,7 @@ again when a mesh, a channel table, a constant or a numerical setting changes. F
 - for tests: `tnf_me_column` (matrix elements between partial-wave momentum states), `tnf_coord_matrix` (the matrix
   V_αα'(r, R)), `tnf_radial`, `tnf_info`, `tnf_free`.
 
-The total angular momentum is J = `tnf_twoJ`/2, set before `tnf_init` (default 1/2, the bound state of `../faddeev`;
+The total angular momentum is J = `twoJ`/2 of the options (default 1/2, the bound state of `../faddeev`;
 `../hobasis/a3_tnf` sets the J of its channel). Until 7 Dec 2026 the general J was a second copy of the module,
 `hobasis/src/tnf_modj.f90`.
 
@@ -41,8 +41,14 @@ by term (also divided by ⟨Ψ|Ψ⟩ of the channels in the file and with the wa
 changes with finer numerical settings. Keys: `lambda` (450), `cD`, `cE` (values of SPEC for 450 and 500), `c1`, `c3`,
 `c4`, `interp`, `ideg`, `nx`, `scale`, `rmax`, `smax`, `check` (0: without the variation of the settings).
 
-Constants (module variables, defaults of SPEC Sec. 1): `tnf_gA` = 1.29, `tnf_Fpi` = 92.4 MeV, `tnf_Mpi` = 138.03 MeV,
-`tnf_LamChi` = 700 MeV, `tnf_hbarc` = 197.327 MeV fm. Numerical settings: Sec. 6.
+Constants and numerical settings are the components of the type `tnf_options`, the optional last argument
+`options` of `tnf_init` (the module has no variable that is set from outside; until 8 Dec 2026 they were module
+variables `tnf_<name>`):
+
+    call tnf_init(..., twoMT, options=tnf_options(twoJ=3, nx=64))
+
+Constants (defaults of SPEC Sec. 1): `gA` = 1.29, `Fpi` = 92.4 MeV, `Mpi` = 138.03 MeV, `LamChi` = 700 MeV,
+`hbarc` = 197.327 MeV fm. Numerical settings: Sec. 6.
 
 The module needs `kinds` (dp, pi, ci, hbarc), `quadrature` (gauleg, spline_setup) and `angmom` (cg, ylm) of the
 test suite (copies in `src/`).
@@ -160,7 +166,7 @@ the terms M = +½ and −½ are equal (reflection at the xz plane), so only M = 
    forms (scaled complementary error function) or, for Λx < 1.2, from the power series of U (27 terms).
 3. cD: Ψ is integrated over p with exp(−p²/Λ²) and multiplied with K; cE: two integrals and an outer product.
 
-With the default `tnf_interp = 0` the wave function enters only through its values at the mesh points with the
+With the default `interp = 0` the wave function enters only through its values at the mesh points with the
 weights of its own mesh. The discrete operator then is the matrix of the exact partial-wave matrix elements
 between the mesh momenta (up to the accuracy of the r, R, x integrations), applied with the quadrature of the
 wave-function mesh, as in a momentum-space calculation; it is symmetric to rounding.
@@ -238,8 +244,8 @@ not test the transcription nor the factor (2π)⁻⁶ (Sec. 5.6).
 | the same: V(−k', −k) = V(k', k); [V, T^a] = 0 for a = x, y, z | 0; ≤ 2.1e-16 |
 | module: ⟨p q α\|V\|p' q' α'⟩ = ⟨p' q' α'\|V\|p q α⟩, 12 channels, 4 sets of momenta, two separate evaluations | c1 3.1e-16, c3 4.8e-16, c4 4.7e-16, cD 6.9e-16, cE 0 |
 | module: ⟨Φ\|V_k Ψ⟩ − ⟨V_k Φ\|Ψ⟩ through `tnf_apply_terms`, two different states, 42 channels, meshes of SPEC | ≤ 6.7e-16 MeV (values 0.02 to 1.4 MeV) |
-| the same with `tnf_interp` = 1 or 2 (interpolated Ψ) | up to 4e-5 MeV: these modes are not symmetric |
-| module without any selection rule (`tnf_checkmode`), input: model wave function, j ≤ 3; V_k^(3)Ψ in 40 + 38 + 40 output channels that are pair-symmetric and/or of negative parity | ≤ 1e-18 MeV fm³ (allowed channels: 0.07 to 3.6) |
+| the same with `interp` = 1 or 2 (interpolated Ψ) | up to 4e-5 MeV: these modes are not symmetric |
+| module without any selection rule (`checkmode`), input: model wave function, j ≤ 3; V_k^(3)Ψ in 40 + 38 + 40 output channels that are pair-symmetric and/or of negative parity | ≤ 1e-18 MeV fm³ (allowed channels: 0.07 to 3.6) |
 | the same, 12 output channels with T = 3/2 | ≤ 2e-16 MeV fm³ |
 | M = +½ only (default) against the sum over both M | ≤ 1.3e-15 |
 | V Ψ for M_T = −½ against M_T = +½ (input with T = ½ and T = 3/2 components) | ≤ 2.3e-16 |
@@ -324,7 +330,7 @@ tables changes V^(3)Ψ in the T = ½ channels by at most 2.7e-15 MeV fm³ and gi
 
 For Λ → ∞: F → 1, C → −1/3, M^ab(q) → q^a q^b/(q² + M²) − δ^ab/3, i.e. Eq. (1) turns into the N2LO force without
 regulator, with the δ-function part of the pion-exchange tensor removed. In coordinate space
-U → e^{−Mx}/(4πx), a → −d → (1 + Mx) e^{−Mx}/(4πx³), e → −(3 + 3Mx + M²x²) e^{−Mx}/(4πx⁵) (`tnf_unreg`).
+U → e^{−Mx}/(4πx), a → −d → (1 + Mx) e^{−Mx}/(4πx³), e → −(3 + 3Mx + M²x²) e^{−Mx}/(4πx⁵) (`unreg`).
 
 | quantity | Λ = 450 | 1000 | 2000 | 5000 | 20000 | 100000 MeV |
 |---|---|---|---|---|---|---|
@@ -434,18 +440,18 @@ Numerical settings for these wave functions: Sec. 6.
 
 ## 6. Numerical settings and their convergence
 
-Module variables, to be set before `tnf_init`:
+Components of `tnf_options`:
 
-| variable | default | meaning |
+| component | default | meaning |
 |---|---|---|
-| `tnf_interp` | 0 | how Ψ enters the Fourier-Bessel transformation: 0: with the weights of its own mesh; 1: cubic splines in p and q, integrated exactly from 0 to the last mesh point; 2: local polynomials of degree `tnf_ideg` (7) |
-| `tnf_nx` | 48 | Gauss-Legendre points in x = r̂·R̂ |
-| `tnf_redge`, `tnf_nrpts` | 0, 3, 6, 12, 20 fm; 48, 40, 48, 32 | Gauss-Legendre panels in r (168 points) |
-| `tnf_sedge`, `tnf_nspts` | 0, 2, 4, 8, 14 fm; 36, 32, 44, 28 | panels in R (140 points) |
-| `tnf_nxD` | 200 | points of the angular integral of the cD kernel |
-| `tnf_checkmode` | .false. | tests: both M, no selection rules |
-| `tnf_unreg` | .false. | tests: radial functions without regulator |
-| `tnf_verbose` | .false. | print the settings in `tnf_init` |
+| `interp` | 0 | how Ψ enters the Fourier-Bessel transformation: 0: with the weights of its own mesh; 1: cubic splines in p and q, integrated exactly from 0 to the last mesh point; 2: local polynomials of degree `ideg` (7) |
+| `nx` | 48 | Gauss-Legendre points in x = r̂·R̂ |
+| `redge`, `nrpts` | 0, 3, 6, 12, 20 fm; 48, 40, 48, 32 | Gauss-Legendre panels in r (168 points) |
+| `sedge`, `nspts` | 0, 2, 4, 8, 14 fm; 36, 32, 44, 28 | panels in R (140 points) |
+| `nxD` | 200 | points of the angular integral of the cD kernel |
+| `checkmode` | .false. | tests: both M, no selection rules |
+| `unreg` | .false. | tests: radial functions without regulator |
+| `verbose` | .false. | print the settings in `tnf_init` |
 
 There is no cutoff in the momenta other than the mesh of the wave function, and no interpolation of Ψ in the
 default mode; the cD and cE terms are evaluated on the mesh of Ψ without further approximation.
@@ -463,10 +469,10 @@ V_k^(3)Ψ (k = c1, c3, c4) at a mesh point of SPEC relative to the largest |V_k^
 | default | −4.3e-6 | −2.5e-5 | −1.6e-5 | 2.1e-7 | −3.6e-6 | 2.0e-5 |
 | x points 24, 32, 64; r, R points × 0.75, × 1.5; upper ends 14/10, 16/11, 26/18 fm; cD kernel 100, 400 points; all finer (x 96, points × 2, 30/20 fm); more digits in `driver_model_3He.log` | change ≤ 1e-9 | ≤ 1e-8 | ≤ 1e-8 | ≤ 1e-10 | ≤ 1e-9 | unchanged |
 | r, R points × 0.5 | −4.3e-6 | −2.5e-5 | −1.6e-5 | | | 2.0e-5 (c4: 1.1e-5 instead of 5.8e-6) |
-| `tnf_interp` = 1 (splines) | 1.2e-4 | −5.7e-5 | −4.7e-5 | | | 1.3e-4 |
-| `tnf_interp` = 2, degree 3 | 1.2e-3 | −1.9e-3 | −1.4e-3 | | | 1.0e-3 |
-| `tnf_interp` = 2, degree 7 | −2.4e-4 | −3.5e-4 | −2.3e-4 | | | 3.3e-4 |
-| `tnf_interp` = 2, degree 11 | 2.1e-5 | 8.2e-4 | 5.7e-4 | | | 3.8e-4 |
+| `interp` = 1 (splines) | 1.2e-4 | −5.7e-5 | −4.7e-5 | | | 1.3e-4 |
+| `interp` = 2, degree 3 | 1.2e-3 | −1.9e-3 | −1.4e-3 | | | 1.0e-3 |
+| `interp` = 2, degree 7 | −2.4e-4 | −3.5e-4 | −2.3e-4 | | | 3.3e-4 |
+| `interp` = 2, degree 11 | 2.1e-5 | 8.2e-4 | 5.7e-4 | | | 3.8e-4 |
 
 (b) State with the range of a realistic wave function, Ψ_α ∝ p^l q^λ exp(−K²/(2.3 fm⁻¹)²)/(K² + (0.43 fm⁻¹)²)^(2+(l+λ)/2),
 K² = p² + ¾q², 42 channels; reference values 0.04018439, 0.03990043, 0.05154777, 0.05548452, −0.10144331 MeV:
@@ -478,10 +484,10 @@ K² = p² + ¾q², 42 channels; reference values 0.04018439, 0.03990043, 0.05154
 | r, R points × 0.5 | 3.8e-11 | 3.4e-10 | −2.3e-10 | | | 7.4e-5 |
 | upper ends 14/10 fm | 6.0e-13 | 4.3e-10 | −2.8e-10 | | | 8.7e-6 |
 | upper ends 16/11 fm | 3.6e-11 | 3.4e-10 | −2.3e-10 | | | 1.1e-6 |
-| `tnf_interp` = 1 (splines) | −5.8e-7 | −2.8e-6 | 1.1e-6 | | | 3.3e-5 |
-| `tnf_interp` = 2, degree 3 | −6.6e-6 | −3.1e-5 | 1.2e-5 | | | 3.6e-4 |
-| `tnf_interp` = 2, degree 7 | 1.2e-7 | −1.1e-6 | 8.4e-7 | | | 7.4e-6 |
-| `tnf_interp` = 2, degree 11 | 1.3e-8 | −1.6e-7 | 1.2e-7 | | | 2.6e-6 |
+| `interp` = 1 (splines) | −5.8e-7 | −2.8e-6 | 1.1e-6 | | | 3.3e-5 |
+| `interp` = 2, degree 3 | −6.6e-6 | −3.1e-5 | 1.2e-5 | | | 3.6e-4 |
+| `interp` = 2, degree 7 | 1.2e-7 | −1.1e-6 | 8.4e-7 | | | 7.4e-6 |
+| `interp` = 2, degree 11 | 1.3e-8 | −1.6e-7 | 1.2e-7 | | | 2.6e-6 |
 
 The remaining deviation of the default is the quadrature error of the SPEC momentum meshes for the state itself
 (the norm of the model state on these meshes is 0.9999991545, on the fine meshes 1.0000000000); it does not depend
@@ -491,7 +497,7 @@ their quadrature, and these modes do not give a symmetric matrix (Sec. 5.3); the
 (c) Wave functions of the solver (`logs/driver_sms450_3He_with3NF.log`, `..._3H_with3NF.log`): change of
 3⟨Ψ|V^(3)|Ψ⟩ = −0.448018 (−0.455201) MeV with x points 32 or 64: ≤ 2e-15 MeV; r, R points × 0.75: −2.5e-12
 (−2.7e-12), × 1.5: 2.3e-14 (4.1e-14); upper ends of r and R × 0.75: −1.8e-11 (−1.4e-11), × 1.3: 3.5e-12 (3.7e-12);
-cD kernel with 400 points: 0; `tnf_interp` = 1: −9.8e-6 (−1.0e-5), `tnf_interp` = 2: −2.7e-6 (−2.9e-6) MeV.
+cD kernel with 400 points: 0; `interp` = 1: −9.8e-6 (−1.0e-5), `interp` = 2: −2.7e-6 (−2.9e-6) MeV.
 
 (d) Plane-wave matrix elements (Sec. 5.2): up to 7e-7 of the largest element at the lowest momenta with the
 default upper ends 20 and 14 fm, 1.8e-10 with 30 and 21 fm. This cut does not show up in (a) to (c): the wave
@@ -504,7 +510,7 @@ channels (j ≤ 5, T = ½) and 0.070 s for 62 channels (T = ½ and 3/2) (`logs/t
 ## 7. Limitations, not verified
 
 - J = ½ only; channels of SPEC Sec. 2 with T = ½ and 3/2 (both parities and pair symmetries are possible in
-  `tnf_checkmode`, used in tests only). Only the N2LO terms of Eq. (1).
+  `checkmode`, used in tests only). Only the N2LO terms of Eq. (1).
 - The normalisation convention of Eq. (1) and the absolute signs are confirmed only by the comparison with the
   reference values of ⟨V_3N⟩ and E for ³He and ³H (Sec. 5.6), to 0.8 to 0.9 % of ⟨V_3N⟩ and 1.4 to 1.9 keV in E. The origin
   of these differences is not established (wave function and NN potential of the solver, partial-wave cut, or
@@ -523,7 +529,7 @@ channels (j ≤ 5, T = ½) and 0.070 s for 62 channels (T = ½ and 3/2) (`logs/t
   the operator (Sec. 5.5).
 - Monte Carlo test (Sec. 5.4): statistical accuracy 1e-4 (cE) to about 5e-3 (c3, c4) only; its error estimates are
   probably too small by a factor of about 1.5.
-- `tnf_interp` = 1, 2: less accurate and not symmetric (Sec. 6).
+- `interp` = 1, 2: less accurate and not symmetric (Sec. 6).
 
 ## 8. Logs
 

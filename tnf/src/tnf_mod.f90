@@ -17,13 +17,15 @@
 !>
 !> Units: momenta fm^-1, energies MeV; <p q alpha|V|p' q' alpha'> in MeV fm^6.
 !>
-!> The total angular momentum J = tnf_twoJ/2 is set before tnf_init (default 1/2, the three-nucleon bound state of
-!> ../../faddeev; ../../hobasis/src/a3_tnf.f90 sets it for every channel).  The sum runs over M = 1/2 ... J with the
-!> reflection relation between M and -M (all M in tnf_checkmode).  The coordinate-space tables are public.
+!> Constants and numerical settings: type tnf_options, optional argument of tnf_init (the module has no public
+!> variable that can be written from outside).  The total angular momentum is J = options%twoJ/2 (default 1/2, the
+!> three-nucleon bound state of ../../faddeev; ../../hobasis/src/a3_tnf.f90 sets it for every channel).  The sum runs
+!> over M = 1/2 ... J with the reflection relation between M and -M (all M with options%checkmode).  The
+!> coordinate-space tables are public and read-only.
 module tnf_mod
-  use kinds
+  use kinds, only: dp, pi, hbarc, ci
   use quadrature, only: gauleg, spline_setup
-  use angmom, only: cg, ylm
+  use angmom, only: angmom_init, cg, ylm
   implicit none
   private
 
@@ -31,26 +33,29 @@ module tnf_mod
   public :: tnf_radial, tnf_me_column, tnf_coord_matrix, tnf_info
   public :: sphbes, spinang, tnf_constants
 
-  ! ---- physical parameters (MeV), may be changed before tnf_init
-  real(dp), public :: tnf_gA = 1.29_dp, tnf_Fpi = 92.4_dp, tnf_Mpi = 138.03_dp, tnf_LamChi = 700.0_dp
-  real(dp), public :: tnf_hbarc = hbarc
+  !> Options of tnf_init (argument options); the defaults are the values of the production runs.
+  type, public :: tnf_options
+    ! ---- physical parameters (MeV; hbarc in MeV fm)
+    real(dp) :: gA = 1.29_dp, Fpi = 92.4_dp, Mpi = 138.03_dp, LamChi = 700.0_dp
+    real(dp) :: hbarc = hbarc
+    ! ---- numerical parameters
+    integer :: nx = 48                 !< Gauss-Legendre points in x = cos(r,R) (two-pion exchange)
+    integer :: nxD = 200               !< Gauss-Legendre points in the angle of the cD kernel
+    integer :: interp = 0              !< Psi between its mesh points: 0 quadrature of the mesh, 1 cubic
+                                       !< splines, 2 local polynomials of degree ideg
+    integer :: ideg = 7
+    logical :: checkmode = .false.     !< .true.: sum over both M, no selection rule imposed by hand
+    integer :: nrpan = 4, nspan = 4
+    real(dp) :: redge(0:12) = [0.0_dp, 3.0_dp, 6.0_dp, 12.0_dp, 20.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
+    integer :: nrpts(12) = [48, 40, 48, 32, 0, 0, 0, 0, 0, 0, 0, 0]
+    real(dp) :: sedge(0:12) = [0.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 14.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
+    integer :: nspts(12) = [36, 32, 44, 28, 0, 0, 0, 0, 0, 0, 0, 0]
+    logical :: verbose = .false.
+    logical :: unreg = .false.         !< for tests only: tnf_radial returns the unregularised functions (x > 0)
+    integer :: twoJ = 1                !< twice the total angular momentum
+  end type tnf_options
+  type(tnf_options) :: opt             ! the options in force: those of the last tnf_init
 
-  ! ---- numerical parameters, may be changed before tnf_init
-  integer, public :: tnf_nx = 48                 !< Gauss-Legendre points in x = cos(r,R) (two-pion exchange)
-  integer, public :: tnf_nxD = 200               !< Gauss-Legendre points in the angle of the cD kernel
-  integer, public :: tnf_interp = 0              !< Psi between its mesh points: 0 quadrature of the mesh, 1 cubic
-                                                 !< splines, 2 local polynomials of degree tnf_ideg
-  integer, public :: tnf_ideg = 7
-  logical, public :: tnf_checkmode = .false.     !< .true.: sum over both M, no selection rule imposed by hand
-  integer, public :: tnf_nrpan = 4, tnf_nspan = 4
-  real(dp), public :: tnf_redge(0:12) = [0.0_dp, 3.0_dp, 6.0_dp, 12.0_dp, 20.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
-  integer, public :: tnf_nrpts(12) = [48, 40, 48, 32, 0, 0, 0, 0, 0, 0, 0, 0]
-  real(dp), public :: tnf_sedge(0:12) = [0.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 14.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
-  integer, public :: tnf_nspts(12) = [36, 32, 44, 28, 0, 0, 0, 0, 0, 0, 0, 0]
-  logical, public :: tnf_verbose = .false.
-  logical, public :: tnf_unreg = .false.         !< for tests only: tnf_radial returns the unregularised functions (x > 0)
-
-  integer, public :: tnf_twoJ = 1                !< twice the total angular momentum, set before tnf_init
   integer :: twoJ = 1
   public :: tnf_nr, tnf_ns, tnf_rg, tnf_sg, Tp, Tq, Bp, Bq, phi_ph, pho_ph
   integer, parameter :: mxcls = 4, nser = 26
@@ -64,7 +69,7 @@ module tnf_mod
   real(dp), allocatable :: pm(:), wpm(:), qm(:), wqm(:)
   integer, allocatable :: chi(:, :), cho(:, :)   ! (7, nch): l s j t lam twoI twoT
   integer, allocatable :: clsi(:), clso(:)
-  real(dp), allocatable :: phi_ph(:), pho_ph(:)
+  real(dp), allocatable, protected :: phi_ph(:), pho_ph(:)
   integer :: ncls = 0, cls_t(mxcls) = 0, cls_tt(mxcls) = 0
   real(dp) :: iso12(mxcls, mxcls) = 0.0_dp, iso123(mxcls, mxcls) = 0.0_dp
   real(dp) :: iso13(mxcls, mxcls) = 0.0_dp, iso23(mxcls, mxcls) = 0.0_dp
@@ -72,7 +77,7 @@ module tnf_mod
   integer, protected :: tnf_nr = 0, tnf_ns = 0
   real(dp), allocatable, protected :: tnf_rg(:), tnf_sg(:)
   real(dp), allocatable :: rg(:), wrg(:), sg(:), wsg(:), xg(:), wxg(:), sxg(:)
-  real(dp), allocatable :: Tp(:, :, :), Tq(:, :, :), Bp(:, :, :), Bq(:, :, :)
+  real(dp), allocatable, protected :: Tp(:, :, :), Tq(:, :, :), Bp(:, :, :), Bq(:, :, :)
   real(dp), allocatable :: yin(:, :, :, :), yout(:, :, :, :)     ! (8, nch, nM, nx)
   integer :: ndi = 0, ndo = 0
   integer, allocatable :: dchi(:), dcho(:)
@@ -91,7 +96,7 @@ contains
   pure integer function mtwo(im) result(m)
     integer, intent(in) :: im
     m = 2 * im - 1
-    if (tnf_checkmode) m = twoJ - 2 * (im - 1)
+    if (opt%checkmode) m = twoJ - 2 * (im - 1)
   end function mtwo
 
   ! =====================================================================================================
@@ -294,7 +299,7 @@ contains
           error stop 'tnf: isospin matrix element of -i tau1 x tau2 . tau3 not real'
       end do
     end do
-    if (.not. tnf_checkmode) then
+    if (.not. opt%checkmode) then
       where (abs(iso12) < 1.0e-13_dp) iso12 = 0.0_dp
       where (abs(iso13) < 1.0e-13_dp) iso13 = 0.0_dp
       where (abs(iso23) < 1.0e-13_dp) iso23 = 0.0_dp
@@ -311,8 +316,8 @@ contains
     real(dp), intent(in) :: lambda_MeV
     real(dp) :: mu, z, fact
     integer :: n
-    hc = tnf_hbarc
-    lam = lambda_MeV / hc; mpi = tnf_Mpi / hc; fpi = tnf_Fpi / hc; lchi = tnf_LamChi / hc; gA = tnf_gA
+    hc = opt%hbarc
+    lam = lambda_MeV / hc; mpi = opt%Mpi / hc; fpi = opt%Fpi / hc; lchi = opt%LamChi / hc; gA = opt%gA
     z = mpi / lam
     ! subtraction constant C of Eq. (2) of arXiv:2012.12396 (= C(M_pi) of arXiv:1711.08821)
     Csub = -(lam * (lam**2 - 2.0_dp * mpi**2) + 2.0_dp * sqrt(pi) * mpi**3 * erfc_scaled(z)) / (3.0_dp * lam**3)
@@ -337,7 +342,7 @@ contains
     real(dp), intent(out), optional :: u
     real(dp) :: y, t, uu, g, gg, zm, zp, em, ep, dd, ss, up
     integer :: n
-    if (tnf_unreg) then
+    if (opt%unreg) then
       ! Lambda -> infinity at x > 0: U = exp(-M x)/(4 pi x), C G -> -(1/3) delta^3(x)
       uu = exp(-mpi * x) / (4.0_dp * pi * x)
       d = -(mpi + 1.0_dp / x) * uu / x
@@ -385,11 +390,13 @@ contains
 
   !> lambda_MeV: cutoff; c1, c3, c4 in GeV^-1; cD, cE dimensionless; (p, wp), (q, wq): meshes of the wave
   !> function with bare weights; channel tables of the input (Psi) and of the output (V^(3) Psi):
-  !> l s j t lam 2I 2T (total J = 1/2); twoMT = +1 (3He), -1 (3H).
+  !> l s j t lam 2I 2T (total J = options%twoJ/2); twoMT = +1 (3He), -1 (3H).
+  !> options: constants and numerical settings (default: tnf_options(), the production values).
   subroutine tnf_init(lambda_MeV, c1, c3, c4, cD, cE, np, p, wp, nq, q, wq, &
                       nch_in, l_in, s_in, j_in, t_in, lam_in, twoI_in, twoT_in, &
-                      nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT)
+                      nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT, options)
     real(dp), intent(in) :: lambda_MeV, c1, c3, c4, cD, cE
+    type(tnf_options), intent(in), optional :: options
     integer, intent(in) :: np, nq, nch_in, nch_out, twoMT
     real(dp), intent(in) :: p(np), wp(np), q(nq), wq(nq)
     integer, intent(in) :: l_in(nch_in), s_in(nch_in), j_in(nch_in), t_in(nch_in), lam_in(nch_in), &
@@ -399,6 +406,9 @@ contains
     integer :: i, k, ip, im, ix, twoM, par_in, lmi, lmo, lami, lamo
     real(dp) :: gev
 
+    opt = tnf_options()
+    if (present(options)) opt = options
+    call angmom_init()
     call tnf_free()
     if (.not. ops_ready) call setup_ops()
     call tnf_constants(lambda_MeV)
@@ -433,7 +443,7 @@ contains
       pho_ph(i) = (-1.0_dp)**((cho(1, i) + cho(5, i)) / 2)
     end do
     par_in = mod(chi(1, 1) + chi(5, 1), 2)
-    if (.not. tnf_checkmode) then
+    if (.not. opt%checkmode) then
       if (any(mod(chi(1, :) + chi(5, :), 2) /= par_in)) error stop 'tnf_init: input channels of both parities'
     end if
 
@@ -448,9 +458,9 @@ contains
     call setup_isospin(twoMT)
 
     ! ---- angular mesh and spin-angle functions in the frame r || z, R in the xz plane
-    nx = tnf_nx
-    twoJ = tnf_twoJ
-    nM = (twoJ + 1) / 2; if (tnf_checkmode) nM = twoJ + 1
+    nx = opt%nx
+    twoJ = opt%twoJ
+    nM = (twoJ + 1) / 2; if (opt%checkmode) nM = twoJ + 1
     allocate (xg(nx), wxg(nx), sxg(nx))
     call gauleg(nx, xg, wxg)
     sxg = sqrt(max(0.0_dp, 1.0_dp - xg**2))
@@ -465,14 +475,14 @@ contains
           call spinang(cho(1, i), cho(2, i), cho(3, i), cho(5, i), cho(6, i), twoJ, twoM, xg(ix), yout(:, i, im, ix))
           ! with M = +1/2 only, the relation between M and -M (reflection at the xz plane) is used; it holds
           ! between states of equal parity, and the force conserves parity
-          if (.not. tnf_checkmode .and. mod(cho(1, i) + cho(5, i), 2) /= par_in) yout(:, i, im, ix) = 0.0_dp
+          if (.not. opt%checkmode .and. mod(cho(1, i) + cho(5, i), 2) /= par_in) yout(:, i, im, ix) = 0.0_dp
         end do
       end do
     end do
 
     ! ---- coordinate meshes and Fourier-Bessel transformations
-    call panel_mesh(tnf_nrpan, tnf_redge, tnf_nrpts, nr, rg, wrg)
-    call panel_mesh(tnf_nspan, tnf_sedge, tnf_nspts, ns, sg, wsg)
+    call panel_mesh(opt%nrpan, opt%redge, opt%nrpts, nr, rg, wrg)
+    call panel_mesh(opt%nspan, opt%sedge, opt%nspts, ns, sg, wsg)
     tnf_nr = nr; tnf_ns = ns; tnf_rg = rg; tnf_sg = sg
     lmi = maxval(chi(1, :)); lami = maxval(chi(5, :)); lmo = maxval(cho(1, :)); lamo = maxval(cho(5, :))
     allocate (Tp(nr, np, 0:lmi), Tq(ns, nq, 0:lami), Bp(np, nr, 0:lmo), Bq(nq, ns, 0:lamo))
@@ -512,7 +522,7 @@ contains
       !$omp end parallel do
     end if
     ready = .true.
-    if (tnf_verbose) call tnf_info(6)
+    if (opt%verbose) call tnf_info(6)
 
   contains
     subroutine add_class(t, tt, icls)
@@ -553,8 +563,8 @@ contains
     write (u, '(a,i4,a,i4,a,i3,a,i2)') ' tnf: channels in/out', nci, ' /', nco, ', isospin classes', ncls, ', M values', nM
     write (u, '(a,i4,a,f6.2,a,i4,a,f6.2,a,i4)') ' tnf: coordinate meshes: r', nr, ' points up to', rg(nr), &
       ' fm; R', ns, ' points up to', sg(ns), ' fm; x', nx
-    write (u, '(a,i2,a,i2,a,i4)') ' tnf: interpolation mode', tnf_interp, ' (degree', tnf_ideg, &
-      '), x points of the cD kernel', tnf_nxD
+    write (u, '(a,i2,a,i2,a,i4)') ' tnf: interpolation mode', opt%interp, ' (degree', opt%ideg, &
+      '), x points of the cD kernel', opt%nxD
   end subroutine tnf_info
 
   !> Composite Gauss-Legendre mesh on the panels (edge(k-1), edge(k)), k = 1 ... npan.
@@ -581,9 +591,9 @@ contains
   end subroutine panel_mesh
 
   !> T(ir, j, l) = sqrt(2/pi) int dp p^2 j_l(p r_ir) C_j(p), where sum_j C_j(p) f(p_j) represents f(p):
-  !> tnf_interp = 0: C_j(p) = w_j delta(p - p_j) (quadrature of the mesh);
-  !> tnf_interp = 1: natural cubic spline through the mesh points;
-  !> tnf_interp = 2: local polynomial of degree tnf_ideg through the nearest tnf_ideg + 1 mesh points.
+  !> options%interp = 0: C_j(p) = w_j delta(p - p_j) (quadrature of the mesh);
+  !> options%interp = 1: natural cubic spline through the mesh points;
+  !> options%interp = 2: local polynomial of degree ideg through the nearest ideg + 1 mesh points.
   !> For 1 and 2 the integral over p is done between the mesh points with Gauss-Legendre points fine enough for
   !> the largest r (for 2 from p = 0, for 1 from the first mesh point; up to the last mesh point).
   subroutine forward_matrix(n, x, w, lmax, nrr, r, T)
@@ -595,7 +605,7 @@ contains
     integer :: j, k, nf, i, ir, l, kfirst, i0, ideg, m, mm
     s2pi = sqrt(2.0_dp / pi)
     T = 0.0_dp
-    if (tnf_interp == 0 .or. n < 4) then
+    if (opt%interp == 0 .or. n < 4) then
       !$omp parallel do private(j, ir, jl)
       do j = 1, n
         do ir = 1, nrr
@@ -608,8 +618,8 @@ contains
     end if
     allocate (y2c(n, n), e(n))
     kfirst = 1
-    ideg = min(tnf_ideg, n - 1)
-    if (tnf_interp == 1) then
+    ideg = min(opt%ideg, n - 1)
+    if (opt%interp == 1) then
       do j = 1, n
         e = 0.0_dp; e(j) = 1.0_dp
         call spline_setup(n, x, e, y2c(:, j))
@@ -626,7 +636,7 @@ contains
       call gauleg(nf, xf, wf)
       do i = 1, nf
         pf = xlo + 0.5_dp * h * (xf(i) + 1.0_dp)
-        if (tnf_interp == 1) then
+        if (opt%interp == 1) then
           a = (x(k + 1) - pf) / h; b = (pf - x(k)) / h
           cj = ((a**3 - a) * y2c(k, :) + (b**3 - b) * y2c(k + 1, :)) * h * h / 6.0_dp
           cj(k) = cj(k) + a; cj(k + 1) = cj(k + 1) + b
@@ -758,7 +768,7 @@ contains
       end do
     end do
     fac = 8.0_dp * pi**2 / (twoJ + 1)
-    if (.not. tnf_checkmode) fac = 2.0_dp * fac
+    if (.not. opt%checkmode) fac = 2.0_dp * fac
     gv = fac * gv
   end subroutine kernel_point
 
@@ -810,11 +820,11 @@ contains
     integer :: ix, im, twoM, iq, a, b, nn, col, nmm, nxd
     kd = 0.0_dp
     if (chi(1, ii) /= 0 .or. cho(1, io) /= 0) return
-    if (.not. tnf_checkmode .and. mod(chi(5, ii) + cho(5, io), 2) /= 0) return
+    if (.not. opt%checkmode .and. mod(chi(5, ii) + cho(5, io), 2) /= 0) return
     c1 = iso13(clso(io), clsi(ii)); c2 = iso23(clso(io), clsi(ii))
     if (c1 == 0.0_dp .and. c2 == 0.0_dp) return
     nmm = nM
-    nxd = tnf_nxD
+    nxd = opt%nxD
     allocate (x(nxd), w(nxd))
     call gauleg(nxd, x, w)
     do im = 1, nmm
@@ -849,7 +859,7 @@ contains
       end do
     end do
     kd = kd * cpl(4) / pi**2 * 2.0_dp / (twoJ + 1)
-    if (.not. tnf_checkmode) kd = 2.0_dp * kd
+    if (.not. opt%checkmode) kd = 2.0_dp * kd
     deallocate (x, w)
   end subroutine dkernel_row
 

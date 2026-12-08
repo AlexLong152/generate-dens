@@ -1,7 +1,7 @@
 !> Dense linear algebra through the OpenBLAS library shipped with numpy (64-bit integers, names scipy_*_64_).
 !> The reference BLAS of the system is single-threaded and too slow for the matrices of this folder.
 module fastla
-  use kinds
+  use kinds, only: dp, i8
   implicit none
   private
   public :: mm, mmt, tmm, symeig, la_threads
@@ -9,37 +9,43 @@ module fastla
   interface
     subroutine scipy_dgemm_64(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
       import :: dp, i8
-      character :: ta, tb
-      integer(i8) :: m, n, k, lda, ldb, ldc
-      real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
+      character, intent(in) :: ta, tb
+      integer(i8), intent(in) :: m, n, k, lda, ldb, ldc
+      real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+      real(dp), intent(inout) :: c(ldc, *)
     end subroutine scipy_dgemm_64
     subroutine scipy_dsyrk_64(uplo, tr, n, k, alpha, a, lda, beta, c, ldc)
       import :: dp, i8
-      character :: uplo, tr
-      integer(i8) :: n, k, lda, ldc
-      real(dp) :: alpha, beta, a(lda, *), c(ldc, *)
+      character, intent(in) :: uplo, tr
+      integer(i8), intent(in) :: n, k, lda, ldc
+      real(dp), intent(in) :: alpha, beta, a(lda, *)
+      real(dp), intent(inout) :: c(ldc, *)
     end subroutine scipy_dsyrk_64
     subroutine scipy_dpotrf_64(uplo, n, a, lda, info)
       import :: dp, i8
-      character :: uplo
-      integer(i8) :: n, lda, info
-      real(dp) :: a(lda, *)
+      character, intent(in) :: uplo
+      integer(i8), intent(in) :: n, lda
+      integer(i8), intent(out) :: info
+      real(dp), intent(inout) :: a(lda, *)
     end subroutine scipy_dpotrf_64
     subroutine scipy_dtrsm_64(side, uplo, ta, diag, m, n, alpha, a, lda, b, ldb)
       import :: dp, i8
-      character :: side, uplo, ta, diag
-      integer(i8) :: m, n, lda, ldb
-      real(dp) :: alpha, a(lda, *), b(ldb, *)
+      character, intent(in) :: side, uplo, ta, diag
+      integer(i8), intent(in) :: m, n, lda, ldb
+      real(dp), intent(in) :: alpha, a(lda, *)
+      real(dp), intent(inout) :: b(ldb, *)
     end subroutine scipy_dtrsm_64
     subroutine scipy_dsyevd_64(jobz, uplo, n, a, lda, w, work, lwork, iwork, liwork, info)
       import :: dp, i8
-      character :: jobz, uplo
-      integer(i8) :: n, lda, lwork, liwork, info, iwork(*)
-      real(dp) :: a(lda, *), w(*), work(*)
+      character, intent(in) :: jobz, uplo
+      integer(i8), intent(in) :: n, lda, lwork, liwork
+      integer(i8), intent(out) :: info, iwork(*)
+      real(dp), intent(inout) :: a(lda, *)
+      real(dp), intent(out) :: w(*), work(*)
     end subroutine scipy_dsyevd_64
     subroutine scipy_openblas_set_num_threads_64(n)
       import :: i8
-      integer(i8) :: n
+      integer(i8), intent(in) :: n
     end subroutine scipy_openblas_set_num_threads_64
   end interface
 contains
@@ -53,7 +59,7 @@ contains
   subroutine mm(a, b, c)
     real(dp), intent(in) :: a(:, :), b(:, :)
     real(dp), intent(out) :: c(:, :)
-    if (size(a, 2) /= size(b, 1) .or. size(c, 1) /= size(a, 1) .or. size(c, 2) /= size(b, 2)) stop 'mm: shapes'
+    if (size(a, 2) /= size(b, 1) .or. size(c, 1) /= size(a, 1) .or. size(c, 2) /= size(b, 2)) error stop 'mm: shapes'
     if (size(c) == 0) return
     if (size(a, 2) == 0) then; c = 0.0_dp; return; end if
     call scipy_dgemm_64('N', 'N', int(size(a, 1), i8), int(size(b, 2), i8), int(size(a, 2), i8), 1.0_dp, a, &
@@ -64,7 +70,7 @@ contains
   subroutine mmt(a, b, c)
     real(dp), intent(in) :: a(:, :), b(:, :)
     real(dp), intent(out) :: c(:, :)
-    if (size(a, 2) /= size(b, 2) .or. size(c, 1) /= size(a, 1) .or. size(c, 2) /= size(b, 1)) stop 'mmt: shapes'
+    if (size(a, 2) /= size(b, 2) .or. size(c, 1) /= size(a, 1) .or. size(c, 2) /= size(b, 1)) error stop 'mmt: shapes'
     if (size(c) == 0) return
     if (size(a, 2) == 0) then; c = 0.0_dp; return; end if
     call scipy_dgemm_64('N', 'T', int(size(a, 1), i8), int(size(b, 1), i8), int(size(a, 2), i8), 1.0_dp, a, &
@@ -75,7 +81,7 @@ contains
   subroutine tmm(a, b, c)
     real(dp), intent(in) :: a(:, :), b(:, :)
     real(dp), intent(out) :: c(:, :)
-    if (size(a, 1) /= size(b, 1) .or. size(c, 1) /= size(a, 2) .or. size(c, 2) /= size(b, 2)) stop 'tmm: shapes'
+    if (size(a, 1) /= size(b, 1) .or. size(c, 1) /= size(a, 2) .or. size(c, 2) /= size(b, 2)) error stop 'tmm: shapes'
     if (size(c) == 0) return
     if (size(a, 1) == 0) then; c = 0.0_dp; return; end if
     call scipy_dgemm_64('T', 'N', int(size(a, 2), i8), int(size(b, 2), i8), int(size(a, 1), i8), 1.0_dp, a, &
@@ -96,18 +102,19 @@ contains
     lwork = int(q(1), i8) + 1; liwork = iq(1) + 1
     allocate (work(lwork), iwork(liwork))
     call scipy_dsyevd_64('V', 'U', n, a, n, w, work, lwork, iwork, liwork, info)
-    if (info /= 0) stop 'symeig: dsyevd failed'
+    if (info /= 0) error stop 'symeig: dsyevd failed'
   end subroutine symeig
 end module fastla
 
 !> The BLAS name used by ../srg/src/srg_flow.f90, redirected to the fast library.
 subroutine dgemm(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
-  use kinds
+  use kinds, only: dp, i8
   use fastla, only: scipy_dgemm_64
   implicit none
-  character :: ta, tb
-  integer :: m, n, k, lda, ldb, ldc
-  real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
+  character, intent(in) :: ta, tb
+  integer, intent(in) :: m, n, k, lda, ldb, ldc
+  real(dp), intent(in) :: alpha, beta, a(lda, *), b(ldb, *)
+  real(dp), intent(inout) :: c(ldc, *)
   call scipy_dgemm_64(ta, tb, int(m, i8), int(n, i8), int(k, i8), alpha, a, int(lda, i8), b, int(ldb, i8), beta, c, &
                       int(ldc, i8))
 end subroutine dgemm

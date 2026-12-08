@@ -7,7 +7,7 @@ int32 qn(7, nchan) = (l12, s12, j12, t12, mt12, m12, 2M) per channel; int32 idx(
 (0: not stored), column-major; real64 p(np), w(np); real32 rho(np [outgoing], np [incoming], nidx), column-major.
 """
 import sys
-import numpy as np, hdf5plugin, h5py
+import numpy as np, hdf5plugin, h5py  # noqa: F401  (hdf5plugin registers the ZFP filter when it is imported)
 f = h5py.File(sys.argv[1], "r")
 g = [f[k] for k in f.keys() if k.startswith("RHO")]
 assert len(g) == 1

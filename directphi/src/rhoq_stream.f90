@@ -3,9 +3,9 @@
 !> Formulae and file layout: rhoq.f90.  The numbers are the same; the blocks are in another order
 !> (by outgoing channel; rho3_export reads them in any order).
 module rhoq_stream
-  use kinds
-  use ho_lib
-  use jtower
+  use kinds, only: int32, dp, i8, pi
+  use ho_lib, only: tri, cgc, sixj, ninej, phase
+  use jtower, only: tower
   use phiamp, only: phiset
   use rhoq, only: radpoly
   implicit none

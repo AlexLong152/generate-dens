@@ -21,16 +21,16 @@
 !>                level 5, in the order of the rows of a level-5 block) and OUT_rhoq_n1.bin.
 !> rho3_export, rho2_from3 and tools/rhoq_to_rd.py read these files (layouts: INTERFACE.md, tools/read_rhoq.py).
 program phi3_dens
-  use kinds
-  use a3basis, only: a3_cache
-  use jtower
-  use clusterop
-  use h3mod
+  use kinds, only: int32, int64, dp, pi
+  use a3basis, only: a3_set_cache
+  use jtower, only: tower, tower_build, tower_set_dir
+  use clusterop, only: opset
+  use h3mod, only: h3_build
   use phiamp, only: phiset, phi_find, phi_norm
   use clusterdens, only: rhoset, rho_from_phi, rho_iso, rho_expect
   use step3, only: vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply
-  use rhoq
-  use rhoq_stream
+  use rhoq, only: rqset, rhoq_moments, rhoq_eval, rhoq_write, rhoq_ff
+  use rhoq_stream, only: rhoq_to_file
   use pairme, only: hb2m
   use omp_lib, only: omp_set_num_threads
   implicit none
@@ -60,13 +60,13 @@ program phi3_dens
   close (u)
   if (nthreads > 0) call omp_set_num_threads(nthreads)
   call system_clock(c0, rate)
-  a3_cache = cfpdir; tower_dir = towerdir
+  call a3_set_cache(cfpdir); call tower_set_dir(towerdir)
   write (*, '(a,i2,a,i2,a,a,a,i2,a,i2,a,i3,a,f7.2,a)') ' A =', ma, ', J = ', twoJ, '/2', '+-'(par + 1:par + 1), ', T = ', twoT, &
     '/2, MT = ', twoMT, '/2, N <=', ntot, ', omega =', omega, ' MeV'
   ! ---- tower: levels up to 3 (or 4 for Phi_2, and 5 as product level for Phi_1) with the isospins of the A-nucleon
   !      tower, then A for the kinematics
-  if (single .and. .not. pair) stop 'phi3_dens: single = .true. needs pair = .true. (Phi_1 = S^T Phi_2)'
-  if (single .and. ma /= 6) stop 'phi3_dens: Phi_1 is made for A = 6 (product level 5)'
+  if (single .and. .not. pair) error stop 'phi3_dens: single = .true. needs pair = .true. (Phi_1 = S^T Phi_2)'
+  if (single .and. ma /= 6) error stop 'phi3_dens: Phi_1 is made for A = 6 (product level 5)'
   if (single) then
     call tower_build(tw, 5, twoT + ma - 5, ntot, .true., product=.true.)
   else if (pair) then
@@ -83,7 +83,7 @@ program phi3_dens
   end do
   open (newunit=u, file=trim(phi), access='stream', form='unformatted', status='old', action='read')
   read (u) h2
-  if (h2(1) /= 3) stop 'phi3_dens: the file is not a Phi_3'
+  if (h2(1) /= 3) error stop 'phi3_dens: the file is not a Phi_3'
   allocate (lab(7, h2(2))); read (u) lab
   nplaced = 0
   do k = 1, h2(2)
@@ -91,9 +91,9 @@ program phi3_dens
     allocate (m(sh(1), sh(2))); read (u) m
     ks = phi_find(v3%ps, lab(1, k), lab(2, k), lab(3, k), lab(4, k), lab(5, k), lab(6, k), lab(7, k))
     if (ks == 0) then
-      if (any(m /= 0.0_dp)) stop 'phi3_dens: a sector of the file is not in the space of the tower'
+      if (any(m /= 0.0_dp)) error stop 'phi3_dens: a sector of the file is not in the space of the tower'
     else
-      if (any(shape(v3%ps%s(ks)%m) /= sh)) stop 'phi3_dens: a sector of the file has another shape'
+      if (any(shape(v3%ps%s(ks)%m) /= sh)) error stop 'phi3_dens: a sector of the file has another shape'
       v3%ps%s(ks)%m = m; nplaced = nplaced + 1
     end if
     deallocate (m)
@@ -138,7 +138,7 @@ program phi3_dens
   ! ---- Phi_2 = S^T Phi_3 and the density of the pair
   if (pair) then
     call ctx_make(tw, twoJ, par, twoT, cx, 2)
-    if (cx%w%dim /= v3%dim) stop 'phi3_dens: the spaces of Phi_3 differ'
+    if (cx%w%dim /= v3%dim) error stop 'phi3_dens: the spaces of Phi_3 differ'
     allocate (x3(cx%w%dim), x2(cx%v%dim), y3(cx%w%dim))
     call vs_pack(v3, x3)
     call st_apply(tw, cx, x3, x2)
@@ -203,7 +203,7 @@ contains
     real(dp) :: tk, nrm
     integer :: k1, k2, nr1, lr
     call ctx_make(tw, twoJ, par, twoT, cx1, 1)
-    if (cx1%w%dim /= size(y2)) stop 'phi3_dens: the spaces of Phi_2 differ'
+    if (cx1%w%dim /= size(y2)) error stop 'phi3_dens: the spaces of Phi_2 differ'
     allocate (x1(cx1%v%dim), z2(cx1%w%dim))
     call st_apply(tw, cx1, y2, x1)
     call s_apply(tw, cx1, x1, z2)

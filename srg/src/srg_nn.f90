@@ -11,15 +11,15 @@
 !>          H_lambda = U_lambda H_0 U_lambda^T;  a bare pair wave function is chi_0 = U_lambda^T chi_lambda with
 !>          chi(i) = f_i psi(p_i l_i).
 program srg_nn
-  use kinds
-  use lapack_interfaces
-  use quadrature
-  use srg_flow
-  use omp_lib
+  use kinds, only: dp, hbarc, mnuc
+  use lapack_interfaces, only: dgemm, dsyev
+  use quadrature, only: radial_mesh
+  use srg_flow, only: srg_evolve
+  use omp_lib, only: omp_get_wtime
   implicit none
   real(dp), parameter :: hb2m = hbarc**2 / mnuc
   character(512) :: potfile, outpot, outu, arg
-  integer :: np1 = 44, np2 = 20, npts, nb, ib, u, uo, uu, n, nc, i, j, ic, jc, info, lwork, k
+  integer :: np1 = 44, np2 = 20, npts, nb, ib, u, uo, uu, n, nc, i, j, ic, jc, info, lwork
   real(dp) :: pa = 1.0_dp, pb = 7.0_dp, pc = 35.0_dp, lambda, sfin, tol = 1.0e-12_dp, t0, t1
   integer, allocatable :: hdr(:, :), nstep(:), nrej(:), nrhs(:)
   real(dp), allocatable :: p(:), w(:), pf(:), f(:), vall(:, :, :), uall(:, :, :), v(:, :), um(:, :), t(:), h0(:, :), hs(:, :)
@@ -47,11 +47,11 @@ program srg_nn
 
   open (newunit=u, file=trim(potfile), access='stream', form='unformatted', status='old', action='read')
   read (u) npts
-  if (npts /= np1 + np2) stop 'mesh size of the file differs from NP1 + NP2'
+  if (npts /= np1 + np2) error stop 'mesh size of the file differs from NP1 + NP2'
   allocate (p(npts), w(npts), pf(npts), f(npts))
   read (u) pf
   call radial_mesh(np1, np2, pa, pb, pc, p, w)
-  if (maxval(abs(p - pf)) > 1.0e-9_dp) stop 'mesh of the file differs from radial_mesh(NP1, NP2, PA, PB, PC)'
+  if (maxval(abs(p - pf)) > 1.0e-9_dp) error stop 'mesh of the file differs from radial_mesh(NP1, NP2, PA, PB, PC)'
   f = p * sqrt(w)
   read (u) nb
   allocate (hdr(7, nb), vall(2 * npts, 2 * npts, nb), uall(2 * npts, 2 * npts, nb), nstep(nb), nrej(nb), nrhs(nb))
@@ -91,9 +91,7 @@ program srg_nn
     do i = 1, n
       h0(i, i) = h0(i, i) + t(i)
     end do
-    srg_rhs_count = 0
-    call srg_evolve(n, t, v, um, sfin, tol, nstep(ib), nrej(ib))
-    nrhs(ib) = srg_rhs_count
+    call srg_evolve(n, t, v, um, sfin, tol, nstep(ib), nrej(ib), nrhs(ib))
     hs = v
     do i = 1, n
       hs(i, i) = hs(i, i) + t(i)
@@ -110,7 +108,9 @@ program srg_nn
     lwork = 8 * n
     allocate (work(lwork))
     r = h0; call dsyev('N', 'U', n, r, n, e0, work, lwork, info)
+    if (info /= 0) error stop 'srg_nn: dsyev failed for the bare Hamiltonian'
     r = hs; call dsyev('N', 'U', n, r, n, es, work, lwork, info)
+    if (info /= 0) error stop 'srg_nn: dsyev failed for the evolved Hamiltonian'
     spec = maxval(abs(es - e0))
     deallocate (work)
     do jc = 1, nc
@@ -156,5 +156,4 @@ program srg_nn
   close (uu)
   write (*, '(a,a)') ' written: ', trim(outpot)
   write (*, '(a,a)') ' written: ', trim(outu)
-  k = 0
 end program srg_nn

@@ -1,7 +1,7 @@
 !> Potential file of SPEC Sec. 3 with the three charge states of the isospin-1 blocks replaced by their weighted sum
 !> (written as mt = 0):   vnn_avg IN OUT WNN WNP WPP
 program vnn_avg
-  use kinds
+  use kinds, only: int32, dp
   implicit none
   character(400) :: fin, fout, arg
   real(dp) :: wt(-1:1)
@@ -9,6 +9,7 @@ program vnn_avg
   integer(int32), allocatable :: hds(:, :)
   real(dp), allocatable :: p(:), v(:, :), acc(:, :, :)
   integer :: u, ib, i, k, nout, nd
+  if (command_argument_count() /= 5) error stop 'usage: vnn_avg IN OUT WNN WNP WPP'
   call get_command_argument(1, fin); call get_command_argument(2, fout)
   do i = -1, 1
     call get_command_argument(4 + i, arg); read (arg, *) wt(i)

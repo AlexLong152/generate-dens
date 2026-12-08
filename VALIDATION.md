@@ -285,6 +285,35 @@ Full references: `README.md`.
   difference is treated perturbatively and is not contained in E. Benchmarks: `SPEC.md`, Sec. 6.
 - The search for a public implementation was not exhaustive (lenpic.org did not respond at the time).
 
+## Reproducibility of the outputs (8 Dec 2026)
+
+On 8 Dec 2026 the Fortran sources were reorganised without a change of the numerics: settings are arguments or
+derived types instead of module variables, every `use` has an only-list, errors end with `error stop`. The programs
+of the sources before and after were run on the same inputs and their output files compared byte for byte: Φ of
+³He and ³H, ρ₁ of ³H (120 MeV, 55°), ρ₁ and ρ₂ of ³He (60 MeV, 180°), ⁶Li at N_max = 4 (Φ, ρ₁, ρ₂ at 125°, ρ₃) and
+N_max = 6 (Φ, ρ₁, ρ₂ at 55°), `vnn_avg`, `srg_nn`, `a3_tnf` (three channels, both routes), `a3_srg_t` (three channels,
+both integrators), `phi3_solve` with empty tables of states, `fad3n` with 13 inputs (every built-in potential, a
+potential file, T = 3/2, Coulomb force, the dummy three-nucleon force, all interpolation modes) and `construct` with
+7 sets of options (both routes, Lebedev and product grids, store).
+
+- **One thread:** identical. Of the chains above (without ρ₂ of ³He and `srg_nn`) 220 binary files and 9 wave
+  functions are the same byte for byte, the 8 HDF5 files in every dataset (they also hold the time of the run).
+- **Several threads:** `fad3n`, `srg_nn`, Φ and ρ₂ of ³H and ³He (4.3 GB) are identical as well. The other outputs of
+  one and the same build differ from run to run, and the two builds differ by as much, in the same files:
+  - ρ₁ of ³H and ³He in the last bit (1e-16 relative): the sum over the shells is an OpenMP reduction, whose order of
+    summation is not fixed.
+  - ⁶Li: Φ₃, Φ₂, Φ₁ to 1e-15 (threaded matrix products in the Lanczos iteration), the densities in the oscillator
+    basis to 1e-13. The natural states of ρ₃ are fixed up to rotations among degenerate states, so their files
+    differ in most bytes. The two-nucleon density file is stored as float32 with ZFP (accuracy 1e-8, as the downloaded
+    files): about 100 of its 8.5e6 entries can come out different by up to 2e-10.
+  - three-nucleon SRG matrices of `a3_srg_t` to 2e-10 MeV (step-size control of the integrator).
+- The antisymmetric three-nucleon states of one N are fixed up to a rotation, and a build with other compiler options
+  gives another one (the eigenvalues of the force matrix of `tests/` agree to 6e-15, its elements do not). The force
+  matrix of `a3_tnf` and the matrices of `a3_srg_t` therefore have to come from the same folder of states;
+  `directphi/run_srg_om.sh` passes it.
+- Compiled with `-fcheck=all`, the programs ran the inputs above (without `srg_nn`, ρ₂ of ³He and N_max = 6) and the
+  tests without a run-time error.
+
 ## Summary by folder
 
 | Folder | Content |
@@ -300,5 +329,6 @@ Full references: `README.md`.
 | `hobasis/` | oscillator-basis modules and the programs `a3_tnf`, `vnn_avg`, `rho2_table` (until 7 Dec 2026 part of `rho2_ind`) of the ⁶Li chain. Removed programs: ⁴He in the Jacobi oscillator basis with NN and 3N forces evolved to λ = 1.88 fm⁻¹ (three-nucleon evolution per channel in the oscillator basis), no induced four-nucleon force; one-nucleon density (form factor and spin-orbit function) transformed back with clusters of up to three nucleons and compared with the 83 downloaded ⁴He files: evolved 3.0e-4, transformed back against bare 2.5e-4 of the largest entry (bare files divided by their norm 0.99915; 8.8e-4 as they are); E = −28.256 MeV against −28.310 MeV (`README.md` there) |
 | `directphi/` | ⁶Li solved directly for Φ₃, the standard route: tables of antisymmetric states of up to four nucleons, Lanczos solver, ρ₃(q), Φ₂, ρ₂(q), natural states with the three-nucleon SRG transformation undone. ħω = 24 MeV: E = −27.1563, −28.2550, −28.8506, −29.1988 MeV for N_max = 6, 8, 10, 12; equal to `inductiveN/` at N_max 6 and 8 (energy to all digits printed, Φ₃ and densities to 3e-10) (`README.md`, `INTERFACE.md` there) |
 | removed: `inductiveN/` (description: `inductiveApproach/`) | General A through the wave function: antisymmetric Jacobi oscillator bases for any number of nucleons, successor chain Φ₁ → Φ₂ → Φ₃ with antisymmetric spectator clusters, densities of one, two and three nucleons. ⁶Li (J = 1⁺, T = 0), N_max = 6, ħω = 32 MeV: E = −25.4814 MeV, 2647 states, ρ₃ = 432 natural states (29 MB); run 27 s after 8 min of tables. ⁴He energy equal to `hobasis/` to all digits (`README.md` there) |
+| `tests/` | `run_tests.py`: bound states of the built-in potentials against published values, force matrix by two routes; no input files needed |
 | `phi/` | `phi_io.py`: file of Φ_3 (HDF5) from a wave function, readers of Φ_3 and of the earlier Φ_2 = Φ_1 files (`README.md` there) |
 | `construct/` | Fortran `constructPhi(energy, angle, Z, N, Phi [, save])` and `constructRho(energy, angle, Z, N, Phi, n, rho [, save])`, driver `construct` (`--inductive`: Φ_2 by the successor step, "gen. inductive"; default "gen. classic"); store in `~/.dens-saved` only with `save`; Lebedev–Laikov directions, `CG` and radial map of the kernel code; ³H at 60 MeV, 180°: ρ_1 to 2.1e-5, ρ_2 to 6.1e-5 of the largest value; ³He at 132 MeV, 60°: 2.8e-5, 1.2e-4 (`README.md` there) |

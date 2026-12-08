@@ -12,13 +12,13 @@
 !>   int32 aN(d), aL(d), aS(d), ai(d);  float64 hlam(dlow, dlow), t(dlow, dlow), u(dlow, d)
 !> The states are those of a3basis with the cache folder ../output/cfp (a3_cache).
 program a3_srg_t
-  use kinds
-  use fastla
-  use ho_lib
-  use pairme
-  use a3basis
-  use srg_flow
-  use srg_dp
+  use kinds, only: int32, int64, dp
+  use fastla, only: mm, mmt, tmm, symeig
+  use ho_lib, only: ho_init
+  use pairme, only: pairop, pair_kinetic, pair_from_file, hb2m
+  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_maxdev, a3_free_chan, a3_set_cache
+  use srg_flow, only: srg_evolve
+  use srg_dp, only: srg_evolve_dp
   implicit none
   character(400) :: arg, fpot, fout, ftnf, meth
   integer(int32) :: dchk
@@ -45,7 +45,7 @@ program a3_srg_t
     call get_command_argument(11, arg); read (arg, *) tol
   end if
   if (command_argument_count() >= 12) call get_command_argument(12, meth)
-  a3_cache = GENDENS_ROOT//'/directphi/output/cfp'
+  call a3_set_cache(GENDENS_ROOT//'/directphi/output/cfp')
   call system_clock(c0, rate)
   call ho_init()
   call pair_kinetic(omega, nmax, opt)
@@ -62,10 +62,10 @@ program a3_srg_t
   vm = 3.0_dp * vm
   call a3_free_chan(ch)
   if (trim(ftnf) /= 'none') then
-    if (twoT /= 1) stop 'a3_srg_t: the three-nucleon force file is for T = 1/2'
+    if (twoT /= 1) error stop 'a3_srg_t: the three-nucleon force file is for T = 1/2'
     open (newunit=u, file=trim(ftnf), access='stream', form='unformatted', status='old', action='read')
     read (u) dchk
-    if (dchk /= d) stop 'a3_srg_t: dimension of the 3N force file differs'
+    if (dchk /= d) error stop 'a3_srg_t: dimension of the 3N force file differs'
     read (u) h
     close (u)
     vm = vm + 0.5_dp * (h + transpose(h))

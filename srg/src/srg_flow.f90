@@ -14,29 +14,32 @@
 !> The first (linear, stiff) term is integrated exactly (integrating-factor Runge-Kutta of fourth order); the step
 !> is controlled by step doubling.
 module srg_flow
-  use kinds
-  use lapack_interfaces
+  use kinds, only: dp
+  use lapack_interfaces, only: dgemm
   implicit none
   private
-  public :: srg_evolve, srg_rhs_count
+  public :: srg_evolve
 
-  integer :: srg_rhs_count = 0
+  integer :: srg_rhs_count = 0          ! evaluations of the right-hand side in the current srg_evolve of this thread
   integer, parameter :: maxstep = 1000000
   !$omp threadprivate(srg_rhs_count)
 
 contains
 
   !> Evolve v (n x n, symmetric) from s = 0 to s = sfin; u returns U_s (u = 1 at s = 0).  t(n): kinetic energies.
-  subroutine srg_evolve(n, t, v, u, sfin, tol, nstep, nrej)
+  !> nstep, nrej: accepted and rejected steps; nrhs: evaluations of the right-hand side.
+  subroutine srg_evolve(n, t, v, u, sfin, tol, nstep, nrej, nrhs)
     integer, intent(in) :: n
     real(dp), intent(in) :: t(n), sfin, tol
     real(dp), intent(inout) :: v(n, n)
     real(dp), intent(out) :: u(n, n)
     integer, intent(out) :: nstep, nrej
+    integer, intent(out), optional :: nrhs
     real(dp), allocatable :: lin(:, :), v1(:, :), u1(:, :), vh(:, :), uh(:, :), v2(:, :), u2(:, :)
     real(dp) :: s, h, err, vscale, fac
     integer :: i, j
     allocate (lin(n, n), v1(n, n), u1(n, n), vh(n, n), uh(n, n), v2(n, n), u2(n, n))
+    srg_rhs_count = 0
     do j = 1, n
       do i = 1, n
         lin(i, j) = -(t(i) - t(j))**2
@@ -49,13 +52,13 @@ contains
     vscale = max(maxval(abs(v)), tiny(1.0_dp))
     s = 0.0_dp; h = min(sfin, 1.0e-6_dp); nstep = 0; nrej = 0
     do while (s < sfin * (1.0_dp - 1.0e-14_dp))
-      if (nstep + nrej > maxstep .or. h /= h .or. h < 1.0e-30_dp) stop 'srg_evolve: no convergence of the step control'
+      if (nstep + nrej > maxstep .or. h /= h .or. h < 1.0e-30_dp) error stop 'srg_evolve: no convergence of the step control'
       h = min(h, sfin - s)
       call step(n, t, lin, v, u, h, v1, u1)
       call step(n, t, lin, v, u, 0.5_dp * h, vh, uh)
       call step(n, t, lin, vh, uh, 0.5_dp * h, v2, u2)
       err = max(maxval(abs(v2 - v1)) / vscale, maxval(abs(u2 - u1)))
-      if (err /= err) stop 'srg_evolve: not a number in the flow'
+      if (err /= err) error stop 'srg_evolve: not a number in the flow'
       if (err <= tol) then
         v = v2 + (v2 - v1) / 15.0_dp
         u = u2 + (u2 - u1) / 15.0_dp
@@ -68,6 +71,7 @@ contains
     end do
     ! remove the rounding asymmetry of v
     v = 0.5_dp * (v + transpose(v))
+    if (present(nrhs)) nrhs = srg_rhs_count
   end subroutine srg_evolve
 
   !> One step of length h for (v, u).

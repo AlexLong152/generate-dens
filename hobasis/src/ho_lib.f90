@@ -9,8 +9,8 @@
 !> R(theta) = ((c, -s), (s, c)) one has f(R pi) = exp(theta G) f(pi) with G = pi_1.grad_2 - pi_2.grad_1
 !> = a_1^+.a_2 - a_2^+.a_1, which conserves the quanta N = 2 n1 + l1 + 2 n2 + l2 and L.
 module ho_lib
-  use kinds
-  use fastla
+  use kinds, only: dp
+  use fastla, only: mm
   implicit none
   private
   public :: ho_init, tri, cgc, sixj, ninej, ho_radial, twoblock, twoblock_make, twoblock_gen, expm_skew, phase

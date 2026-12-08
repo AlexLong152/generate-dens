@@ -40,7 +40,7 @@ for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
 `../generateDens.py build` and `../generateDens.py phi 3He` do the first and the third. The scripts `run.sh`,
 `validate.sh`, `run_sms.sh`, `run_sms_nnfiles.sh` and `run_tnf_smoke.sh` named below are among the removed files.
 
-The program caps the number of threads at 12.
+The number of threads is `OMP_NUM_THREADS` (until 8 Dec 2026 the program used at most 12).
 
 Input is a namelist `&input` (defaults in brackets):
 

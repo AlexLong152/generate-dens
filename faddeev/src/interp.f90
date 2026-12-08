@@ -1,25 +1,27 @@
 !> Local interpolation on a non-uniform mesh. A value f(xv) is represented as sum_k w(k) f(x(i0+k-1)), k = 1..ns.
-!> interp_mode = 1: cubic Hermite polynomial on the interval with the derivatives at its ends taken from the
-!>                  parabola through three neighbouring points (4 points);
-!>               4, 6, 8: Lagrange polynomial through that many neighbouring points (default 6).
+!> mode = 1: cubic Hermite polynomial on the interval with the derivatives at its ends taken from the
+!>           parabola through three neighbouring points (4 points);
+!>        4, 6, 8: Lagrange polynomial through that many neighbouring points (interp_default = 6).
+!> The mode is an argument of every routine: the module holds no state.
 !> Beyond the last mesh point the function is taken to be zero (i0 = 0); below the first point the polynomial of
 !> the first interval is continued.
 module interp
-  use kinds
+  use kinds, only: dp
   implicit none
   private
-  public :: stencil_size, stencil, deriv_stencil, nsmax, interp_mode
+  public :: stencil_size, stencil, deriv_stencil, nsmax, interp_default
   integer, parameter :: nsmax = 8
-  integer :: interp_mode = 6
+  integer, parameter :: interp_default = 6
 contains
 
-  integer function stencil_size() result(ns)
+  pure integer function stencil_size(mode) result(ns)
+    integer, intent(in) :: mode
     ns = 4
-    if (interp_mode == 6 .or. interp_mode == 8) ns = interp_mode
+    if (mode == 6 .or. mode == 8) ns = mode
   end function stencil_size
 
   !> Interval index i with x(i) <= xv < x(i+1), clamped to 1..n-1.
-  integer function bracket(n, x, xv) result(klo)
+  pure integer function bracket(n, x, xv) result(klo)
     integer, intent(in) :: n
     real(dp), intent(in) :: x(n), xv
     integer :: khi, k
@@ -44,8 +46,8 @@ contains
   end subroutine dparab
 
   !> Stencil for the point xv: first index i0 (0 if xv lies beyond the mesh) and ns weights.
-  subroutine stencil(n, x, xv, i0, w)
-    integer, intent(in) :: n
+  pure subroutine stencil(mode, n, x, xv, i0, w)
+    integer, intent(in) :: mode, n
     real(dp), intent(in) :: x(n), xv
     integer, intent(out) :: i0
     real(dp), intent(out) :: w(nsmax)
@@ -56,8 +58,8 @@ contains
       i0 = 0; return
     end if
     i = bracket(n, x, xv)
-    ns = stencil_size()
-    if (interp_mode == 1) then
+    ns = stencil_size(mode)
+    if (mode == 1) then
       i0 = min(max(i - 1, 1), n - 3)
       h = x(i + 1) - x(i); t = (xv - x(i)) / h
       f1 = (1.0_dp - t)**2 * (1.0_dp + 2.0_dp * t); f2 = t * t * (3.0_dp - 2.0_dp * t)
@@ -90,7 +92,7 @@ contains
 
   !> Weights of the first derivative at the mesh point x(i): f'(x(i)) = sum_k d(k) f(x(i0+k-1)), k = 1..nd,
   !> from the Lagrange polynomial through nd neighbouring points.
-  subroutine deriv_stencil(n, x, i, nd, i0, d)
+  pure subroutine deriv_stencil(n, x, i, nd, i0, d)
     integer, intent(in) :: n, i, nd
     real(dp), intent(in) :: x(n)
     integer, intent(out) :: i0

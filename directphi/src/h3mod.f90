@@ -7,11 +7,11 @@
 !> V_NN(3)(lambda) from a file of a3_srg_t where one exists for the channel (induced plus evolved
 !> three-nucleon force), otherwise 0.  Four-nucleon and higher induced forces are not included.
 module h3mod
-  use kinds
-  use pairme
-  use a3basis
-  use jtower
-  use clusterop
+  use kinds, only: int32, dp
+  use pairme, only: pairop, pair_kinetic, pair_coulomb, pair_from_file
+  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan
+  use jtower, only: tower
+  use clusterop, only: opset
   implicit none
   private
   public :: h3_build
@@ -60,7 +60,7 @@ contains
           if (c%twoT /= twoT) cycle
           call a3_chan(set, c%twoJ, c%par, c%nmax, ch)
           d = ch%d
-          if (d /= c%d) stop 'h3_build: dimension of the channel differs from the tower'
+          if (d /= c%d) error stop 'h3_build: dimension of the channel differs from the tower'
           allocate (tm(d, d), vm(d, d), vc(d, d), h3%c(ic)%m(d, d), t3%c(ic)%m(d, d))
           call a3_pair_matrix(ch, opt, tm); call a3_pair_matrix(ch, opv, vm)
           vc = 0.0_dp
@@ -71,15 +71,15 @@ contains
           if (ex .and. trim(pre((twoT + 1) / 2)) /= 'none') then
             open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
             read (u) hd, rhd
-            if (hd(1) /= c%twoJ .or. hd(2) /= c%par) stop 'h3_build: channel of the three-nucleon file differs'
-            if (abs(rhd(1) - omega) > 1.0e-9_dp) stop 'h3_build: omega of the three-nucleon file differs'
-            if (hd(6) < d) stop 'h3_build: low space of the three-nucleon file too small'
+            if (hd(1) /= c%twoJ .or. hd(2) /= c%par) error stop 'h3_build: channel of the three-nucleon file differs'
+            if (abs(rhd(1) - omega) > 1.0e-9_dp) error stop 'h3_build: omega of the three-nucleon file differs'
+            if (hd(6) < d) error stop 'h3_build: low space of the three-nucleon file too small'
             allocate (lab(4 * hd(5)), g(hd(6), hd(6)))
             read (u) lab, g
             close (u)
             if (any(lab(1:d) /= ch%aN) .or. any(lab(hd(5) + 1:hd(5) + d) /= ch%aL) .or. &
                 any(lab(2 * hd(5) + 1:2 * hd(5) + d) /= ch%aS) .or. any(lab(3 * hd(5) + 1:3 * hd(5) + d) /= ch%ai)) &
-              stop 'h3_build: states of the three-nucleon file differ'
+              error stop 'h3_build: states of the three-nucleon file differ'
             h3%c(ic)%m = h3%c(ic)%m + g(1:d, 1:d) - tm - 3.0_dp * vm
             nfile = nfile + 1
             deallocate (lab, g)

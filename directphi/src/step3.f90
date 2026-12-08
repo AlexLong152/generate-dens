@@ -18,13 +18,13 @@
 !>   5. projection of [a x y] on the antisymmetric states of n + 1 nucleons with the table of level n + 1.
 !> The norm is conserved exactly, because the nucleus is antisymmetric.
 module step3
-  use kinds
-  use ho_lib
-  use jtower
+  use kinds, only: dp, i8
+  use ho_lib, only: tri, phase
+  use jtower, only: jblock, tower, rotset, rot_make, w6, w9, hat, chan_dimn, bsel_right
   use clusterop, only: dmat, opset
-  use phiamp
+  use phiamp, only: phiset, phi_alloc, phi_find
   use fastla, only: la_threads, scipy_dgemm_64
-  use omp_lib
+  use omp_lib, only: omp_get_max_threads
   implicit none
   private
   public :: ctx_cache, vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply, h_apply
@@ -108,7 +108,7 @@ contains
     real(dp) :: beta
     na = 3; if (present(nfrom)) na = nfrom
     ma = tw%amax; msp = ma - na - 1
-    if (msp < 1) stop 'ctx_make: no spectator would be left'
+    if (msp < 1) error stop 'ctx_make: no spectator would be left'
     cx%twoJ = twoJ; cx%par = par; cx%twoT = twoT
     call vs_make(tw, na, twoJ, par, twoT, cx%v)
     call vs_make(tw, na + 1, twoJ, par, twoT, cx%w)
@@ -528,7 +528,7 @@ contains
           c1(k) = phase((twoJsp + jy + twog + twoJ) / 2) * hat(twoJs) * hat(gp2) * w6(twoJsp, jy, twoJs, twog, twoJ, gp2)
           do lam = abs(lu - lv), min(lu + lv, eq)
             posk(lam, k) = rs%r(eq, lam)%idx(ki(5, k), lu, lv)
-            if (posk(lam, k) == 0) stop 'step_unit: orbital state not found (in)'
+            if (posk(lam, k) == 0) error stop 'step_unit: orbital state not found (in)'
             do isg = 0, 1
               twosg = twoJa - 1 + 2 * isg
               if (twosg < 0) cycle
@@ -543,7 +543,7 @@ contains
           twoJap = tw%lev(na + 1)%c(cap)%twoJ
           do lam = abs(lw - lz), min(lw + lz, eq)
             posp(lam, kp) = rs%r(eq, lam)%idx(pi_(5, kp), lw, lz)
-            if (posp(lam, kp) == 0) stop 'step_unit: orbital state not found (out)'
+            if (posp(lam, kp) == 0) error stop 'step_unit: orbital state not found (out)'
             do isg = 0, 1
               twosg = twoJa - 1 + 2 * isg
               if (twosg < 0) cycle

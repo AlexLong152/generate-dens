@@ -18,11 +18,11 @@
 !>   C_p(i', i) = v_i'^T C_p v_i.  At every q the density lies in the space of the natural states of q = 0
 !>   (rho(q) = sum_beta Phi_beta' <beta'|exp(i q.R)|beta> Phi_beta^T); printed: the largest part outside.
 program rho3_export
-  use kinds
-  use fastla
-  use ho_lib
+  use kinds, only: int32, int64, dp
+  use fastla, only: mm, mmt, tmm, symeig
+  use ho_lib, only: ho_init
   use pairme, only: hb2m
-  use a3basis
+  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_free_chan, a3_set_cache
   implicit none
   type blk
     integer :: cb = 0, ck = 0, mta = 0
@@ -59,14 +59,13 @@ program rho3_export
   end if
   frq = 'none'
   if (command_argument_count() >= 8) call get_command_argument(8, frq)
-  if (len_trim(cfpdir) > len(a3_cache)) stop 'rho3_export: the path CFPDIR is too long'
-  a3_cache = trim(cfpdir)
+  call a3_set_cache(cfpdir)
   call system_clock(c0, rate)
   call ho_init()
   ! ---- density in the basis of the tower
   open (newunit=u, file=trim(frho), access='stream', form='unformatted', status='old', action='read')
   read (u) hd, rh
-  if (hd(1) /= 27182 .or. hd(4) /= 3) stop 'rho3_export: not a three-nucleon density file'
+  if (hd(1) /= 27182 .or. hd(4) /= 3) error stop 'rho3_export: not a three-nucleon density file'
   ntot = hd(9); nchan = hd(10); nblk = hd(11)
   allocate (cd(nchan), bl(nblk))
   do ic = 1, nchan
@@ -150,8 +149,8 @@ program rho3_export
         if (ex) then
           open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
           read (u) shd, srhd
-          if (shd(1) /= c%twoJ .or. shd(2) /= c%par .or. shd(6) < c%d) stop 'rho3_export: three-nucleon file does not fit'
-          if (abs(srhd(1) - rh(1)) > 1.0e-9_dp) stop 'rho3_export: omega of the three-nucleon file differs'
+          if (shd(1) /= c%twoJ .or. shd(2) /= c%par .or. shd(6) < c%d) error stop 'rho3_export: three-nucleon file does not fit'
+          if (abs(srhd(1) - rh(1)) > 1.0e-9_dp) error stop 'rho3_export: omega of the three-nucleon file differs'
           lambda = srhd(2)
           allocate (slab(4 * shd(5)), skip(2 * int(shd(6), int64) * shd(6)), uu(shd(6), shd(5)))
           read (u) slab, skip, uu
@@ -161,11 +160,11 @@ program rho3_export
           lmax = min(c%nfull, (c%twoJ + 3) / 2)
           call a3_build(set, c%nfull, lmax, twoT, .false.)
           call a3_chan(set, c%twoJ, c%par, c%nfull, ch)
-          if (ch%d /= shd(5)) stop 'rho3_export: dimension of the full space differs'
+          if (ch%d /= shd(5)) error stop 'rho3_export: dimension of the full space differs'
           if (any(slab(1:ch%d) /= ch%aN) .or. any(slab(shd(5) + 1:shd(5) + ch%d) /= ch%aL) .or. &
               any(slab(2 * shd(5) + 1:2 * shd(5) + ch%d) /= ch%aS) .or. any(slab(3 * shd(5) + 1:3 * shd(5) + ch%d) /= ch%ai)) &
-            stop 'rho3_export: states of the three-nucleon file differ'
-          if (count(ch%aN <= nm) /= c%d) stop 'rho3_export: low space differs from the density file'
+            error stop 'rho3_export: states of the three-nucleon file differ'
+          if (count(ch%aN <= nm) /= c%d) error stop 'rho3_export: low space differs from the density file'
           ! rows of the natural states in the full space: v^T U(1:d, :)
           allocate (tmp(c%nst, ch%d))
           call tmm(c%v, uu(1:c%d, :), tmp)
@@ -176,7 +175,7 @@ program rho3_export
           c%nfull = nm; c%isrg = 0
           call a3_build(set, nm, min(nm, (c%twoJ + 3) / 2), twoT, .false.)
           call a3_chan(set, c%twoJ, c%par, nm, ch)
-          if (ch%d /= c%d) stop 'rho3_export: dimension differs from the density file'
+          if (ch%d /= c%d) error stop 'rho3_export: dimension differs from the density file'
           allocate (c%c(ch%dj, c%nst))
           call mm(ch%B, c%v, c%c)
         end if
@@ -253,7 +252,7 @@ program rho3_export
   call system_clock(c1)
   write (*, '(a,a,a,a,a,f8.1,a)') ' wrote ', trim(fout) // '_states.bin', ', ', trim(fout) // '_rho3.bin', ' (', real(c1 - c0, dp) / rate, ' s)'
   if (trim(frq) /= 'none') then
-    if (.not. nat) stop 'rho3_export: the density at q is written between natural states only (MODE = nat)'
+    if (.not. nat) error stop 'rho3_export: the density at q is written between natural states only (MODE = nat)'
     call export_q()
   end if
 contains
@@ -267,13 +266,13 @@ contains
     integer(int64) :: nel
     open (newunit=uq, file=trim(frq), access='stream', form='unformatted', status='old', action='read')
     read (uq) qh, qr
-    if (qh(1) /= 27183 .or. qh(4) /= 3) stop 'rho3_export: not a file of the three-nucleon density at q'
+    if (qh(1) /= 27183 .or. qh(4) /= 3) error stop 'rho3_export: not a file of the three-nucleon density at q'
     nchq = qh(10); nb = qh(11)
-    if (nchq /= nchan .or. qh(9) /= ntot) stop 'rho3_export: the file at q does not fit the density file'
+    if (nchq /= nchan .or. qh(9) /= ntot) error stop 'rho3_export: the file at q does not fit the density file'
     do ic = 1, nchq
       read (uq) c4
       if (c4(1) /= cd(ic)%twoJ .or. c4(2) /= cd(ic)%par .or. c4(3) /= cd(ic)%twoT .or. c4(4) /= cd(ic)%d) &
-        stop 'rho3_export: channels of the file at q differ'
+        error stop 'rho3_export: channels of the file at q differ'
     end do
     open (newunit=uo, file=trim(fout) // '_rho3q.bin', access='stream', form='unformatted', status='replace', action='write')
     write (uo) int([27184, 1, int(qh(3)), 3, int(qh(5)), int(qh(6)), int(qh(7)), int(qh(8)), ntot, nused, 0], int32)

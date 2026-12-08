@@ -21,10 +21,10 @@
 !>   g(L3 lam L2) = sqrt((2L3+1)(2lam+1)/(4 pi (2L2+1))) <L3 0 lam 0|L2 0>
 !> Isospin (T = 0): the pair has t' = t, its spectator isospin is t, and R2_{T_s = t} = sum_{T_s3} R3 (factor 1).
 program rho2_from3
-  use kinds
-  use ho_lib
+  use kinds, only: dp, pi
+  use ho_lib, only: ho_init, cgc, sixj, ninej, phase
   use rhoq, only: radpoly
-  use omp_lib
+  use omp_lib, only: omp_get_max_threads, omp_get_thread_num, omp_get_wtime
   implicit none
   type chn
     integer :: twoJ, par, twoT, nst, dj, nfull, isrg, nr
@@ -59,14 +59,14 @@ program rho2_from3
   if (command_argument_count() >= 9) then; call get_command_argument(9, arg); read (arg, *) jd; end if
   if (command_argument_count() >= 10) then; call get_command_argument(10, arg); read (arg, *) qdir; end if
   if (command_argument_count() >= 11) then; call get_command_argument(11, arg); read (arg, *) lammax; end if
-  if (abs(qdir) /= 1) stop 'rho2_from3: QDIR must be +1 or -1'
+  if (abs(qdir) /= 1) error stop 'rho2_from3: QDIR must be +1 or -1'
   t0 = omp_get_wtime()
   call ho_init()                                    ! factorial tables of the 6j, 9j and Clebsch-Gordan functions
 
   ! ---- states
   open (newunit=u, file=trim(fst), access='stream', form='unformatted', status='old', action='read')
   read (u) hs; read (u) hd
-  if (hs(1) /= 31415) stop 'rho2_from3: not a states file'
+  if (hs(1) /= 31415) error stop 'rho2_from3: not a states file'
   nch = hs(4); allocate (ch(nch)); b = hd(3)
   do c = 1, nch
     associate (h => ch(c))
@@ -124,7 +124,7 @@ program rho2_from3
             nwr = nwr + 1; h%a(nwr, :) = h%c(i, :); h%cls(nwr) = h%ncl
             h%ip(nwr) = pidx(h%n1(i), h%l1(i), h%s(i), h%j1(i), h%t(i))
             h%it(nwr) = tidx(h%n2(i), h%l2(i), (h%twoI(i) - 2 * h%l2(i) + 3) / 2)
-            if (h%ip(nwr) == 0 .or. h%it(nwr) == 0) stop 'rho2_from3: state outside the pair or third basis'
+            if (h%ip(nwr) == 0 .or. h%it(nwr) == 0) error stop 'rho2_from3: state outside the pair or third basis'
           end do
           h%r1(h%ncl) = nwr
         end do
@@ -138,15 +138,15 @@ program rho2_from3
   ! ---- three-nucleon density at q
   open (newunit=u, file=trim(frq), access='stream', form='unformatted', status='old', action='read')
   read (u) hdr
-  if (hdr(1) /= 27184 .or. hdr(4) /= 3) stop 'rho2_from3: not a rho3q file'
+  if (hdr(1) /= 27184 .or. hdr(4) /= 3) error stop 'rho2_from3: not a rho3q file'
   A = hdr(3); twoJ = hdr(5); twoT = hdr(7); twoMT = hdr(8); nb = hdr(11)
-  if (twoT /= 0) stop 'rho2_from3: only T = 0'
+  if (twoT /= 0) error stop 'rho2_from3: only T = 0'
   read (u) omega, x, scale, e0
-  if (abs(x - b) > 1e-10_dp * b) stop 'rho2_from3: b of the states and of the density differ'
-  if (hdr(10) /= nch) stop 'rho2_from3: channels differ'
+  if (abs(x - b) > 1e-10_dp * b) error stop 'rho2_from3: b of the states and of the density differ'
+  if (hdr(10) /= nch) error stop 'rho2_from3: channels differ'
   do c = 1, nch
     read (u) hs
-    if (any(hs /= [ch(c)%twoJ, ch(c)%par, ch(c)%twoT, ch(c)%nst])) stop 'rho2_from3: channels differ'
+    if (any(hs /= [ch(c)%twoJ, ch(c)%par, ch(c)%twoT, ch(c)%nst])) error stop 'rho2_from3: channels differ'
   end do
   allocate (bl(6, nb), r3(nb))
   sy = q * scale; yy = sy * sy / 4.0_dp
@@ -159,7 +159,7 @@ program rho2_from3
     end do
     r3(ib)%m = r3(ib)%m * exp(-yy) * sy**bl(4, ib)
     deallocate (cm)
-    if (ch(bl(1, ib))%twoT /= ch(bl(2, ib))%twoT) stop 'rho2_from3: T_a'' /= T_a'
+    if (ch(bl(1, ib))%twoT /= ch(bl(2, ib))%twoT) error stop 'rho2_from3: T_a'' /= T_a'
   end do
   close (u)
   write (*, '(a,i6,a,f12.9,a,f8.5,a,f7.1,a)') ' rho3(q):', nb, ' blocks, q =', q, ' fm^-1, s = q scale =', sy, ' (', omp_get_wtime() - t0, ' s)'

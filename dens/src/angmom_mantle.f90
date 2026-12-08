@@ -1,30 +1,40 @@
-!> Angular momentum: Clebsch-Gordan coefficients (arguments are twice the quantum numbers; from the MANTLE module
-!> clebsch) and spherical harmonics with the Condon-Shortley phase.
-module angmom
-  use kinds
+!> Angular momentum for the densities: Clebsch-Gordan coefficients with the values of the MANTLE module clebsch
+!> (arguments are twice the quantum numbers) and tables of spherical harmonics (Condon-Shortley phase).  ylm and
+!> direction are those of module angmom (../../faddeev/src) and are passed on.
+module angmom_mantle
+  use kinds, only: dp, pi
+  use angmom, only: ylm, direction, angmom_base_init => angmom_init
   use clebsch, only: mantle_cg => CG, initclebsch
   implicit none
   private
   public :: angmom_init, cg, ylm, ylm_table, direction, lmax_y
   integer, parameter :: lmax_y = 16                    ! largest l of ylm_table
-  real(dp) :: fac(0:60), ynrm(0:lmax_y, 0:lmax_y)
+  real(dp) :: ynrm(0:lmax_y, 0:lmax_y)
   logical :: ready = .false.
 contains
 
+  !> Tables of this module and of the MANTLE module.  cg calls it on first use; a program calls it once before
+  !> its OpenMP regions (ylm_table does not test it).
   subroutine angmom_init()
     integer :: i, l, m
-    fac(0) = 1.0_dp
-    do i = 1, 60
-      fac(i) = fac(i - 1) * i
-    end do
-    ynrm = 0.0_dp
-    do l = 0, lmax_y
-      do m = 0, l
-        ynrm(l, m) = sqrt((2 * l + 1) / (4.0_dp * pi) * fac(l - m) / fac(l + m))
+    real(dp) :: fac(0:60)
+    call angmom_base_init()
+    !$omp critical (angmom_mantle_tables)
+    if (.not. ready) then
+      fac(0) = 1.0_dp
+      do i = 1, 60
+        fac(i) = fac(i - 1) * i
       end do
-    end do
-    call initclebsch()
-    ready = .true.
+      ynrm = 0.0_dp
+      do l = 0, lmax_y
+        do m = 0, l
+          ynrm(l, m) = sqrt((2 * l + 1) / (4.0_dp * pi) * fac(l - m) / fac(l + m))
+        end do
+      end do
+      call initclebsch()
+      ready = .true.
+    end if
+    !$omp end critical (angmom_mantle_tables)
   end subroutine angmom_init
 
   !> <j1 m1 j2 m2 | j m>; every argument is twice the physical value.  The value is that of the function CG of the
@@ -40,36 +50,6 @@ contains
     if (mod(j1 + m1, 2) /= 0 .or. mod(j2 + m2, 2) /= 0 .or. mod(j + m, 2) /= 0) return
     c = mantle_cg(j1, j2, j, m1, m2, m)
   end function cg
-
-  !> Spherical harmonic Y_lm for the direction (cos(theta), phi); l, m are the physical values.
-  complex(dp) function ylm(l, m, cth, phi) result(y)
-    integer, intent(in) :: l, m
-    real(dp), intent(in) :: cth, phi
-    integer :: ma, ll, i
-    real(dp) :: pmm, pmmp1, pll, st, nrm
-    if (.not. ready) call angmom_init()
-    y = (0.0_dp, 0.0_dp)
-    ma = abs(m)
-    if (ma > l) return
-    st = sqrt(max(0.0_dp, 1.0_dp - cth * cth))
-    pmm = 1.0_dp
-    do i = 1, ma
-      pmm = pmm * (2 * i - 1) * st
-    end do
-    if (l == ma) then
-      pll = pmm
-    else
-      pmmp1 = cth * (2 * ma + 1) * pmm
-      pll = pmmp1
-      do ll = ma + 2, l
-        pll = (cth * (2 * ll - 1) * pmmp1 - (ll + ma - 1) * pmm) / (ll - ma)
-        pmm = pmmp1; pmmp1 = pll
-      end do
-    end if
-    nrm = sqrt((2 * l + 1) / (4.0_dp * pi) * fac(l - ma) / fac(l + ma))
-    y = (-1.0_dp)**ma * nrm * pll * exp(ci * ma * phi)
-    if (m < 0) y = (-1.0_dp)**ma * conjg(y)
-  end function ylm
 
   !> All Y_lm with l <= lmax (<= lmax_y) for one direction: y(l, m) = ylm(l, m, cth, phi).  angmom_init must have
   !> been called (the routine is meant for inner loops and does not test it).
@@ -104,16 +84,4 @@ contains
     end do
   end subroutine ylm_table
 
-  !> Magnitude and direction of a vector; for the null vector the direction is the z axis.
-  subroutine direction(v, r, cth, phi)
-    real(dp), intent(in) :: v(3)
-    real(dp), intent(out) :: r, cth, phi
-    r = sqrt(sum(v * v))
-    if (r > 0.0_dp) then
-      cth = max(-1.0_dp, min(1.0_dp, v(3) / r))
-      phi = atan2(v(2), v(1))
-    else
-      cth = 1.0_dp; phi = 0.0_dp
-    end if
-  end subroutine direction
-end module angmom
+end module angmom_mantle

@@ -6,16 +6,20 @@
 !> the module).  cD and cE terms: applied in momentum space to the basis functions with l12 = 0.
 !> MODE = direct: V^(3) is applied to every antisymmetric state with tnf_apply instead (slow; cross-check).
 !>
-!>   a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE]]]]        OUT: int32 d; float64 W(d, d)
+!>   a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE [CFPDIR]]]]]        OUT: int32 d; float64 W(d, d)
+!>
+!> CFPDIR: folder of the antisymmetric states (a3basis; default output/cfp of this folder).  W refers to these states:
+!> a program that adds W to other matrices (../../directphi/src/a3_srg_t.f90) must use the same folder.
 program a3_tnf
-  use kinds
-  use quadrature
-  use fastla
-  use ho_lib
+  use kinds, only: int32, dp
+  use quadrature, only: gauleg
+  use fastla, only: mm, tmm
+  use ho_lib, only: ho_init, ho_radial
   use pairme, only: hb2m
-  use a3basis
-  use tnf_mod
-  use omp_lib
+  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_set_cache
+  use tnf_mod, only: tnf_init, tnf_apply, tnf_apply_terms, tnf_coord_matrix, tnf_options, tnf_nr, tnf_ns, tnf_rg, &
+      tnf_sg, tp, tq, bp, bq, phi_ph, pho_ph
+  use omp_lib, only: omp_get_wtime
   implicit none
   character(400) :: arg, fout, mode
   real(dp) :: omega, ce, pmax, qmax, b12, b3, t0, ph, dev
@@ -29,6 +33,7 @@ program a3_tnf
   real(dp), allocatable :: psi(:, :, :), vpsi(:, :, :), cm(:, :, :), cv(:, :), w(:, :), tmp(:, :), vjj(:, :)
   real(dp), allocatable :: vtab(:, :, :, :), fpr(:, :, :), fqr(:, :, :), bpr(:, :, :), bqr(:, :, :), vr(:, :), xx(:, :, :), yy(:, :, :, :)
   real(dp), allocatable :: t1(:, :), t2(:, :), c2(:, :)
+  if (command_argument_count() < 5) error stop 'usage: a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE [CFPDIR]]]]]'
   call get_command_argument(1, arg); read (arg, *) omega
   call get_command_argument(2, arg); read (arg, *) nmax
   call get_command_argument(3, arg); read (arg, *) twoJ
@@ -39,6 +44,7 @@ program a3_tnf
   if (command_argument_count() >= 7) then; call get_command_argument(7, arg); read (arg, *) jtnf; end if
   if (command_argument_count() >= 8) then; call get_command_argument(8, arg); read (arg, *) np; end if
   if (command_argument_count() >= 9) call get_command_argument(9, mode)
+  if (command_argument_count() >= 10) then; call get_command_argument(10, arg); call a3_set_cache(arg); end if
   nq = np; nm = nmax / 2
   b12 = sqrt(2.0_dp * hb2m / omega); b3 = sqrt(1.5_dp * hb2m / omega)
   pmax = (sqrt(2.0_dp * nmax + 3.0_dp) + 3.2_dp) / b12
@@ -90,9 +96,9 @@ program a3_tnf
   write (*, '(a,es9.2)') ' norm of the oscillator functions n = nmax/2, l = 0 on the mesh, deviation from 1:', &
     max(abs(sum(fpw(:, nm, 0) * fp(:, nm, 0)) - 1.0_dp), abs(sum(fqw(:, nm, 0) * fq(:, nm, 0)) - 1.0_dp))
   t0 = omp_get_wtime()
-  tnf_twoJ = twoJ
   call tnf_init(lam, c1, c3, c4, cd, ce, np, p, wp, nq, q, wq, nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), &
-                nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), -1)
+                nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), -1, &
+                options=tnf_options(twoJ=twoJ))
   write (*, '(a,f8.1,a)') ' force initialised in', omp_get_wtime() - t0, ' s'; flush (6)
   allocate (psi(np, nq, nch), vpsi(np, nq, nch), w(ch%d, ch%d))
 

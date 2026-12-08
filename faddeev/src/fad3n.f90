@@ -1,17 +1,18 @@
 !> Three-nucleon bound state (3H, 3He; J = 1/2, positive parity) from the Faddeev equation in momentum space.
 !> Usage:  fad3n input.nml     (namelist &input, see README.md)
 program fad3n
-  use kinds
-  use quadrature
-  use angmom
-  use interp
-  use channels
-  use potential
-  use perm_mod
+  use kinds, only: dp
+  use quadrature, only: radial_mesh
+  use interp, only: interp_default
+  use channels, only: istate, setup_blocks, build_chset, find_channel, write_channel_table, chset_t
+  use potential, only: pot_model, pot_setup, pot_set_hb2m, pot_restrict, pot_np_in_all_pairs, pot_reverse_tensor, &
+      two_body_report, hb2m
+  use perm_mod, only: perm_setup, perm_apply, remesh, eval3d, perm_t
   use tnf_mod, only: tnf_init, tnf_apply
-  use faddeev
-  use observ
-  use omp_lib
+  use faddeev, only: papply, fad_channels, fad_init, fad_perm, fad_tnf_channels, tmatrix, vnn_apply, tnf_wave, dotw, &
+      Arnoldi, np, nq, twoMT, P, wp, q, wq, wpq, G0, fset, tset, pff, use_tnf, tnf_same, nkernel
+  use observ, only: ls_probs, radii, write_wf
+  use omp_lib, only: omp_get_max_threads, omp_get_wtime
   implicit none
 
   ! ---- input
@@ -29,6 +30,17 @@ program fad3n
   integer :: kmax = 40, check3d = 0, itmax = 20
   logical :: tnf = .false., check_p = .false., full_wf = .true., check_h = .false.
   integer :: nx_alt = 40, interp_alt = 8, tensor_sign = 1
+  integer :: interp_mode = interp_default     ! interpolation in the permutation operator (module interp)
+  logical :: smooth_interp = .true.           ! interpolate (E - H0) psi instead of psi
+  ! test factors and parameters of the built-in potentials: the components of pot_model (module potential), with
+  ! its defaults
+  type(pot_model), parameter :: m0 = pot_model()
+  real(dp) :: vscale = m0%vscale, cd_like = m0%cd_like, rcoul = m0%rcoul, coul_scale = m0%coul_scale
+  real(dp) :: mtv_va = m0%mtv_va, mtv_vr = m0%mtv_vr, mt13_vat = m0%mt13_vat, mt13_vas = m0%mt13_vas, &
+              mt13_vr = m0%mt13_vr, mt_mua = m0%mt_mua, mt_mur = m0%mt_mur
+  real(dp) :: og_vpi = m0%og_vpi, og_mu = m0%og_mu, og_b = m0%og_b, og_vr = m0%og_vr, og_kr = m0%og_kr, &
+              og_vt = m0%og_vt, og_kt = m0%og_kt, og_vs = m0%og_vs, og_ks = m0%og_ks, og_vodd = m0%og_vodd, &
+              og_kodd = m0%og_kodd, og_vls = m0%og_vls, og_kls = m0%og_kls
   integer :: tnf_jmax = -1, tnf_lammax = 99, tnf_lsummax = 99
   real(dp) :: tnf_lambda = 450.0_dp, tnf_c1 = -1.23_dp, tnf_c3 = -4.65_dp, tnf_c4 = 3.28_dp, tnf_cd = 0.8918_dp, &
               tnf_ce = -0.38595_dp
@@ -41,13 +53,12 @@ program fad3n
     og_vpi, og_mu, og_b, og_vr, og_kr, og_vt, og_kt, og_vs, og_ks, og_vodd, og_kodd, og_vls, og_kls
 
   character(512) :: inpfile
-  integer :: u, ios, ib, ic, k, a, it, niter, npm, nqm, npo, nqo, i, twoMT_in
+  integer :: u, ios, k, a, it, niter, npm, nqm, npo, nqo, i, twoMT_in
   real(dp), allocatable :: pm(:), wpm(:), qm(:), wqm(:), po(:), wpo(:), qo(:), wqo(:), wpqo(:, :)
   real(dp), allocatable :: psi(:, :, :), chi(:, :, :), big(:, :, :), vpsi(:, :, :), w3(:, :, :), bigt(:, :, :)
   real(dp), allocatable :: psio(:, :, :), tmp(:, :, :), g0o(:, :)
   type(chset_t) :: oset
   type(perm_t) :: pfo, poo, palt
-  integer :: mode_save
   real(dp) :: n_alt, t_alt, v_alt, ev1s0
   real(dp) :: ea, eb, etaa, etab, enew, resid, t0, t1, tstart, enorm, ekin, evs, evc, ev3, norm_f, norm_o, &
               ekin_o, pls(0:2, 2, 2), psym, rp, rn, zp, zn, pt32, sgn, dev, dmax, amax, k1(3), k2(3), k3(3), rr(9)
@@ -55,18 +66,17 @@ program fad3n
   integer :: m1, m2, m3, t1i, t2i, t3i, twoM, ipt
 
   call get_command_argument(1, inpfile)
-  if (len_trim(inpfile) == 0) stop 'usage: fad3n input.nml'
+  if (len_trim(inpfile) == 0) error stop 'usage: fad3n input.nml'
   open (newunit=u, file=trim(inpfile), status='old', action='read', iostat=ios)
-  if (ios /= 0) stop 'cannot open the input file'
+  if (ios /= 0) error stop 'cannot open the input file'
   read (u, nml=input)
   close (u)
   tstart = omp_get_wtime()
-  call omp_set_num_threads(min(12, omp_get_max_threads()))          ! shared machine: at most 12 threads
-  if (hb2m_in > 0.0_dp) hb2m = hb2m_in
+  if (hb2m_in > 0.0_dp) call pot_set_hb2m(hb2m_in)
   select case (trim(nucleus))
   case ('3H'); twoMT_in = -1
   case ('3He'); twoMT_in = 1
-  case default; stop 'nucleus must be 3H or 3He'
+  case default; error stop 'nucleus must be 3H or 3He'
   end select
 
   write (*, '(a)') ' fad3n: Faddeev equation for the three-nucleon bound state'
@@ -95,55 +105,34 @@ program fad3n
 
   ! ---- channels and potential
   call setup_blocks(max(j12max, jout, tnf_jmax), 99)
-  call build_chset(fset, j12max, l12max, lammax, lsummax, t32)
-  jpot_required = j12max
+  call fad_channels(j12max, l12max, lammax, lsummax, t32)
+  call pot_setup(trim(pot), trim(potfile), twoMT_in, npm, pm, wpm, coulomb, 6, j12max, &
+                 pot_model(vscale=vscale, cd_like=cd_like, rcoul=rcoul, coul_scale=coul_scale, mtv_va=mtv_va, &
+                           mtv_vr=mtv_vr, mt13_vat=mt13_vat, mt13_vas=mt13_vas, mt13_vr=mt13_vr, mt_mua=mt_mua, &
+                           mt_mur=mt_mur, og_vpi=og_vpi, og_mu=og_mu, og_b=og_b, og_vr=og_vr, og_kr=og_kr, og_vt=og_vt, &
+                           og_kt=og_kt, og_vs=og_vs, og_ks=og_ks, og_vodd=og_vodd, og_kodd=og_kodd, og_vls=og_vls, &
+                           og_kls=og_kls))
   ! restrict the Faddeev channels to l <= l12max by removing the potential in higher partial waves
-  call pot_setup(trim(pot), trim(potfile), twoMT_in, npm, pm, wpm, coulomb, 6)
-  do ib = 1, nblk
-    do ic = 1, bnc(ib)
-      if (bl(ic, ib) > l12max .or. bj(ib) > j12max) then
-        vnn((ic - 1) * npm + 1:ic * npm, :, :, ib) = 0.0_dp; vnn(:, (ic - 1) * npm + 1:ic * npm, :, ib) = 0.0_dp
-        vcoul((ic - 1) * npm + 1:ic * npm, :, ib) = 0.0_dp; vcoul(:, (ic - 1) * npm + 1:ic * npm, ib) = 0.0_dp
-      end if
-    end do
-  end do
-  if (cib_np) vnn(:, :, 2, :) = vnn(:, :, 1, :)
+  call pot_restrict(l12max, j12max)
+  if (cib_np) call pot_np_in_all_pairs()
   if (tensor_sign < 0) then
-    ! diagnostic only: opposite sign of the coupling l = j - 1 <-> j + 1 (potential with factors i^l)
-    do ib = 1, nblk
-      if (bnc(ib) /= 2) cycle
-      vnn(1:npm, npm + 1:2 * npm, :, ib) = -vnn(1:npm, npm + 1:2 * npm, :, ib)
-      vnn(npm + 1:2 * npm, 1:npm, :, ib) = -vnn(npm + 1:2 * npm, 1:npm, :, ib)
-    end do
+    call pot_reverse_tensor()
     write (*, '(a)') ' DIAGNOSTIC: sign of the tensor coupling reversed'
   end if
   write (*, '(a,i4,a,i4,a,i4)') ' Faddeev channels:', fset%nch, ' (space-spin channels:', fset%nss, '), groups:', fset%ngrp
   call two_body_report(6)
-  call fad_init(npm, pm, wpm, nqm, qm, wqm, twoMT_in)
+  call fad_init(npm, pm, wpm, nqm, qm, wqm, twoMT_in, smooth_interp)
 
   ! ---- permutation operator on the solver meshes
   t0 = omp_get_wtime()
-  call perm_setup(pff, fset, np, p, nq, q, fset, np, p, nq, q, nx)
+  call fad_perm(nx, interp_mode)
   t1 = omp_get_wtime()
   write (*, '(a,f8.2,a,f8.1,a)') ' permutation operator set up in', t1 - t0, ' s (', &
     8.0e-6_dp * size(pff%b), ' MB)'
 
   ! ---- three-nucleon force
-  use_tnf = tnf
-  if (use_tnf) then
-    tnf_same = tnf_jmax < 0
-    if (tnf_same) then
-      tset = fset
-    else
-      call build_chset(tset, tnf_jmax, 99, tnf_lammax, tnf_lsummax, t32)
-      allocate (f2t(fset%nch))
-      do k = 1, fset%nch
-        a = fset%ch_ss(k)
-        f2t(k) = find_channel(tset, fset%l(a), fset%s(a), fset%j(a), fset%lam(a), fset%twoI(a), fset%ch_twoT(k))
-        if (f2t(k) == 0) stop 'the channels of the 3N force input must contain the Faddeev channels'
-      end do
-      call perm_setup(pft, fset, np, p, nq, q, tset, np, p, nq, q, nx)
-    end if
+  if (tnf) then
+    call fad_tnf_channels(tnf_jmax, tnf_lammax, tnf_lsummax, t32, nx, interp_mode)
     t0 = omp_get_wtime()
     call tnf_init(tnf_lambda, tnf_c1, tnf_c3, tnf_c4, tnf_cd, tnf_ce, np, p, wp, nq, q, wq, &
                   tset%nch, chq(tset, 1), chq(tset, 2), chq(tset, 3), chq(tset, 4), chq(tset, 5), chq(tset, 6), chq(tset, 7), &
@@ -221,9 +210,7 @@ program fad3n
   ! ---- the same expectation values with an independent discretisation of P (other angular points, other
   !      interpolation, psi itself interpolated): with the P of the kernel <H> = E holds identically
   if (check_h) then
-    mode_save = interp_mode; interp_mode = interp_alt
-    call perm_setup(palt, fset, np, p, nq, q, fset, np, p, nq, q, nx_alt)
-    interp_mode = mode_save
+    call perm_setup(palt, fset, np, p, nq, q, fset, np, p, nq, q, nx_alt, interp_alt)
     call perm_apply(palt, psi, chi)
     big = psi + chi
     n_alt = 3.0_dp * dotw(psi, big)
@@ -270,19 +257,19 @@ program fad3n
     end do
     call build_chset(oset, jout, 99, lamout, lsumout, .true.)
     t0 = omp_get_wtime()
-    call perm_setup(pfo, fset, np, p, nq, q, oset, npo, po, nqo, qo, nxo)
+    call perm_setup(pfo, fset, np, p, nq, q, oset, npo, po, nqo, qo, nxo, interp_mode)
     allocate (psio(npo, nqo, oset%nch), tmp(npo, nqo, oset%nch))
     call papply(pfo, psi, psio, g0, g0o)
     if (smooth_interp) then
       do k = 1, fset%nch
         chi(:, :, k) = psi(:, :, k) / g0
       end do
-      call remesh(fset, np, p, nq, q, chi, oset, npo, po, nqo, qo, tmp)
+      call remesh(fset, np, p, nq, q, chi, oset, npo, po, nqo, qo, tmp, interp_mode)
       do k = 1, oset%nch
         tmp(:, :, k) = g0o * tmp(:, :, k)
       end do
     else
-      call remesh(fset, np, p, nq, q, psi, oset, npo, po, nqo, qo, tmp)
+      call remesh(fset, np, p, nq, q, psi, oset, npo, po, nqo, qo, tmp, interp_mode)
     end if
     psio = psio + tmp
     write (*, '(a,i4,a,i3,a,i3,a,i4,a,f7.2,a)') ' full wave function on the output meshes (', npo, ' x', nqo, ', nx =', nxo, &
@@ -320,10 +307,10 @@ program fad3n
         call random_number(rr)
         k1 = 1.6_dp * (rr(1:3) - 0.5_dp); k2 = 1.6_dp * (rr(4:6) - 0.5_dp); k3 = -k1 - k2
         twoM = 1; if (rr(7) > 0.5_dp) twoM = -1
-        call eval3d(oset, npo, po, nqo, qo, psio, k1, k2, k3, twoM, twoMT, c123)
-        call eval3d(oset, npo, po, nqo, qo, psio, k1, k3, k2, twoM, twoMT, c132)
-        call eval3d(oset, npo, po, nqo, qo, psio, k3, k2, k1, twoM, twoMT, c321)
-        call eval3d(oset, npo, po, nqo, qo, psio, k2, k3, k1, twoM, twoMT, c231)
+        call eval3d(oset, npo, po, nqo, qo, psio, k1, k2, k3, twoM, twoMT, c123, interp_mode)
+        call eval3d(oset, npo, po, nqo, qo, psio, k1, k3, k2, twoM, twoMT, c132, interp_mode)
+        call eval3d(oset, npo, po, nqo, qo, psio, k3, k2, k1, twoM, twoMT, c321, interp_mode)
+        call eval3d(oset, npo, po, nqo, qo, psio, k2, k3, k1, twoM, twoMT, c231, interp_mode)
         do m3 = 1, -1, -2; do m2 = 1, -1, -2; do m1 = 1, -1, -2
           do t3i = 1, -1, -2; do t2i = 1, -1, -2; do t1i = 1, -1, -2
             amax = max(amax, abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i))))
@@ -340,7 +327,7 @@ program fad3n
       write (*, '(a,es10.3,a,es10.3,a,es10.3)') '   max |Psi(perm) -+ Psi| =', dmax, ',  max |Psi| =', amax, ',  ratio =', dmax / amax
     end if
     if (check_p) then
-      call perm_setup(poo, oset, npo, po, nqo, qo, oset, npo, po, nqo, qo, nxo)
+      call perm_setup(poo, oset, npo, po, nqo, qo, oset, npo, po, nqo, qo, nxo, interp_mode)
       call papply(poo, psio, tmp, g0o, g0o)
       dmax = 0.0_dp
       do k = 1, oset%nch

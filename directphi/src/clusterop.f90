@@ -11,7 +11,7 @@
 !> Work is split into tasks (channel, quanta of the bra block, quanta of the ket block); with many tasks they run in
 !> parallel with one BLAS thread each, otherwise one after the other with all BLAS threads.
 module clusterop
-  use kinds
+  use kinds, only: dp
   implicit none
   private
   public :: dmat, opset

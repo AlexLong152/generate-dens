@@ -89,8 +89,7 @@ DIRECT = {
 NUCLEI = tuple(FADDEEV) + tuple(DIRECT)
 TARGETS = {'PHI_DIR': './{nucName}-output', 'DENSITY_DIR': './{nucName}-output/densities'}
 MODULES = ('numpy', 'scipy', 'sympy', 'h5py', 'hdf5plugin', 'f90nml')
-MANTLE_FILES = ('common-densities/density-modules/clebsch.F', 'common-densities/LebedevLaikov.f',
-                'common-densities/andreasquads.f')
+MANTLE_FILES = ('common-densities/density-modules/clebsch.F', 'common-densities/LebedevLaikov.f')
 # folder, make targets (one list per call of make), programs that prove the build
 BUILD = (
     # 3He, 3H: Faddeev equation with the three-nucleon force of tnf/; densities (construct compiles ../dens with it)
@@ -379,7 +378,7 @@ def setup(yes=False):
     print('  No Fortran program of this repository links HDF5 or H5Z-ZFP: the density files are written from Python,')
     print('  so nothing is passed to the Makefiles for them.')
 
-    print('\nDensityScattering (three routines of it are compiled into construct/)')
+    print('\nDensityScattering (two files of it are compiled into construct/)')
     m = find_mantle(old.get('MANTLE'))
     m = ask('Checkout of DensityScattering' + ('' if m else ' (empty: skip construct/)'), m, yes, is_mantle)
     if m:

@@ -7,16 +7,16 @@
 !> Isospin function:  I_{t T}(tau1 tau2 tau3) = <1/2 tau1 1/2 tau2|t mt> <t mt 1/2 tau3|T M_T>.
 !> The index c = 1..16 labels (M; m1 m2 m3): c = istate(m1, m2, m3) + 8 (iM - 1), iM = 1 for M = +1/2.
 module channels
-  use kinds
-  use angmom
+  use kinds, only: dp
+  use angmom, only: angmom_init, cg, ylm, direction
   implicit none
 
   private
   public :: istate, setup_blocks, find_block, build_chset, spin_space, ytable, iso_fun, iso_perm, iso_cmt, ls_coef, &
             find_channel, write_channel_table, chset_t, nblk, bj, bs, bt, bnc, bl
-  ! ---- pair blocks: uncoupled (nc = 1) or coupled l = j - 1, j + 1 (nc = 2)
-  integer :: nblk = 0
-  integer, allocatable :: bj(:), bs(:), bt(:), bnc(:), bl(:, :)
+  ! ---- pair blocks: uncoupled (nc = 1) or coupled l = j - 1, j + 1 (nc = 2); set by setup_blocks, read-only outside
+  integer, protected :: nblk = 0
+  integer, allocatable, protected :: bj(:), bs(:), bt(:), bnc(:), bl(:, :)
 
   type chset_t
     integer :: nss = 0, nch = 0
@@ -44,6 +44,7 @@ contains
   subroutine setup_blocks(jmax, lmax12)
     integer, intent(in) :: jmax, lmax12
     integer :: j, pass, n
+    call angmom_init()
     if (allocated(bj)) deallocate (bj, bs, bt, bnc, bl)
     do pass = 1, 2
       n = 0

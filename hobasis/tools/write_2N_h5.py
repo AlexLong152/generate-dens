@@ -16,7 +16,7 @@ import os, sys
 # another HDF5 library and then fails on writing ("not a datatype").  The search path is pointed to a folder without
 # plugins, before hdf5plugin is imported (it imports h5py).
 os.environ["HDF5_PLUGIN_PATH"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-hdf5-plugins")
-import numpy as np, hdf5plugin, h5py
+import numpy as np, hdf5plugin, h5py  # noqa: F401  (hdf5plugin registers the ZFP filter when it is imported)
 ZFP = 32013
 tmpl, tab, out = sys.argv[1:4]
 exact = len(sys.argv) > 4 and sys.argv[4] == "exact"

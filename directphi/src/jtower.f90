@@ -30,25 +30,27 @@
 !> kept in tower_dir; all later files (amplitudes, densities) refer to these states.  A block depends on the blocks
 !> of the lower levels: if a file of a lower level is deleted, delete the whole folder.
 module jtower
-  use kinds
-  use sysutil
-  use fastla
-  use ho_lib
+  use kinds, only: int32, int64, dp, i8
+  use sysutil, only: process_id, rename_file
+  use fastla, only: mm, tmm, symeig, la_threads, scipy_dgemm_64, scipy_dsyrk_64, scipy_dpotrf_64, scipy_dtrsm_64
+  use ho_lib, only: ho_init, tri, twoblock, twoblock_make, twoblock_gen, expm_skew, phase
   use pairme, only: pair_isospin
-  use a3basis
-  use omp_lib
+  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_free_chan
+  use omp_lib, only: omp_get_max_threads, omp_get_thread_num
   implicit none
   private
   public :: jblock, jchan, jlevel, tower, tower_build, rotset, rotblk, rot_make, w6, w9, hat, tower_dir, tower_dev, &
-            chan_dimn, tower_method, tower_nbig, tower_verbose, tprof, nflop, bsel_right
+            tower_set_dir, chan_dimn, bsel_right
 
-  character(400) :: tower_dir = GENDENS_ROOT//'/directphi/output/tower'   !< GENDENS_ROOT: top folder of the repository (Makefile)
-  character(8) :: tower_method = 'proj'   !< proj: antisymmetriser applied to vectors; eig: full diagonalisation
-  integer :: tower_nbig = 3000            !< blocks with more rows are built one at a time with all threads
-  logical :: tower_verbose = .false.      !< one line per computed block
-  real(dp) :: tprof(5) = 0.0_dp
-  integer(int64) :: nflop(3) = 0
-  real(dp) :: tower_dev = 0.0_dp          !< largest |e (e - 1)| of the antisymmetriser eigenvalues, and of the checks
+  ! ---- state, written by the routines of this module only (protected)
+  !> folder of the blocks (tower_set_dir).  GENDENS_ROOT: top folder of the repository (Makefile)
+  character(400), protected :: tower_dir = GENDENS_ROOT//'/directphi/output/tower'
+  real(dp), protected :: tower_dev = 0.0_dp   !< largest |e (e - 1)| of the antisymmetriser eigenvalues, and of the checks
+  ! ---- settings of the algorithm (compile time)
+  character(*), parameter :: tower_method = 'proj'   !< proj: antisymmetriser applied to vectors; eig: full diagonalisation
+  integer, parameter :: tower_nbig = 3000            !< blocks with more rows are built one at a time with all threads
+  logical, parameter :: tower_verbose = .false.      !< one line per computed block
+  ! ---- table of ln n! for w6 and w9, filled once by w_init (tower_build calls it before any parallel region)
   integer, parameter :: nlf = 400
   real(dp) :: lfd(0:nlf)
   logical :: wready = .false.
@@ -100,6 +102,14 @@ module jtower
     type(rotblk), allocatable :: r(:, :)
   end type rotset
 contains
+
+  !> Folder of the blocks for all later calls of tower_build.
+  subroutine tower_set_dir(dir)
+    character(*), intent(in) :: dir
+    if (len_trim(dir) == 0) error stop 'tower_set_dir: empty folder name'
+    if (len_trim(dir) > len(tower_dir)) error stop 'tower_set_dir: the path is too long'
+    tower_dir = trim(dir)
+  end subroutine tower_set_dir
 
   subroutine w_init()
     integer :: i
@@ -210,9 +220,9 @@ contains
     integer(int64) :: c0, c1, rate
     call w_init()
     prod = .false.; if (present(product)) prod = product
-    if (prod .and. amax < 5) stop 'tower_build: the product level must be level 5 or higher'
+    if (prod .and. amax < 5) error stop 'tower_build: the product level must be level 5 or higher'
     call system_clock(c0, rate)
-    call execute_command_line('mkdir -p ' // trim(tower_dir))
+    call execute_command_line('mkdir -p "' // trim(tower_dir) // '"')
     tw%amax = amax; tw%ntot = ntot; tw%twoTA = twoTA
     allocate (tw%lev(amax))
     ! ---- level 1
@@ -465,7 +475,7 @@ contains
               c%off(N) = count(ch%aN < N)
             end do
             do a = 2, ch%d
-              if (ch%aN(a) < ch%aN(a - 1)) stop 'level3: states of a3basis are not ordered in N'
+              if (ch%aN(a) < ch%aN(a - 1)) error stop 'level3: states of a3basis are not ordered in N'
             end do
             do N = par, nm, 2
               a0 = c%off(N); dN = c%off(N + 1) - a0
@@ -491,7 +501,7 @@ contains
                                   k = p%off(Np) + ip
                                   n1 = p%qn(k); l1 = p%ql(k); s = p%qs(k); j1 = p%twoJ / 2
                                   ig = ch%idx(n1, l1, s, j1 - l1, n2, l2, (twoI - 2 * l2 + 3) / 2)
-                                  if (ig == 0) stop 'level3: jj state of a3basis not found'
+                                  if (ig == 0) error stop 'level3: jj state of a3basis not found'
                                   b%B(row + ip, :) = ch%B(ig, a0 + 1:a0 + dN)
                                 end do
                               end if
@@ -685,10 +695,7 @@ contains
     real(dp), allocatable :: z(:, :), w(:, :), tx(:, :, :), tz(:, :, :)
     integer, allocatable :: zoff(:)
     integer :: ir, cp, npq, nzr, ip, k, nk, ngam, r0, j
-    integer(i8) :: pn, gd, mc8, nz8, dd8, c0, c1, crate
-    logical :: prof
-    prof = .not. omp_in_parallel()
-    c0 = 0; crate = 1
+    integer(i8) :: pn, gd, mc8, nz8, dd8
     allocate (zoff(b%ngrp + 1))
     nzr = 0
     do ir = 1, b%ngrp
@@ -699,7 +706,6 @@ contains
     zoff(b%ngrp + 1) = nzr
     allocate (z(mc, nzr), w(mc, nzr)); w = 0.0_dp
     mc8 = mc; nz8 = nzr; dd8 = dd
-    if (prof) call system_clock(c0, crate)
     do ir = 1, b%ngrp
       call piece_parent(nq, b, ir, cp, npq)
       associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
@@ -707,9 +713,6 @@ contains
         call scipy_dgemm_64('T', 'T', mc8, pn, gd, 1.0_dp, x(b%goff(ir) + 1, 1), dd8, pb%B, pn, 0.0_dp, z(1, zoff(ir) + 1), mc8)
       end associate
     end do
-    if (prof) then
-      call system_clock(c1); tprof(1) = tprof(1) + real(c1 - c0, dp) / crate; c0 = c1
-    end if
     do ip = 1, npc
       nk = pcs(ip)%nk; ngam = pcs(ip)%ngam
       allocate (tx(mc, ngam, nk), tz(mc, ngam, nk))
@@ -720,16 +723,9 @@ contains
         tx(:, :, k) = z(:, r0 + 1:r0 + ngam)
       end do
       !$omp end parallel do
-      if (prof) then
-        call system_clock(c1); tprof(2) = tprof(2) + real(c1 - c0, dp) / crate; c0 = c1
-        nflop(1) = nflop(1) + 2_int64 * nk * nk * ngam * mc
-      end if
       ! tz(:, :, k) = sum_k' R(k, k') tx(:, :, k')   (R symmetric)
       call scipy_dgemm_64('N', 'N', int(ngam, i8) * mc8, int(nk, i8), int(nk, i8), 1.0_dp, tx, int(ngam, i8) * mc8, &
                           pcs(ip)%r, int(nk, i8), 0.0_dp, tz, int(ngam, i8) * mc8)
-      if (prof) then
-        call system_clock(c1); tprof(3) = tprof(3) + real(c1 - c0, dp) / crate; c0 = c1
-      end if
       !$omp parallel do private(k, ir, cp, npq, r0, j) schedule(static)
       do k = 1, nk
         ir = pcs(ip)%kr(k); call piece_parent(nq, b, ir, cp, npq)
@@ -738,9 +734,6 @@ contains
       end do
       !$omp end parallel do
       deallocate (tx, tz)
-      if (prof) then
-        call system_clock(c1); tprof(2) = tprof(2) + real(c1 - c0, dp) / crate; c0 = c1
-      end if
     end do
     deallocate (z)
     do ir = 1, b%ngrp
@@ -750,9 +743,6 @@ contains
         call scipy_dgemm_64('T', 'T', gd, mc8, pn, 1.0_dp, pb%B, pn, w(1, zoff(ir) + 1), mc8, 0.0_dp, px(b%goff(ir) + 1, 1), dd8)
       end associate
     end do
-    if (prof) then
-      call system_clock(c1); tprof(4) = tprof(4) + real(c1 - c0, dp) / crate
-    end if
   end subroutine apply_p
 
   !> y = A x = (x - (n - 1) P x)/n, in column chunks that keep the work arrays below about 4 GB
@@ -945,7 +935,7 @@ contains
     integer :: u
     open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
     read (u) hd
-    if (hd(1) /= b%nrow .or. hd(3) /= b%ngrp) stop 'jtower: cached block does not fit (delete the tower folder)'
+    if (hd(1) /= b%nrow .or. hd(3) /= b%ngrp) error stop 'jtower: cached block does not fit (delete the tower folder)'
     b%ncol = hd(2); allocate (b%B(b%nrow, b%ncol)); read (u) b%B
     close (u)
   end subroutine block_read

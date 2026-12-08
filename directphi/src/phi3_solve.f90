@@ -20,14 +20,14 @@
 !> Files: OUT_phi.bin  the eigenvector:
 !>                     int32 nact, ns;  int32 lab(7, ns);  per sector int32 d_a, d_s;  float64 m(d_a, d_s)
 program phi3_solve
-  use kinds
-  use fastla
-  use a3basis, only: a3_cache
-  use jtower
-  use clusterop
-  use h3mod
+  use kinds, only: int32, int64, dp, i8
+  use fastla, only: mm, tmm, symeig
+  use a3basis, only: a3_set_cache
+  use jtower, only: tower, tower_build, tower_dev, tower_set_dir
+  use clusterop, only: opset
+  use h3mod, only: h3_build
   use phiamp, only: phi_find
-  use step3
+  use step3, only: ctx_cache, stepctx, ctx_make, s_apply, st_apply, h_apply
   use omp_lib, only: omp_set_num_threads
   implicit none
   integer :: ma = 6, twoJ = 2, par = 0, twoT = 0, ntot = 4, nlanc = 300, every = 5, nthreads = 0
@@ -53,9 +53,9 @@ program phi3_solve
   read (u, nml=run)
   close (u)
   if (nthreads > 0) call omp_set_num_threads(nthreads)
-  if (ma < 5 .or. ma > 7) stop 'phi3_solve: A = 5, 6 or 7 (spectators of Phi_3 and Phi_4 in the tables of levels 1 .. 4)'
+  if (ma < 5 .or. ma > 7) error stop 'phi3_solve: A = 5, 6 or 7 (spectators of Phi_3 and Phi_4 in the tables of levels 1 .. 4)'
   call system_clock(c0, rate)
-  a3_cache = cfpdir; tower_dir = towerdir
+  call a3_set_cache(cfpdir); call tower_set_dir(towerdir)
   ! eigenvalues of Q other than 1
   allocate (qk(min(3, ma - 3)))
   do k = 1, size(qk)
@@ -359,7 +359,7 @@ contains
     allocate (ref(nv)); ref = 0.0_dp; nmiss = 0
     open (newunit=uu, file=trim(refphi), access='stream', form='unformatted', status='old', action='read')
     read (uu) hd
-    if (hd(1) /= 3) stop 'compare: the file is not Phi_3'
+    if (hd(1) /= 3) error stop 'compare: the file is not Phi_3'
     allocate (lab(7, hd(2))); read (uu) lab
     do i = 1, hd(2)
       read (uu) dd
@@ -368,7 +368,7 @@ contains
       if (is == 0) then
         nmiss = nmiss + 1
       else
-        if (int(dd(1), i8) * dd(2) /= cx%v%off(is + 1) - cx%v%off(is)) stop 'compare: sector shape differs'
+        if (int(dd(1), i8) * dd(2) /= cx%v%off(is + 1) - cx%v%off(is)) error stop 'compare: sector shape differs'
         ref(cx%v%off(is) + 1:cx%v%off(is + 1)) = reshape(m, [cx%v%off(is + 1) - cx%v%off(is)])
       end if
       deallocate (m)

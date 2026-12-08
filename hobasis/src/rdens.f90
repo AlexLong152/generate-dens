@@ -11,14 +11,14 @@
 !>        sum_mu conj(Y_L mu(qhat)) <K kappa L mu|k nu> (-1)^(J-M') (J k J; -M' nu M)
 !>        sum_{tc T' T} <tc MT-mt t' mt|T' MT> <tc MT-mt t mt|T MT>  R^{K L k}_{tc T' T}(alpha' p', alpha p)
 module rdens
-  use kinds
-  use ho_lib
-  use ho_ops
+  use kinds, only: dp, pi
+  use ho_lib, only: cgc, ho_radial, phase
   use angmom, only: ylm
   use pairme, only: pairop, pair_get
   implicit none
   private
   public :: rdens_t, rd_read, rd_momentum, rd_pairu, rd_trace, pil, isof, geom
+  real(dp), parameter :: fpi = 4.0_dp * pi
 
   !> pair states (n (l s) j t), class (j, s, parity, t); for an antisymmetric pair (-1)^(l+s+t) = -1
   type pcls_t
@@ -113,7 +113,7 @@ contains
     end do
     if (iso == 0) then
       if (.not. create) return
-      if (rd%niso == 32) stop 'rdens: too many isospin combinations'
+      if (rd%niso == 32) error stop 'rdens: too many isospin combinations'
       rd%niso = rd%niso + 1; iso = rd%niso; rd%iso(:, iso) = [twotc, twoTp, twoT]
     end if
     if (K > 2 * rd%pb%jd .or. L > rd%lmx .or. kk > rd%twoJ) return
@@ -139,7 +139,7 @@ contains
     type(pbasis_t) :: pbn
     type(mat_t), allocatable :: u(:)
     integer :: pc, il, ilb, n, nb, ib, jb
-    if (npair < rd%pb%nq .or. npair > uop%nq) stop 'rd_pairu: quanta of the pair basis'
+    if (npair < rd%pb%nq .or. npair > uop%nq) error stop 'rd_pairu: quanta of the pair basis'
     call pbasis_make(pbn, rd%pb%jd, npair, .false.)
     call rd_init(out, rd%A, rd%twoJ, rd%twoMT, rd%b, rd%q, pbn, rd%lmx)
     allocate (u(rd%pb%npc))
@@ -177,7 +177,7 @@ contains
     real(dp) :: r4(4)
     open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
     read (u) h, r4
-    if (h(1) /= 2) stop 'rd_read: not a two-nucleon density'
+    if (h(1) /= 2) error stop 'rd_read: not a two-nucleon density'
     Z = h(2); N = h(3); energy = r4(1); angle = r4(2)
     call pbasis_make(pb, h(6), h(7), .false.)
     call rd_init(rd, Z + N, h(4), h(5), r4(4), r4(3), pb, h(10))
@@ -187,7 +187,7 @@ contains
       read (u) lab
       jb = rd_find(rd, pb%idx(lab(1), lab(2), lab(3), lab(4)), pb%idx(lab(5), lab(6), lab(7), lab(8)), lab(9), lab(10), lab(11), &
                    rd%iso(1, lab(12)), rd%iso(2, lab(12)), rd%iso(3, lab(12)), .true.)
-      if (any(shape(rd%blk(jb)%m) /= lab(13:14))) stop 'rd_read: size of a block'
+      if (any(shape(rd%blk(jb)%m) /= lab(13:14))) error stop 'rd_read: size of a block'
       read (u) rd%blk(jb)%m
     end do
     close (u)

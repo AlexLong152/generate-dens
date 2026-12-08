@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, and the papers listed in README.md for the methods."
+type: software
+title: "generate-dens: nuclear densities and amplitudes of 3H, 3He and 6Li for the density approach"
+authors:
+  - family-names: Long
+    given-names: Alexander
+repository-code: "https://github.com/AlexLong152/generate-dens"
+license: MIT
+keywords:
+  - nuclear physics
+  - few-body systems
+  - Faddeev equation
+  - chiral effective field theory
+  - similarity renormalization group

@@ -14,11 +14,10 @@
 !> Stored: A(c, a, ix) = S_a^M(phat, qhat; m1 m2 m3) and B(c, a', geometry) = S_a'^M(p'hat, q'hat; m2 m3 m1),
 !> c = (M; m1 m2 m3), so that G = (1/2) sum_c A B.
 module perm_mod
-  use kinds
-  use quadrature
-  use angmom
-  use interp
-  use channels
+  use kinds, only: dp, pi
+  use quadrature, only: gauleg
+  use interp, only: stencil_size, stencil, nsmax
+  use channels, only: istate, spin_space, ytable, iso_fun, iso_perm, find_channel, chset_t
   implicit none
 
   private
@@ -34,16 +33,17 @@ module perm_mod
 
 contains
 
-  subroutine perm_setup(pm, src, nps, ps, nqs, qs, tgt, npt, pt, nqt, qt, nx)
+  !> mode: interpolation of the source function (module interp).
+  subroutine perm_setup(pm, src, nps, ps, nqs, qs, tgt, npt, pt, nqt, qt, nx, mode)
     type(perm_t), intent(out) :: pm
     type(chset_t), intent(in) :: src, tgt
-    integer, intent(in) :: nps, nqs, npt, nqt, nx
+    integer, intent(in) :: nps, nqs, npt, nqt, nx, mode
     real(dp), intent(in) :: ps(nps), qs(nqs), pt(npt), qt(nqt)
     real(dp) :: x(nx), vp(3), vq(3), vpp(3), vqp(3), st, w(nsmax)
     complex(dp), allocatable :: yp(:, :), yq(:, :), sf(:, :)
     integer :: lx, ix, ip, iq, g, c, iM, m1, m2, m3, cperm(16), ngeom, i0, t, tp, iT
     pm%src = src; pm%tgt = tgt
-    pm%nps = nps; pm%nqs = nqs; pm%npt = npt; pm%nqt = nqt; pm%nx = nx; pm%ns = stencil_size()
+    pm%nps = nps; pm%nqs = nqs; pm%npt = npt; pm%nqt = nqt; pm%nx = nx; pm%ns = stencil_size(mode)
     ngeom = npt * nqt * nx
     allocate (pm%xw(nx), pm%a(16, tgt%nss, nx), pm%b(16, src%nss, ngeom), pm%ip0(ngeom), pm%iq0(ngeom), &
               pm%wps(pm%ns, ngeom), pm%wqs(pm%ns, ngeom))
@@ -85,9 +85,9 @@ contains
           vp = pt(ip) * [st, 0.0_dp, x(ix)]; vq = [0.0_dp, 0.0_dp, qt(iq)]
           vqp = vp - 0.5_dp * vq
           vpp = -0.5_dp * vp - 0.75_dp * vq
-          call stencil(nps, ps, sqrt(sum(vpp**2)), i0, w)
+          call stencil(mode, nps, ps, sqrt(sum(vpp**2)), i0, w)
           pm%ip0(g) = i0; pm%wps(:, g) = w(1:pm%ns)
-          call stencil(nqs, qs, sqrt(sum(vqp**2)), i0, w)
+          call stencil(mode, nqs, qs, sqrt(sum(vqp**2)), i0, w)
           pm%iq0(g) = i0; pm%wqs(:, g) = w(1:pm%ns)
           if (pm%ip0(g) == 0 .or. pm%iq0(g) == 0) then
             pm%ip0(g) = 0; pm%b(:, :, g) = 0.0_dp
@@ -170,20 +170,20 @@ contains
   end subroutine perm_apply
 
   !> Interpolation of a partial-wave function to other meshes and another channel set (channels absent in the
-  !> source are set to zero).
-  subroutine remesh(src, nps, ps, nqs, qs, psi, tgt, npt, pt, nqt, qt, out)
+  !> source are set to zero).  mode: interpolation (module interp).
+  subroutine remesh(src, nps, ps, nqs, qs, psi, tgt, npt, pt, nqt, qt, out, mode)
     type(chset_t), intent(in) :: src, tgt
-    integer, intent(in) :: nps, nqs, npt, nqt
+    integer, intent(in) :: nps, nqs, npt, nqt, mode
     real(dp), intent(in) :: ps(nps), qs(nqs), pt(npt), qt(nqt), psi(nps, nqs, src%nch)
     real(dp), intent(out) :: out(npt, nqt, tgt%nch)
     integer :: ip, iq, k, ks, a, i0(npt), j0(nqt), m, n, ns
     real(dp) :: wp(nsmax, npt), wq(nsmax, nqt), s
-    ns = stencil_size()
+    ns = stencil_size(mode)
     do ip = 1, npt
-      call stencil(nps, ps, pt(ip), i0(ip), wp(:, ip))
+      call stencil(mode, nps, ps, pt(ip), i0(ip), wp(:, ip))
     end do
     do iq = 1, nqt
-      call stencil(nqs, qs, qt(iq), j0(iq), wq(:, iq))
+      call stencil(mode, nqs, qs, qt(iq), j0(iq), wq(:, iq))
     end do
     out = 0.0_dp
     do k = 1, tgt%nch
@@ -209,9 +209,9 @@ contains
   !> All spin-isospin components of sum_alpha psi_alpha(p, q) S_a^M(phat, qhat; m1 m2 m3) I_{tT}(tau1 tau2 tau3) for
   !> single-nucleon momenta k1, k2, k3:  p = (k1 - k2)/2, q = (2 k3 - k1 - k2)/3.
   !> comp(is, it), is = istate(m1, m2, m3), it = istate(tau1, tau2, tau3).
-  subroutine eval3d(set, np, p, nq, q, psi, k1, k2, k3, twoM, twoMT, comp)
+  subroutine eval3d(set, np, p, nq, q, psi, k1, k2, k3, twoM, twoMT, comp, mode)
     type(chset_t), intent(in) :: set
-    integer, intent(in) :: np, nq, twoM, twoMT
+    integer, intent(in) :: np, nq, twoM, twoMT, mode
     real(dp), intent(in) :: p(np), q(nq), psi(np, nq, set%nch), k1(3), k2(3), k3(3)
     complex(dp), intent(out) :: comp(8, 8)
     real(dp) :: vp(3), vq(3), wp(nsmax), wq(nsmax), val, fi
@@ -219,9 +219,9 @@ contains
     integer :: lx, i0, j0, k, a, m, n, ns, t1, t2, t3, it, iM
     comp = (0.0_dp, 0.0_dp)
     vp = 0.5_dp * (k1 - k2); vq = (2.0_dp * k3 - k1 - k2) / 3.0_dp
-    ns = stencil_size()
-    call stencil(np, p, sqrt(sum(vp**2)), i0, wp)
-    call stencil(nq, q, sqrt(sum(vq**2)), j0, wq)
+    ns = stencil_size(mode)
+    call stencil(mode, np, p, sqrt(sum(vp**2)), i0, wp)
+    call stencil(mode, nq, q, sqrt(sum(vq**2)), j0, wq)
     if (i0 == 0 .or. j0 == 0) return
     lx = max(set%lmax, set%lammax)
     allocate (yp(0:lx, -lx:lx), yq(0:lx, -lx:lx), sf(16, set%nss))

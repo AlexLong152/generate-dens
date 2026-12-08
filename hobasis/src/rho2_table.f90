@@ -20,10 +20,11 @@
 !> The log gives the deviation of each density from the values of the dump in four frames: 'k ': k along z, k' in the
 !> xz-plane, q = k - k'; 'q ': q along z; a trailing '-': q reversed.
 program rho2_table
-  use kinds
-  use ho_lib
+  use kinds, only: int32, real32, dp, pi
+  use ho_lib, only: ho_init
   use pairme, only: hb2m, pairop, pair_from_ufile
-  use rdens
+  use angmom, only: angmom_init
+  use rdens, only: rdens_t, rd_read, rd_momentum, rd_pairu, rd_trace, pil, isof, geom
   implicit none
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
   character(400) :: load, dump, table, ufile, arg
@@ -43,9 +44,9 @@ program rho2_table
   load = ''; dump = ''; table = ''; tablem0 = .false.; ufile = ''; homega = 0.0_dp; npair = 80; fnorm = 1.0_dp
   call get_command_argument(1, arg)
   open (newunit=u, file=trim(arg), status='old', action='read'); read (u, nml=run, iostat=ios); close (u)
-  if (ios /= 0) stop 'rho2_table: cannot read the namelist run'
-  if (len_trim(load) == 0 .or. len_trim(dump) == 0) stop 'rho2_table: load and dump are needed'
-  call ho_init()
+  if (ios /= 0) error stop 'rho2_table: cannot read the namelist run'
+  if (len_trim(load) == 0 .or. len_trim(dump) == 0) error stop 'rho2_table: load and dump are needed'
+  call ho_init(); call angmom_init()
   call rd_read(trim(load), rd, zz, nn, energy, angle)
   write (*, '(a,a)') ' read ', trim(load)
   write (*, '(a,i2,a,i2,a,f9.3,a,f8.3,a,f10.7,a,i5,a,i3,a)') ' Z =', zz, ', N =', nn, ', energy', energy, ' MeV, angle', angle, &
@@ -53,7 +54,7 @@ program rho2_table
   call read_dump(trim(dump)); call rd_momentum(rd, pg); call compare(rd, 'stored')
   if (len_trim(table) > 0) call write_table(rd, 'stored')
   if (len_trim(ufile) > 0) then
-    if (abs(sqrt(hb2m / homega) - rd%b) > 1e-6_dp * rd%b) stop 'rho2_table: homega does not give the b of the density'
+    if (abs(sqrt(hb2m / homega) - rd%b) > 1e-6_dp * rd%b) error stop 'rho2_table: homega does not give the b of the density'
     call pair_from_ufile(trim(ufile), mesh, homega, npair, uop)
     call rd_pairu(rd, uop, npair, rd2)
     write (*, '(a,i3,a,f7.2,a,f12.9,a,f12.9)') ' pair transformation U2 (', npair, ' quanta, hbar omega', homega, &

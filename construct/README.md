@@ -20,6 +20,11 @@ call constructRho(energy, angle, Z, N, Phi, 1, rho1 [, save]) ! one-nucleon dens
 call constructRho(energy, angle, Z, N, Phi, 2, rho2 [, save]) ! two-nucleon density
 ```
 
+Everything else is a setting: the components of the type `construct_settings` (`store`, `wfdir`, `wfset`, `mesh_nleb`,
+`mesh_nth`, `mesh_nph`, `route`, `succ_nomega`, `jdens`, `lookup`, `verbose`, `pauli_forbidden_pairs`). A program fills
+a variable of this type and calls `construct_configure(settings)` once before the first `constructPhi`; the module
+keeps the copy `cfg`, which cannot be written from outside. The driver does this with its options.
+
 ```
 ./construct --energy 60 --angle 180 --Z 1 --N 2 [--n 1] [--n 2] [--save | --save-phi | --save-rho] [--fresh]
             [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] [--out FILE] [--quiet]
@@ -29,7 +34,7 @@ call constructRho(energy, angle, Z, N, Phi, 2, rho2 [, save]) ! two-nucleon dens
 `--allpairs` adds the pair states forbidden by the Pauli principle to the pair states of the densities; they are
 needed only for a state that is not antisymmetric (`../srg/README.md`) and are not meant for saved results.
 
-Two ways to generate Φ (module variable `route`): `classic` (default; eq. (uncoupled), one array for ρ_1 and ρ_2) and
+Two ways to generate Φ (setting `route`): `classic` (default; eq. (uncoupled), one array for ρ_1 and ρ_2) and
 `inductive` (`--inductive`; successor step C(Φ_1, Φ_1), section "Inductive generation" below).
 
 - `energy`: photon energy ω (centre-of-mass frame), `angle`: scattering angle θ, as `omega` and `theta` of the density
@@ -44,17 +49,17 @@ Two ways to generate Φ (module variable `route`): `classic` (default; eq. (unco
 ## Integration over p⃗_3
 
 - Radial: Gauss–Legendre points with the map of the kernel code (`TRNS`: hyperbolic on (0, 4), half of the points
-  below 1 fm⁻¹, linear on (4, 10) fm⁻¹), 20 + 6 points. The points are iterated to 1e-15; `TRNS` itself stops at 1e-8,
-  which leaves its weights accurate to 6e-7 (module variable `radial_mantle` of `quadrature` selects it).
+  below 1 fm⁻¹, linear on (4, 10) fm⁻¹), 20 + 6 points: `radial_mesh` of `../faddeev/src/quadrature.f90`. The points
+  are iterated to 1e-15; `TRNS` itself stops at 1e-8, which leaves its weights accurate to 6e-7, and is not used.
 - Directions: Lebedev–Laikov grid of the kernel code (`LebedevLaikovWts`), 110 points for |q| ≤ 0.70 fm⁻¹ and 194
   above; `mesh_nleb` (`--leb`) sets another size, `mesh_nth, mesh_nph` (`--mesh`) the earlier product grid.
 - Clebsch–Gordan coefficients: `CG` of the kernel code (`common-densities/density-modules/clebsch.F`).
 
-The three routines are compiled from the DensityScattering tree (`MANTLE` in `../dens/Makefile`); `make -C ../dens
-check` compares them with independent implementations (Clebsch–Gordan 9e-16; radial points 5e-14; orthonormality of
-the spherical harmonics on the Lebedev–Laikov grids 1e-13 up to the nominal degree). `LebedevLaikov.f` and
-`andreasquads.f` are compiled with `-fdefault-real-8 -fdefault-double-8`: most tables of the former and π are written
-without a `D` exponent and are single precision otherwise (sum of the weights off by 3e-8).
+`LebedevLaikov.f` and `clebsch.F` are compiled from the DensityScattering tree (`MANTLE` in `../dens/Makefile`). They
+were compared with independent implementations (Clebsch–Gordan 9e-16; radial points of `TRNS` 5e-14; orthonormality
+of the spherical harmonics on the Lebedev–Laikov grids 1e-13 up to the nominal degree). `LebedevLaikov.f` is compiled
+with `-fdefault-real-8 -fdefault-double-8`: most of its tables and π are written without a `D` exponent and are
+single precision otherwise (sum of the weights off by 3e-8).
 
 Convergence in the number of directions, ³H at 60 MeV, 180° (q = 0.608 fm⁻¹), largest deviation from the 974-point
 grid divided by the largest value of the density:
@@ -73,8 +78,8 @@ grid divided by the largest value of the density:
 
 ## Store
 
-`~/.dens-saved` (module variable `store`, `--store`, or environment variable
-`DENS_SAVED`):
+The folder given by the setting `store` (`--store`); if none is given, the environment variable `DENS_SAVED`, else
+`~/.dens-saved`:
 
 ```
 phi/Phi_Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_mesh=20+6xLL110_<time stamp>.bin

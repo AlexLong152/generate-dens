@@ -1,10 +1,10 @@
 !> Properties of a partial-wave function Psi_alpha(p, q): probabilities of total orbital angular momentum L and
 !> spin S, radii, and the wave-function file of SPEC Sec. 4.
 module observ
-  use kinds
-  use angmom
-  use interp
-  use channels
+  use kinds, only: int32, dp
+  use angmom, only: cg
+  use interp, only: deriv_stencil
+  use channels, only: ls_coef, chset_t
   implicit none
   private
   public :: ls_probs, radii, write_wf

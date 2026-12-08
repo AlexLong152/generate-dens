@@ -21,11 +21,11 @@
 !> (MT_a' = MT_a: the spectators are unchanged).  At q = 0: sum_{T_s} R^{000}_{T_s}(a', a) = J^/(J_a^ sqrt(4 pi)) rho(a', a)
 !> summed over MT_a; the scalar form factor <exp(i q.(R_a - R))> = sqrt(4 pi) sum_a (J_a^/J^) sum_{T_s} R^{000}_{T_s}(a, a).
 module rhoq
-  use kinds
-  use ho_lib
-  use jtower
+  use kinds, only: int32, dp, i8, pi
+  use ho_lib, only: tri, cgc, sixj, ninej, phase
+  use jtower, only: tower
   use phiamp, only: phiset
-  use omp_lib
+  use omp_lib, only: omp_get_wtime
   implicit none
   private
   public :: rqblk, rqset, rhoq_moments, rhoq_eval, rhoq_write, rhoq_ff, radpoly

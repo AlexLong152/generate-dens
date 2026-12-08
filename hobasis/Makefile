@@ -33,7 +33,6 @@ $(B)/%.o: src/%.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/ho_lib.o: $(B)/fastla.o
 A3     = $(BASE) $(B)/pairme.o $(B)/a3basis.o
-$(B)/ho_ops.o: $(B)/ho_lib.o $(B)/quadrature.o
 $(B)/pairme.o: $(B)/ho_lib.o $(B)/quadrature.o
 $(B)/a3basis.o: src/a3basis.f90 $(B)/kinds.o $(B)/sysutil.o $(B)/pairme.o
 	$(FC) $(FFLAGS) $(ROOTDEF) -J $(B) -I $(B) -c $< -o $@
@@ -41,8 +40,8 @@ $(B)/tnf_mod.o: ../tnf/src/tnf_mod.f90 $(B)/kinds.o $(B)/quadrature.o $(B)/angmo
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 a3_tnf: src/a3_tnf.f90 $(A3) $(B)/tnf_mod.o
 	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(A3) $(B)/tnf_mod.o $(LIBS)
-RD     = $(BASE) $(B)/pairme.o $(B)/ho_ops.o $(B)/rdens.o
-$(B)/rdens.o: $(B)/sysutil.o $(B)/ho_ops.o $(B)/angmom.o $(B)/fastla.o $(B)/pairme.o
+RD     = $(BASE) $(B)/pairme.o $(B)/rdens.o
+$(B)/rdens.o: $(B)/sysutil.o $(B)/ho_lib.o $(B)/angmom.o $(B)/fastla.o $(B)/pairme.o
 rho2_table: src/rho2_table.f90 $(RD)
 	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(RD) $(LIBS)
 vnn_avg: src/vnn_avg.f90 $(B)/kinds.o
