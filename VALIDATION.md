@@ -325,6 +325,45 @@ better (n, n′ ≤ 18, l ≤ 36, s ≤ 2); `directphi/README.md` has the detail
 amounts above; the Φ files and the densities in the oscillator basis do not (ρ₂(q) on the momentum mesh: 1e-16).
 The ⁶Li density files and the Compton results that were filed before this date were made with the old sums.
 
+## One method for ³H, ³He, ⁴He and ⁶Li (8 Dec 2026)
+
+The oscillator programs of `directphi/` were generalised from A = 5, 6, 7 to 3 ≤ A ≤ 7, ⁴He was added to
+`generateDens.py`, and the script now takes the way to Φ₃ from one table of nuclei (`README.md`, Method;
+`directphi/README.md`, "⁴He and three nucleons").
+
+**The existing outputs did not change.** The sources before and after were built in two folders and run with one
+thread on the same inputs and the same tables of states, and the output files compared as in "Reproducibility of
+the outputs": Φ of ³He (`fit`) and ³H (`pub`), ρ₁ of ³H (120 MeV, 55°), ⁶Li at N_max = 4 (Φ, moments of ρ₁, ρ₂, ρ₃, density file
+at 125°) and N_max = 6 (Φ, moments of ρ₁, ρ₂, density file at 55°), `phi3_solve` with empty tables of states and
+in the mode `dense`. All 288 files are identical: binary files byte for byte, HDF5 files in every dataset and
+attribute but the time of the run, logs and namelists but times and paths. ρ₁ and ρ₂ of ³He (60 MeV, 180°) take
+25 min with one thread and were compared with 16 threads: the file of 4.3 GB differs in 140 bytes, by
+at most 5.6e-17 (the reduction over threads in ρ₁ named above); the Φ file and the logs are identical. The runs
+were repeated with the final sources at one thread: the ⁶Li chains and `phi3_solve` against the sources before
+with the corrected radial integrals of the section above (270 files; identical but for the flag for uncommitted
+sources in six metadata files), Φ of ³He and ³H and ρ₁ of ³H against the sources before (21 files, identical).
+
+**⁴He against the removed ⁴He programs** (a four-nucleon wave function in the antisymmetric basis; the densities
+by the inductive construction): `directphi/README.md` has the numbers. Energies agree to the ten digits printed,
+the evolved two-nucleon density to 1.7e-10 and the three-nucleon term of the back-transformation to 1.6e-10 of the
+largest entry. With the radial integrals before their correction (section above) the three-nucleon term
+differed by 2.3e-5, which is how the loss of accuracy was found. The comparison needs the same folder of three-nucleon blocks in both codes: with blocks computed
+again, which are rotated among degenerate states for N ≥ 17 (`directphi/README.md`), the three-nucleon term comes
+out different by 2e-5, because the SRG files refer to the states they were made with.
+
+**⁴He against the downloaded files** (Λ = 450 MeV, bare; N_max = 14, ħω = 24 MeV, E = −28.1054 MeV against
+−28.296 MeV experimental): the two-nucleon density with the transformation
+undone differs from the downloaded file by 0.104 of 2.79 at 133 MeV, 60° and by 0.114 of 2.97 at 132 MeV, 0°
+(3.7 % and 3.8 %; rms 1.1e-4), in both cases in the ³S₁ diagonal at the first momentum point p12 = 0.0017 fm⁻¹. The
+files of the removed programs (N ≤ 20, ħω = 32 MeV, E = −28.2560 MeV) have 3.7 % and 3.9 %, and the record of that
+calculation (`hobasis/README.md`) assigns 2.3 % to a jump of the downloaded files at their first momentum point
+and the rest to the resolution of the oscillator basis. The new and the old files differ by 1.4e-2 and 1.6e-2
+(rms 2.5e-5 and 2.8e-5), which is the difference of the two model spaces. As in that record, the entries with
+m12′ ≠ m12 of the downloaded ⁴He files are below 3e-7, while ours reach 2e-3 at 60°. The direction of q is the one
+of the ³He and ³H files (`QDIR=1` of `directphi/run_rho2.sh`); the ⁶Li files have the opposite one. Filed:
+`densities-4He/2Ndensities/133MeV/60deg/generated-back3N/` and `132MeV/generated-back3N/` (names with
+`Ntotmax14omegaH24`), and the Φ file in `densities-4He/Phi/`.
+
 ## Summary by folder
 
 | Folder | Content |
@@ -337,9 +376,9 @@ The ⁶Li density files and the Compton results that were filed before this date
 | `run/` | production inputs `inputs/sms450_<nuc>_<set>.nml`; wave functions `output/sms450_<nuc>_<set>_{faddeev,full}.wf` when run by hand (the sensitivity and preliminary inputs are removed) |
 | `dens/` | modules for Φ, ρ_1 (K = 0, 1), ρ_2 from the wave function, compiled into `construct/`, and `compare.py`. Removed: the program `he3dens`, the checks of the Makefile, the scripts other than `compare.py`, `results/`. State before the removal: (`he3dens`; kernels in `src/phi_rho.f90`, shared with `construct/`; successor step Φ_2 = C(Φ_1, Φ_1) in `src/successor.f90`, `make check-successor`; `make check`: routines taken from the kernel code); comparison with the files (`compare.py`, `deviation.py` [deviations in units of the largest value], `run_onebody.py`, `channel_norms.py`); results in `results/` |
 | `srg/` | SRG evolution of the NN potential file and of the transformation U_λ (`srg_nn`). Removed programs: deuteron benchmark, transformation back of a three-nucleon wave function at the two-nucleon level ("SRG-and-back", arXiv:2512.15454); triton test with the NN force only (`README.md` there). Induced three-nucleon force and ⁴He: `hobasis/` |
-| `hobasis/` | oscillator-basis modules and the programs `a3_tnf`, `vnn_avg`, `rho2_table` (until 7 Dec 2026 part of `rho2_ind`) of the ⁶Li chain. Removed programs: ⁴He in the Jacobi oscillator basis with NN and 3N forces evolved to λ = 1.88 fm⁻¹ (three-nucleon evolution per channel in the oscillator basis), no induced four-nucleon force; one-nucleon density (form factor and spin-orbit function) transformed back with clusters of up to three nucleons and compared with the 83 downloaded ⁴He files: evolved 3.0e-4, transformed back against bare 2.5e-4 of the largest entry (bare files divided by their norm 0.99915; 8.8e-4 as they are); E = −28.256 MeV against −28.310 MeV (`README.md` there) |
-| `directphi/` | ⁶Li solved directly for Φ₃, the standard route: tables of antisymmetric states of up to four nucleons, Lanczos solver, ρ₃(q), Φ₂, ρ₂(q), natural states with the three-nucleon SRG transformation undone. ħω = 24 MeV: E = −27.1563, −28.2550, −28.8506, −29.1988 MeV for N_max = 6, 8, 10, 12; equal to `inductiveN/` at N_max 6 and 8 (energy to all digits printed, Φ₃ and densities to 3e-10) (`README.md`, `INTERFACE.md` there) |
+| `hobasis/` | oscillator-basis modules and the programs `a3_tnf`, `vnn_avg`, `rho2_table` (until 7 Dec 2026 part of `rho2_ind`) of the ⁴He and ⁶Li chain. Removed programs: ⁴He in the Jacobi oscillator basis with NN and 3N forces evolved to λ = 1.88 fm⁻¹ (three-nucleon evolution per channel in the oscillator basis), no induced four-nucleon force; one-nucleon density (form factor and spin-orbit function) transformed back with clusters of up to three nucleons and compared with the 83 downloaded ⁴He files: evolved 3.0e-4, transformed back against bare 2.5e-4 of the largest entry (bare files divided by their norm 0.99915; 8.8e-4 as they are); E = −28.256 MeV against −28.310 MeV (`README.md` there) |
+| `directphi/` | ⁴He and ⁶Li solved for Φ₃ (3 ≤ A ≤ 7), the standard route: tables of antisymmetric states of up to four nucleons, Lanczos solver, ρ₃(q), Φ₂, ρ₂(q), natural states with the three-nucleon SRG transformation undone. ħω = 24 MeV: ⁶Li E = −27.1563, −28.2550, −28.8506, −29.1988 MeV for N_max = 6, 8, 10, 12; equal to `inductiveN/` at N_max 6 and 8 (energy to all digits printed, Φ₃ and densities to 3e-10). ⁴He E = −28.1054 MeV at N_max = 14; equal to the removed ⁴He programs (energy to all digits printed, densities to 2e-10) (`README.md`, `INTERFACE.md` there) |
 | removed: `inductiveN/` (description: `inductiveApproach/`) | General A through the wave function: antisymmetric Jacobi oscillator bases for any number of nucleons, successor chain Φ₁ → Φ₂ → Φ₃ with antisymmetric spectator clusters, densities of one, two and three nucleons. ⁶Li (J = 1⁺, T = 0), N_max = 6, ħω = 32 MeV: E = −25.4814 MeV, 2647 states, ρ₃ = 432 natural states (29 MB); run 27 s after 8 min of tables. ⁴He energy equal to `hobasis/` to all digits (`README.md` there) |
-| `tests/` | `run_tests.py`: bound states of the built-in potentials against published values, force matrix by two routes; no input files needed |
+| `tests/` | `run_tests.py`: bound states of the built-in potentials against published values, force matrix by two routes, Φ₃, Φ₂, Φ₁ of three, four and six nucleons with an oscillator force against the exact energies and form factors; no input files needed |
 | `phi/` | `phi_io.py`: file of Φ_3 (HDF5) from a wave function, readers of Φ_3 and of the earlier Φ_2 = Φ_1 files (`README.md` there) |
 | `construct/` | Fortran `constructPhi(energy, angle, Z, N, Phi [, save])` and `constructRho(energy, angle, Z, N, Phi, n, rho [, save])`, driver `construct` (`--inductive`: Φ_2 by the successor step, "gen. inductive"; default "gen. classic"); store in `~/.dens-saved` only with `save`; Lebedev–Laikov directions, `CG` and radial map of the kernel code; ³H at 60 MeV, 180°: ρ_1 to 2.1e-5, ρ_2 to 6.1e-5 of the largest value; ³He at 132 MeV, 60°: 2.8e-5, 1.2e-4 (`README.md` there) |

@@ -12,13 +12,16 @@
 !>                with nfrom = 2).  Printed: norm of Phi_2, |S Phi_2 - Phi_3|, <T> from rho_2.  Files: OUT_phi2.bin
 !>                and OUT_rhoq_n2.bin.  This needs level 4 of the tower (the table of the four spectators); without
 !>                it the levels 2 and 3 are enough.
-!> single = .true. (needs pair): Phi_1 = S^T Phi_2, S the step Phi_1 -> Phi_2, with the five spectators in the
+!> single = .true. (needs pair): Phi_1 = S^T Phi_2, S the step Phi_1 -> Phi_2.  A = 6: with the five spectators in the
 !>                product basis [antisymmetric state of four nucleons] x [nucleon] (level 5 of the tower built with
 !>                product = .true.; the table of level 5 is then the unit matrix, ../src/jtower.f90).  The amplitudes
 !>                are those of the antisymmetric spectator basis multiplied by the (isometric) table of level 5, so
 !>                every density is the same; no antisymmetric five-nucleon states are computed.  Printed: norm,
 !>                |S Phi_1 - Phi_2|, <T> from Phi_1.  Files: OUT_phi1.bin (spectator index = product states of
 !>                level 5, in the order of the rows of a level-5 block) and OUT_rhoq_n1.bin.
+!> Nuclei: 3 <= A <= 7 for rho_3; Phi_2 and Phi_1 for A <= 6 (the spectators need the tables of at most four
+!> nucleons; A - 1 = 5 spectators take the product basis).  A = 3: Phi_3 is the wave function, rho_3 does not
+!> depend on q and its moments are not written.
 !> rho3_export, rho2_from3 and tools/rhoq_to_rd.py read these files (layouts: INTERFACE.md, tools/read_rhoq.py).
 program phi3_dens
   use kinds, only: int32, int64, dp, pi
@@ -52,7 +55,7 @@ program phi3_dens
   real(dp) :: bin3, alpha, e0, ekin, tr, x, dev
   integer(int32) :: h2(2), sh(2)
   integer(int32), allocatable :: lab(:, :)
-  integer :: u, nfile, k, ks, nplaced, ic, ib, i, nn, l, nblk
+  integer :: u, nfile, k, ks, nplaced, ic, ib, i, nn, l, nblk, top
   integer(int64) :: c0, c1, rate
   call get_command_argument(1, arg)
   open (newunit=u, file=trim(arg), status='old', action='read')
@@ -66,13 +69,16 @@ program phi3_dens
   ! ---- tower: levels up to 3 (or 4 for Phi_2, and 5 as product level for Phi_1) with the isospins of the A-nucleon
   !      tower, then A for the kinematics
   if (single .and. .not. pair) error stop 'phi3_dens: single = .true. needs pair = .true. (Phi_1 = S^T Phi_2)'
-  if (single .and. ma /= 6) error stop 'phi3_dens: Phi_1 is made for A = 6 (product level 5)'
-  if (single) then
+  if (ma < 3 .or. ma > 7) error stop 'phi3_dens: A = 3 .. 7'
+  ! highest level: the three active nucleons, the A - 2 spectators of Phi_2, the A - 1 spectators of Phi_1
+  top = 3
+  if (pair) top = max(top, ma - 2)
+  if (single) top = max(top, ma - 1)
+  if (top > 5 .or. (top == 5 .and. .not. single)) error stop 'phi3_dens: Phi_2 and Phi_1 are made for A <= 6'
+  if (top == 5) then
     call tower_build(tw, 5, twoT + ma - 5, ntot, .true., product=.true.)
-  else if (pair) then
-    call tower_build(tw, 4, twoT + ma - 4, ntot, .true.)
   else
-    call tower_build(tw, 3, twoT + ma - 3, ntot, .true.)
+    call tower_build(tw, top, twoT + ma - top, ntot, .true.)
   end if
   tw%amax = ma
   call tick('tables')
@@ -182,7 +188,9 @@ program phi3_dens
     if (single) call phi1()
   end if
   ! ---- density of the three active nucleons at q /= 0
-  if (qmom .and. stream) then
+  if (qmom .and. ma == 3) then
+    write (*, '(a)') ' rho_3(q): three nucleons, no spectator; rho_3 does not depend on q (' // trim(out) // '_rho.bin)'
+  else if (qmom .and. stream) then
     call qstream(p3)
   else if (qmom) then
     call qdens(p3)
@@ -197,7 +205,7 @@ contains
     flush (6)
   end subroutine tick
 
-  !> Phi_1 = S^T Phi_2 with the product spectator basis of level 5; checks; rho_1 at q = 0 and rho_1(q)
+  !> Phi_1 = S^T Phi_2 (A = 6: with the product spectator basis of level 5); checks; rho_1 at q = 0 and rho_1(q)
   subroutine phi1()
     real(dp), allocatable :: z2(:)
     real(dp) :: tk, nrm
@@ -211,8 +219,13 @@ contains
     call vs_unpack(cx1%v, x1)
     p1 = cx1%v%ps
     nrm = phi_norm(p1)
-    write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2 (five spectators in the product basis):', p1%ns, ' sectors,', &
-      cx1%v%dim, ' amplitudes; norm - 1 =', nrm - 1.0_dp, '; largest |S Phi_1 - Phi_2|', dev
+    if (top == 5) then
+      write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2 (five spectators in the product basis):', p1%ns, &
+        ' sectors,', cx1%v%dim, ' amplitudes; norm - 1 =', nrm - 1.0_dp, '; largest |S Phi_1 - Phi_2|', dev
+    else
+      write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2:', p1%ns, ' sectors,', cx1%v%dim, &
+        ' amplitudes; norm - 1 =', nrm - 1.0_dp, '; largest |S Phi_1 - Phi_2|', dev
+    end if
     ! <T> = (A - 1)/2 hbar omega <v^2>, v: oscillator variable of the active nucleon against the spectators
     tk = 0.0_dp
     do k1 = 1, p1%ns

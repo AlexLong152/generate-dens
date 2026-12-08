@@ -6,7 +6,8 @@ module pairme
   use ho_lib, only: ho_radial, phase
   implicit none
   private
-  public :: pairop, pair_get, pair_kinetic, pair_coulomb, pair_from_file, pair_from_ufile, hb2m, pair_isospin
+  public :: pairop, pair_get, pair_kinetic, pair_oscillator, pair_coulomb, pair_from_file, pair_from_ufile, hb2m, &
+            pair_isospin
   real(dp), parameter :: hb2m = hbarc**2 / mnuc
   real(dp), parameter :: alpha_em = 1.0_dp / 137.03599_dp
 
@@ -80,6 +81,28 @@ contains
     end do
     call pair_radial_op(op, nq, m, -1, omega)
   end subroutine pair_kinetic
+
+  !> Oscillator force fac hbar omega rho^2 - v0 (rho = r / b12, conjugate to x; v0 in MeV).  hbar omega (x^2 + rho^2) / A
+  !> summed over the pairs of A nucleons is the oscillator Hamiltonian of their internal motion, with the energies
+  !> (N + 3 (A - 1) / 2) hbar omega: fac = c / A gives a nucleus with the exact ground-state energy
+  !> (N_0 + 3 (A - 1) / 2) hbar omega sqrt(c) - v0 A (A - 1) / 2.  For tests.
+  subroutine pair_oscillator(omega, nq, fac, v0, op)
+    real(dp), intent(in) :: omega, fac, v0
+    integer, intent(in) :: nq
+    type(pairop), intent(out) :: op
+    real(dp), allocatable :: m(:, :, :)
+    integer :: l, n
+    allocate (m(0:nq / 2, 0:nq / 2, 0:nq)); m = 0.0_dp
+    do l = 0, nq
+      do n = 0, nq / 2
+        m(n, n, l) = 2 * n + l + 1.5_dp - v0 / (fac * omega)
+        if (n < nq / 2) then
+          m(n + 1, n, l) = sqrt((n + 1) * (n + l + 1.5_dp)); m(n, n + 1, l) = m(n + 1, n, l)
+        end if
+      end do
+    end do
+    call pair_radial_op(op, nq, m, -1, fac * omega)
+  end subroutine pair_oscillator
 
   !> fac * alpha hbar c / r in the pair states with isospin 1
   subroutine pair_coulomb(omega, nq, fac, op)

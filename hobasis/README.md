@@ -1,7 +1,8 @@
 # hobasis
 
-The Jacobi oscillator basis and the programs of the ⁶Li chain that work in it. The folder was called `he4/`
-until 7 Dec 2026, when the ⁴He programs were removed; these are the files it holds now.
+The Jacobi oscillator basis and the programs of the ⁴He and ⁶Li chain that work in it. The folder was called
+`he4/` until 7 Dec 2026, when the ⁴He programs were removed; these are the files it holds now. ⁴He is computed
+by `../directphi` since 8 Dec 2026, which reproduces the numbers of the removed programs (`../directphi/README.md`).
 
 | file | content | used by |
 |---|---|---|

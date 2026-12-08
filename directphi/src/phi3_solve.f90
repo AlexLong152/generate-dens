@@ -1,4 +1,5 @@
-!> Ground state of A nucleons (5 <= A <= 7; run for 6Li), split 3 | A - 3, solved directly for the amplitude Phi_3.
+!> Ground state of A nucleons (3 <= A <= 7; run for 4He and 6Li), split 3 | A - 3, solved directly for the amplitude
+!> Phi_3.
 !>
 !>   phi3_solve INPUT        INPUT: namelist &run (variables below; examples in ../input)
 !>
@@ -11,6 +12,9 @@
 !> A-nucleon states, and the projector on it is  P = prod_(k>=1) (Q - Q_k)/(1 - Q_k):  A = 6: 1, 1/2, 1/6, 0 and
 !> P = Q (1 - 2Q)(1 - 6Q) / 5;  A = 5: 1, 3/8, 0;  A = 7: 1, 9/16, 1/4, 1/16.  On that space  H = C(A,3) P (h3 x 1) P,
 !> h3: three-nucleon cluster Hamiltonian of h3mod.f90 on the active triple.
+!> A = 4: one spectator; Phi_4 is the wave function, and only its channel (J, T) of the four-nucleon states is built.
+!> Q has the eigenvalues 1 and 0, P = Q.  A = 3: no spectator and no step; Phi_3 is the wave function, V the
+!> antisymmetric three-nucleon states of (J, T), Q = P = 1 and H = h3.
 !>
 !> mode = 'dense':   Q and H as matrices (applied to unit vectors): spectrum of Q, multiplicities, P^2 - P,
 !>                   lowest eigenvalues of H on the space Q = 1; also the test S^T = transpose of S.
@@ -53,7 +57,7 @@ program phi3_solve
   read (u, nml=run)
   close (u)
   if (nthreads > 0) call omp_set_num_threads(nthreads)
-  if (ma < 5 .or. ma > 7) error stop 'phi3_solve: A = 5, 6 or 7 (spectators of Phi_3 and Phi_4 in the tables of levels 1 .. 4)'
+  if (ma < 3 .or. ma > 7) error stop 'phi3_solve: A = 3 .. 7 (spectators of Phi_3 and Phi_4 in the tables of levels 0 .. 4)'
   call system_clock(c0, rate)
   call a3_set_cache(cfpdir); call tower_set_dir(towerdir)
   ! eigenvalues of Q other than 1
@@ -65,12 +69,19 @@ program phi3_solve
   write (*, '(a,i2,a,i2,a,a,a,i2,a,i3,a,f7.2,a,a)') ' A =', ma, ', J = ', twoJ, '/2', '+-'(par + 1:par + 1), ', T = ', twoT, &
     '/2, N <=', ntot, ', omega =', omega, ' MeV, mode ', trim(mode)
   ! ---- tower: levels 1 .. 4 with the isospins of the A-nucleon tower, then A for the step
-  call tower_build(tw, 4, twoT + ma - 4, ntot, .true.)
-  tw%amax = ma
+  if (ma == 3) then
+    call tower_build(tw, 3, twoT, ntot, .true.)
+  else if (ma == 4) then
+    call tower_build(tw, 4, twoT, ntot, .true., twoJ, par)
+  else
+    call tower_build(tw, 4, twoT + ma - 4, ntot, .true.)
+  end if
   nstates = 0
-  do k = 1, tw%lev(4)%nch
-    nstates = nstates + tw%lev(4)%c(k)%d
+  do k = 1, tw%lev(min(4, tw%amax))%nch
+    nstates = nstates + tw%lev(min(4, tw%amax))%c(k)%d
   end do
+  if (ma == 3) nstates = 0
+  tw%amax = ma
   call stage('tables (levels 2, 3, 4)')
   write (*, '(a,i8,a,i8,a,es9.2)') '    states: level 3', sum(tw%lev(3)%c(1:tw%lev(3)%nch)%d), ', level 4', nstates, &
     '; largest deviation of the antisymmetrisers', tower_dev
@@ -82,9 +93,15 @@ program phi3_solve
   call stage('three-nucleon Hamiltonian h3')
   ! ---- spaces
   call ctx_make(tw, twoJ, par, twoT, cx)
-  nv = cx%v%dim; nw = cx%w%dim
-  write (*, '(a,i10,a,i8,a,i10,a,i8,a)') '    dim V (Phi_3)', nv, ' (', cx%v%ps%ns, ' sectors), dim W (Phi_4)', nw, ' (', &
-    cx%w%ps%ns, ' sectors)'
+  nv = cx%v%dim; nw = 0
+  if (nv == 0) error stop 'phi3_solve: no state with these quantum numbers in the model space'
+  if (cx%step) then
+    nw = cx%w%dim
+    write (*, '(a,i10,a,i8,a,i10,a,i8,a)') '    dim V (Phi_3)', nv, ' (', cx%v%ps%ns, ' sectors), dim W (Phi_4)', nw, ' (', &
+      cx%w%ps%ns, ' sectors)'
+  else
+    write (*, '(a,i10,a,i8,a)') '    dim V (Phi_3)', nv, ' (', cx%v%ps%ns, ' sectors); three nucleons: no step, P = 1'
+  end if
   call stage('spaces V and W')
   ! ---- adjoint test with random vectors
   call random_seed(size=k)
@@ -94,33 +111,7 @@ program phi3_solve
   call random_number(x); x = x - 0.5_dp
   call random_number(y); y = y - 0.5_dp
   allocate (cx_tmp(nw))
-  call system_clock(cs)
-  call s_apply(tw, cx, x, cx_tmp)
-  call system_clock(c1); tq0 = real(c1 - cs, dp) / rate
-  x1 = dot_product(y, cx_tmp)
-  call system_clock(cs)
-  call st_apply(tw, cx, y, z)
-  call system_clock(c1); tq1 = real(c1 - cs, dp) / rate
-  x2 = dot_product(z, x)
-  write (*, '(a,2es23.15,a,es9.2)') '    <y, S x>, <S^T y, x>:', x1, x2, ', relative difference', abs(x1 - x2) / abs(x1)
-  write (*, '(a,f9.3,a,f9.3,a)') '    one application: S', tq0, ' s, S^T', tq1, ' s'
-  call stage('test of the transpose')
-  if (cache) then
-    call ctx_cache(tw, cx, x1)
-    write (*, '(a,f10.1,a)') '    coefficients of the step kept:', x1, ' MB'
-    call stage('coefficients of the step')
-    call system_clock(cs)
-    call s_apply(tw, cx, x, cx_tmp)
-    call system_clock(c1); tq0 = real(c1 - cs, dp) / rate
-    x1 = dot_product(y, cx_tmp)
-    call system_clock(cs)
-    call st_apply(tw, cx, y, z)
-    call system_clock(c1); tq1 = real(c1 - cs, dp) / rate
-    x2 = dot_product(z, x)
-    write (*, '(a,2es23.15,a,es9.2)') '    with the kept coefficients: <y, S x>, <S^T y, x>:', x1, x2, ', relative difference', &
-      abs(x1 - x2) / abs(x1)
-    write (*, '(a,f9.3,a,f9.3,a)') '    one application: S', tq0, ' s, S^T', tq1, ' s'
-  end if
+  if (cx%step) call step_tests()
   if (trim(mode) == 'dense') then
     call dense()
   else
@@ -130,6 +121,37 @@ program phi3_solve
   end if
   call stage('end')
 contains
+
+  !> <y, S x> = <S^T y, x> with random vectors, computed and (cache = .true.) with the kept coefficients
+  subroutine step_tests()
+    call system_clock(cs)
+    call s_apply(tw, cx, x, cx_tmp)
+    call system_clock(c1); tq0 = real(c1 - cs, dp) / rate
+    x1 = dot_product(y, cx_tmp)
+    call system_clock(cs)
+    call st_apply(tw, cx, y, z)
+    call system_clock(c1); tq1 = real(c1 - cs, dp) / rate
+    x2 = dot_product(z, x)
+    write (*, '(a,2es23.15,a,es9.2)') '    <y, S x>, <S^T y, x>:', x1, x2, ', relative difference', abs(x1 - x2) / abs(x1)
+    write (*, '(a,f9.3,a,f9.3,a)') '    one application: S', tq0, ' s, S^T', tq1, ' s'
+    call stage('test of the transpose')
+    if (cache) then
+      call ctx_cache(tw, cx, x1)
+      write (*, '(a,f10.1,a)') '    coefficients of the step kept:', x1, ' MB'
+      call stage('coefficients of the step')
+      call system_clock(cs)
+      call s_apply(tw, cx, x, cx_tmp)
+      call system_clock(c1); tq0 = real(c1 - cs, dp) / rate
+      x1 = dot_product(y, cx_tmp)
+      call system_clock(cs)
+      call st_apply(tw, cx, y, z)
+      call system_clock(c1); tq1 = real(c1 - cs, dp) / rate
+      x2 = dot_product(z, x)
+      write (*, '(a,2es23.15,a,es9.2)') '    with the kept coefficients: <y, S x>, <S^T y, x>:', x1, x2, ', relative difference', &
+        abs(x1 - x2) / abs(x1)
+      write (*, '(a,f9.3,a,f9.3,a)') '    one application: S', tq0, ' s, S^T', tq1, ' s'
+    end if
+  end subroutine step_tests
 
   subroutine stage(name)
     character(*), intent(in) :: name
@@ -158,10 +180,13 @@ contains
     close (uu)
   end function vmem
 
-  !> y = Q x = S^T S x
+  !> y = Q x = S^T S x  (A = 3: Q = 1)
   subroutine q_apply(xin, xout)
     real(dp), intent(in) :: xin(:)
     real(dp), intent(out) :: xout(:)
+    if (.not. cx%step) then
+      xout = xin; return
+    end if
     call s_apply(tw, cx, xin, cx_tmp)
     call st_apply(tw, cx, cx_tmp, xout)
   end subroutine q_apply
@@ -188,6 +213,24 @@ contains
     integer :: i, j, mult(4), nq1, n, kk, nt
     integer(i8) :: i8a
     n = int(nv)
+    if (.not. cx%step) then
+      ! three nucleons: V is the space of the nucleus and H = h3
+      allocate (hm(n, n), e(n), we(n))
+      do i = 1, n
+        e = 0.0_dp; e(i) = 1.0_dp
+        call h_apply(tw, cx, h3, fac, e, hm(:, i))
+      end do
+      write (*, '(a,es9.2)') '    |H - H^T|:', maxval(abs(hm - transpose(hm)))
+      hm = 0.5_dp * (hm + transpose(hm))
+      call symeig(hm, we)
+      write (*, '(a,i7,a,3f16.8)') '    H = h3 on V (dimension', n, '): lowest', we(1:min(3, n))
+      if (eref /= 0.0_dp) write (*, '(a,f14.8,a,es9.2)') '    reference', eref, ', difference', we(1) - eref
+      phi = hm(:, 1); e0 = we(1)
+      call stage('dense: eigenvalues')
+      if (len_trim(refphi) > 0) call compare(phi)
+      call write_phi(phi)
+      return
+    end if
     allocate (qm(n, n), hm(n, n), e(n), f(nw), sm(nw, n))
     do i = 1, n
       e = 0.0_dp; e(i) = 1.0_dp

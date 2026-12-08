@@ -1,9 +1,13 @@
 # directphi: the ground state solved for the amplitude Φ_n
 
-The standard route of this repository to the amplitudes and densities of ⁶Li. `phi3_solve` finds the ground state
-(J = 1⁺, T = 0) as the amplitude Φ₃(a | s, n_r l_r) with three active nucleons, without building the six-nucleon
-basis or Hamiltonian; `phi3_dens` then gives ρ₃(q), Φ₂ = SᵀΦ₃, ρ₂(q), Φ₁ = SᵀΦ₂ and ρ₁(q). Only Φ₃ is solved for;
-the other amplitudes are one transposed step each. The idea and its algebra are in `IDEA.md`.
+The standard route of this repository to the amplitudes and densities of ⁴He and ⁶Li. `phi3_solve` finds the
+ground state as the amplitude Φ₃(a | s, n_r l_r) with three active nucleons, without building the basis or the
+Hamiltonian of the A nucleons; `phi3_dens` then gives ρ₃(q), Φ₂ = SᵀΦ₃, ρ₂(q), Φ₁ = SᵀΦ₂ and ρ₁(q). Only Φ₃ is
+solved for; the other amplitudes are one transposed step each. The idea and its algebra are in `IDEA.md`.
+
+The folder was written for ⁶Li (J = 1⁺, T = 0), and most of this file is the record of that work. Since 8 Dec 2026
+the programs take 3 ≤ A ≤ 7 (Φ₂ and Φ₁: A ≤ 6); the section "⁴He and three nucleons" has what changed and the
+checks.
 
 The route it replaced on 5 Dec 2026 goes through the wave function of all six nucleons and the chain
 Φ₁ → Φ₂ → Φ₃. It is called the inductive route below and is the reference for the tests here. Its code
@@ -31,7 +35,7 @@ made with them.
 | `src/phiamp.f90` | the amplitudes Φ_n: type, layout of the sectors, norm |
 | `src/step3.f90` | the step Φ_n → Φ_{n+1} and its transpose, in parallel, with the coefficients kept |
 | `src/clusterdens.f90` | ρ_n at q = 0 |
-| `src/phi3_solve.f90` | the solver for Φ₃ (A = 5, 6, 7; run for ⁶Li) |
+| `src/phi3_solve.f90` | the solver for Φ₃ (3 ≤ A ≤ 7; run for ⁴He and ⁶Li) |
 | `src/rhoq.f90`, `src/rhoq_stream.f90` | ρ_n(q) for all q as q-independent moments; the same written one channel after the other |
 | `src/phi3_dens.f90` | ρ₃, ρ₃(q), Φ₂, ρ₂(q), Φ₁ and ρ₁(q) from a Φ₃ file |
 | `src/rho3_export.f90` | natural states of ρ₃ with the SRG transformation undone, ρ₃(q) between them (files of `INTERFACE.md`) |
@@ -65,8 +69,8 @@ oscillator basis and the programs `a3_tnf` and `rho2_table` of `../hobasis`.
   antisymmetric in the active nucleons and in the spectators, Q = (1 − X/(A − n))/(n + 1), with X the sum of the
   exchanges of an active nucleon and a spectator. X is fixed on each representation [2^k 1^(A−2k)] of S_A that occurs,
   and k = 0 is the antisymmetric one. P = ∏_(k≥1) (Q − Q_k)/(1 − Q_k), H = C(A, 3) P (h₃ ⊗ 1) P. `phi3_solve` takes
-  A = 5, 6, 7 (spectators of Φ₃ and Φ₄ in the tables of levels 1–4); A = 5: Q_k = 1, 3/8, 0; A = 7: 1, 9/16, 1/4,
-  1/16.
+  3 ≤ A ≤ 7 (spectators of Φ₃ and Φ₄ in the tables of levels 0–4); A = 3: no spectator and no step, P = 1, H = h₃;
+  A = 4: Q_k = 1, 0, so P = Q; A = 5: Q_k = 1, 3/8, 0; A = 7: 1, 9/16, 1/4, 1/16.
 - **mode = 'dense'.** S, Q and 20 h₃ ⊗ 1 are applied to unit vectors to give matrices. The program then prints:
   - the spectrum of Q, with the multiplicities of 0, 1/6, 1/2, 1;
   - P² − P and the trace of P;
@@ -87,6 +91,7 @@ route; `sstep` without the step is now `clusterdens`.
 
     make
     python3 ../generateDens.py phi 6Li --Nmax 8      # writes the namelists and runs phi3_solve and phi3_dens
+    python3 ../generateDens.py phi 4He --Nmax 14     # the same for ⁴He
     ./phi3_solve NAMELIST                             # by hand
 
 `generateDens.py` keeps its namelists and logs in `6Li-output/work/<parameters>/` (`solve.nml`, `dens12.nml`,
@@ -100,7 +105,7 @@ Namelist `&run`:
 | `ma`, `twoJ`, `par`, `twoT` | the nucleus |
 | `ntot` | N cut |
 | `omega`, `wcoul` | oscillator energy in MeV; weight of the Coulomb force in the isospin-1 pairs (1/3 for T = 0) |
-| `fpot` | NN potential in the oscillator basis (`../hobasis/output/vnn_sms450_fine_4He_srg1.88.bin`) |
+| `fpot` | NN potential on the fine momentum mesh, charge-averaged and evolved (`../hobasis/output/vnn_sms450_fine_4He_srg1.88.bin`; the name is historical, the file is the average for T = 0). `oscillator`, `oscillator:C` or `oscillator:C:V0`: no file, the pair force C ħω ρ²/A − V0 of the tests, for which E = (N₀ + 3(A − 1)/2) ħω √C − V0 A(A − 1)/2 |
 | `srg1`, `srg3` | prefixes of the three-nucleon SRG files for T₃ = 1/2 and 3/2 (`output/om24/srg3_T1`, `output/om24/srg3_T3`, written by `run_srg_om.sh`) |
 | `cfpdir`, `towerdir` | caches of the three- and four-nucleon tables, `output/cfp` and `output/tower`. Never a tower folder of `../inductiveN/output`: the five-nucleon tables there refer to their own four-nucleon states |
 | `out` | prefix of the output files |
@@ -392,6 +397,69 @@ the integral was wrong by 2e-11 at n = n′ = 6, 2.5e-6 at 10, 1e-4 at 12 and by
 The sums are now done with `real(qp)` (33 digits), and the routine stops if that would not be enough. Its values
 agree with a quadrature in 50 digits to 1e-16 at s = 0.31 and to 6e-13 at s = 2 for n, n′ ≤ 18 and l ≤ 36.
 
+## ⁴He and three nucleons (8 Dec 2026)
+
+The algebra holds for every A, and three places in the code assumed at least two spectators:
+
+- **Tower.** `tower_build` now has a level 0 (no nucleon: one state with J = 0, T = 0, N = 0) and builds level 1 as
+  [level 0] × [nucleon with n = 0, l = 0, j = 1/2], one row with the coefficient 1. A spectator level of one or of
+  no nucleon is then a level like every other, and the step that turns the last spectator into an active nucleon
+  (cos β = 0) needs no special case. For A = 4 only the channel (J, T) of the nucleus is built at level 4.
+- **Amplitudes.** `phi_alloc`: without a spectator (n = A) the relative motion has n_r = l_r = 0.
+- **Step.** `ctx_make` sets `step = .false.` when Φ_n has no spectator; `phi3_solve` then uses P = 1, and in the
+  mode `dense` diagonalises h₃ on V.
+
+`phi3_dens` builds the spectator levels the request needs (A − 2 for Φ₂, A − 1 for Φ₁; the five spectators of ⁶Li
+stay in the product basis) and takes A ≤ 6 for Φ₂ and Φ₁. `run_rho2.sh` has the direction of q as a setting
+(`QDIR`): the downloaded ⁶Li files take q opposite to the ⁴He, ³He and ³H files. The ⁶Li results did not change:
+the files of the runs before and after are identical at one thread (`../VALIDATION.md`).
+
+⁴He, J = 0⁺, T = 0, ħω = 24 MeV, forces as for ⁶Li (the same SRG files):
+
+| N ≤ (N_max) | 8 | 10 | 12 | 14 | 16 |
+|---|---|---|---|---|---|
+| E (MeV) | −28.0725818 | −28.0966429 | −28.1033162 | −28.1054117 | −28.1062984 |
+
+Checks against the ⁴He programs that were removed on 7 Dec 2026 (`../hobasis/README.md`; four-nucleon wave
+function in the antisymmetric basis, a different code):
+
+- NN force only, mode `dense`, N ≤ 0, 2, 4, 6, 8: lowest eigenvalues −24.59975870, −27.07413035, −29.38932068,
+  −29.73953447, −29.81935630 MeV and the excited states as in the log of that code. Q has the eigenvalues 0 and 1
+  only (to 7e-15), and the multiplicity of 1 is the number of antisymmetric four-nucleon states (1, 5, 20, 64, 167).
+- With the three-nucleon SRG files: E = −28.1033161853 (N ≤ 12) and −28.1062984006 (N ≤ 16) at ħω = 24 MeV,
+  −28.2314677922 (N ≤ 12) and −28.2559968130 MeV (N ≤ 20) at ħω = 32 MeV; the old code gives the same eight
+  decimals it prints. ⟨T⟩ from ρ₃, ρ₂ and Φ₁ agree, and F₃(q) = F₁(q/3).
+- Two-nucleon density at 133 MeV, 60° (ħω = 32 MeV, N ≤ 12, both codes with the same folder of three-nucleon
+  blocks): evolved density and pair term to 1.7e-10 of 2.8; three-nucleon term for pair j ≤ 2 to 1.6e-10 of 2.6.
+  The old code undid the transformation for pair j ≤ 5; `run_rho2.sh` does it for j ≤ 2 as for ⁶Li, and the
+  entries with j ≥ 3 carry the pair term only. This changes them by at most 1.4e-4 (the largest entry with j = 3
+  is 5.9e-4, the largest of the file 2.57).
+  The old code integrates on a mesh. With the sums of `radpoly` in double precision (section above) the
+  three-nucleon term differed from it by 2.3e-5, which is how that loss of accuracy was found; the density file
+  of ⁴He changes by 4.6e-5 of 2.57 with the correction.
+- Three nucleons (J = 1/2⁺, T = 1/2) with the same forces, N ≤ 12: `dense` and `lanczos` give −8.3664752 MeV;
+  |SΦ₂ − Φ₃| = 3e-15; ⟨T⟩ = 27.674925 MeV from ρ₃, ρ₂ and Φ₁; F₂(q) = F₁(q/2).
+- Oscillator force (`fpot = 'oscillator'`), A = 3, 4, 5, 6: energies (N₀ + 3(A − 1)/2) ħω to all digits; A = 3
+  and 4: form factors exp(−(A − n) q² b²/(4 A n)) of Φ₃, Φ₂ and Φ₁ to 5e-11 (`../tests/run_tests.py` has A = 3, 4
+  and 6, and the Lanczos iteration for A = 4 with a force that mixes the shells).
+
+Cost for ⁴He (16 threads, from empty tables of four-nucleon states; wall time, peak memory):
+
+| N ≤ | Φ₃ | Φ₂, Φ₁, moments of ρ₁(q), ρ₂(q) | moments of ρ₃(q) | natural states | density file after them |
+|---|---|---|---|---|---|
+| 8 | 0.2 s, 0.06 GB | 0.3 s | 0.3 s, 0.06 GB on disk | 1.4 s | 10 s, 1.8 GB |
+| 10 | 0.3 s, 0.08 GB | 0.5 s | 1.1 s, 0.45 GB | 1.5 s | 10 s |
+| 12 | 0.6 s, 0.11 GB | 1.1 s | 4.4 s, 2.5 GB | 2.4 s | 10 s |
+| 14 | 1.2 s, 0.23 GB | 2.7 s | 17 s, 11.1 GB (1.2 GB of memory) | 5.8 s | 11 s |
+| 16 | 2.6 s, 0.52 GB | 7 s | about 50 GB (extrapolated) | | |
+| 18 | 6.5 s, 1.1 GB | 18 s | | | |
+| 20 | 17 s, 2.4 GB | 47 s, 2.1 GB | more than 400 GB (stopped) | | |
+
+E = −28.1066693 MeV at N ≤ 18 and −28.1068213 MeV at N ≤ 20. The density file is limited by the moments of ρ₃(q)
+in the basis of the tower, which `rho3_export` reads, as for ⁶Li ("What limits the next N cut"); of the 10 s per
+file, 6 s are `rho2_from3`, whose third-nucleon space (N ≤ 36) does not depend on the N cut. The moments of ρ₃(q) at
+N ≤ 14 took 15 s with the sums of `radpoly` in double precision.
+
 ## What limits the next N cut
 
 N ≤ 14 (N_max 12) fits: the four-nucleon tables take 20.3 GB in memory and the moments of ρ₃(q) in the basis of the
@@ -411,10 +479,10 @@ Ways around, not tried:
 
 ## What is not done
 
-- Only the ground state, and only ⁶Li (J = 1⁺, T = 0). Excited states need a block Lanczos or deflation (the dense
-  test gives the three lowest at N ≤ 6).
+- Only the ground state, and only nuclei with T = 0 (⁴He, ⁶Li): the charge average of the forces is exact there.
+  Excited states need a block Lanczos or deflation (the dense test gives the three lowest at N ≤ 6).
 - Φ₁ in the antisymmetric basis of the five spectators (it would need their table, 16 GB at N ≤ 10 on the
-  inductive route); the product basis gives the same densities. Φ₁ is made for A = 6 only.
+  inductive route); the product basis gives the same densities. Φ₂ and Φ₁ are made for A ≤ 6.
 - No three-nucleon Compton run on the N ≤ 12 and N ≤ 14 densities; the filed natural states and moments are its
   input.
 - The multiplicity test (Q = 1 eigenspace = number of ⁶Li states) is dense, so it was made at N ≤ 6 only. At N ≤ 8

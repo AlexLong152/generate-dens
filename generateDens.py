@@ -22,7 +22,7 @@ nucleus, model space and interaction ('phi') and stored; every density at every 
 stored Phi ('density').  Without --Nmax, 'density' takes the stored Phi with the largest N_max.  If there is none,
 it proposes the largest N_max that fits into the free memory of this computer and asks before it starts.
 
-Target folders.  '{nucName}' stands for the nucleus (3H, 3He, 6Li); a relative path starts at this folder.
+Target folders.  '{nucName}' stands for the nucleus (3H, 3He, 4He, 6Li); a relative path starts at this folder.
     PHI_DIR      default ./{nucName}-output            6Li-output/phi-N_max=8-omegaH=24-lambdaSRG=1.880-LambdaCut=450.h5
     DENSITY_DIR  default ./{nucName}-output/densities  6Li-output/densities/twobody-6Li.060MeV-125deg. ... .h5
 Namelists, logs and the files of the programs are in PHI_DIR/work/<parameters>/ (a cache: it is filled again from the
@@ -33,26 +33,33 @@ A stored Phi is one HDF5 file (h5dump -A, h5py, or 'show'):
     /parameters   nucleus, quantum numbers, model space, interaction (files with their sha256), SRG, tables used
     /result       energy, binding energy, kinetic energy, residual, dimensions, memory, time
     /provenance   date, computer, threads, compiler, revision of this repository, command
-    /files        the amplitudes exactly as the programs wrote them (6Li: phi3.bin, phi2.bin, phi1.bin; 3He, 3H:
-                  wavefunction.wf, next to the arrays psi, p12, p3, ... of phi/phi_io.py)
+    /files        the amplitudes exactly as the programs wrote them (4He, 6Li: phi3.bin, phi2.bin, phi1.bin; 3He,
+                  3H: wavefunction.wf, next to the arrays psi, p12, p3, ... of phi/phi_io.py)
     /text         inputs and logs of the programs
 A density file carries the parameters of its Phi and its own kinematics: as the attribute 'generateDens' of an HDF5
 file, as FILE.json next to a file in another format.
 
+One method for every nucleus: Phi_3 is solved for, Phi_2 and Phi_1 follow from it, and each density from its Phi.
+The table NUCLEI of this script says how Phi_3 is obtained and, with that, whether the forces are evolved by the SRG:
+    3He, 3H   three nucleons: Phi_3 is the wave function, from the Faddeev equation in momentum space with the bare
+              forces (faddeev/, construct/).  No SRG is needed.
+    4He, 6Li  lowest eigenvector of C(A,3) P (h_3 x 1) P in the Jacobi oscillator basis (directphi/), with the forces
+              evolved by the SRG to lambda = 1.88 fm^-1; the transformation is undone in the density files.
+
 phi NUCLEUS
-    6Li      direct solution for Phi_3 (directphi/): [--Nmax N] [--omega 24]; Phi_2 and Phi_1 follow from Phi_3.
-             lambda_SRG = 1.88 fm^-1 and the N2LO three-nucleon force (Lambda = 450 MeV) are fixed by the codes.
-    3He, 3H  Faddeev wave function (faddeev/, = Phi_3): [--set fit|pub] (constant c_E of the three-nucleon force).
+    4He, 6Li [--Nmax N] [--omega 24]; Phi_2 and Phi_1 follow from Phi_3.  lambda_SRG = 1.88 fm^-1 and the N2LO
+             three-nucleon force (Lambda = 450 MeV) are fixed by the codes.
+    3He, 3H  [--set fit|pub] (constant c_E of the three-nucleon force).
     --potential FILE [--label NAME]   NN potential to use instead of the SMS N4LO+ (450 MeV) table made by nn/:
-             a file in the format of SPEC.md Sec. 3, for 6Li on the mesh radial_mesh(200, 48, 5, 10, 36), for 3He
-             and 3H on nn/data/mesh_44_20_1_7_35.dat.  Everything derived from it is kept apart (folder named by
-             the sha256 of the file).  NAME replaces 'LambdaCut=450' in the file names (default: name of FILE).
-             The same can be set for good in local.env: NN_POTENTIAL_FINE=..., NN_POTENTIAL_FADDEEV=...
+             a file in the format of SPEC.md Sec. 3, for 4He and 6Li on the mesh radial_mesh(200, 48, 5, 10, 36),
+             for 3He and 3H on nn/data/mesh_44_20_1_7_35.dat.  Everything derived from it is kept apart (folder
+             named by the sha256 of the file).  NAME replaces 'LambdaCut=450' in the file names (default: name of
+             FILE).  The same can be set for good in local.env: NN_POTENTIAL_FINE=..., NN_POTENTIAL_FADDEEV=...
 density NUCLEUS
-    6Li      moments of rho_1(q) and rho_2(q) (they hold every momentum transfer); --rho3: moments of rho_3(q)
-             (29 GB at N_max 10); --angles TH ...: two-nucleon density file at --energy (default 60 MeV) and each
-             angle in the layout of the downloaded files (needs the downloaded 6Li file of that energy and angle
-             as a template).
+    4He, 6Li moments of rho_1(q) and rho_2(q) (they hold every momentum transfer); --rho3: moments of rho_3(q)
+             (6Li: 29 GB at N_max 10; 4He: 11 GB at N_max 14); --angles TH ...: two-nucleon density file at
+             --energy (6Li: default 60 MeV) and each angle in the layout of the downloaded files (needs the
+             downloaded file of the nucleus at that energy and angle as a template).
     3He, 3H  --energy E --angles TH ... [--n 1 2]: rho_1 (and rho_2) of construct/ in its own format.
     [--Nmax N] [--omega W] [--set S] [--phi FILE] choose the stored Phi.
 Common: --threads N, --yes (no questions), --force (repeat steps although their output exists).
@@ -73,29 +80,50 @@ import time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENV = os.path.join(ROOT, 'local.env')
 VENV = os.path.join(ROOT, '.venv')
-# Nuclei of the Faddeev chain (faddeev/, construct/): number of protons
-FADDEEV = {'3H': 1, '3He': 2}
-# Nuclei of the direct solution (directphi/): ground state, prefix of the work files, the downloaded density file
-# whose layout a two-nucleon density takes, and the cost of Phi_3 with its tables (peak memory in GB and wall time,
-# measured with 16 threads up to 'measured', directphi/README.md; beyond it an extrapolation).
-# The chain averages the charge dependence of the forces over the pairs, which is exact for T = 0; phi3_solve takes
-# 5 <= A <= 7 and phi3_dens makes Phi_1 for A = 6.  A further nucleus within these limits is a further entry.
-DIRECT = {
-    '6Li': dict(A=6, Z=3, twoJ=2, parity=0, twoT=0, prefix='li6',
-                template='chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18',
+# The nuclei: ground state and the way Phi_3 is obtained ('solver').  Phi_2, Phi_1 and the densities follow from
+# Phi_3 for every nucleus.
+#   faddeev     A = 3.  Phi_3 is the wave function of the Faddeev equation in momentum space (faddeev/); construct/
+#               makes Phi_2, Phi_1 and the densities.  The bare forces are used: no SRG is needed.
+#   oscillator  A >= 4.  Phi_3 is the lowest eigenvector of C(A,3) P (h_3 x 1) P in the Jacobi oscillator basis
+#               (directphi/), with the forces evolved by the SRG (SRG_LAMBDA); the transformation is undone in the
+#               density files.  The chain averages the charge dependence of the forces over the pairs, which is exact
+#               for T = 0.  phi3_solve takes 3 <= A <= 7 and phi3_dens makes Phi_2 and Phi_1 for A <= 6: a further
+#               nucleus with T = 0 within these limits is a further entry.
+# Entries of an oscillator nucleus: prefix of the work files; 'template' and 'qdir': the downloaded two-nucleon
+# density file whose layout a density file takes and the direction of q in those files (directphi/run_rho2.sh);
+# 'energy': photon energy in MeV if --energy is not given; 'cost': peak memory in GB and wall time of Phi_3 with its
+# tables for N_max (16 threads, measured up to 'measured', directphi/README.md; beyond it an extrapolation); 'rho3':
+# size in GB of the moments of rho_3(q) for N_max, which a density file needs on disk during the run; 'suggest': the
+# largest N_max that is proposed.
+SRG_LAMBDA = 1.88
+NUCLEI = {
+    '3H': dict(A=3, Z=1, twoJ=1, parity=0, twoT=1, solver='faddeev'),
+    '3He': dict(A=3, Z=2, twoJ=1, parity=0, twoT=1, solver='faddeev'),
+    '4He': dict(A=4, Z=2, twoJ=0, parity=0, twoT=0, solver='oscillator', prefix='he4',
+                template='chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG0.000setNtotmax00omegaH00', qdir=1, energy=None,
+                cost={8: (0.1, '1 s'), 10: (0.1, '1 s'), 12: (0.1, '2 s'), 14: (0.2, '4 s'), 16: (0.5, '10 s'),
+                      18: (1.1, '25 s'), 20: (2.4, '1 min')}, measured=20,
+                rho3={8: 0.06, 10: 0.45, 12: 2.5, 14: 11.1}, suggest=14),
+    '6Li': dict(A=6, Z=3, twoJ=2, parity=0, twoT=0, solver='oscillator', prefix='li6',
+                template='chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18', qdir=-1, energy=60,
                 cost={2: (0.1, '1 s'), 4: (0.2, '1 s'), 6: (0.6, '2 s'), 8: (1.8, '1 min'), 10: (5.8, '4 min'),
-                      12: (26.5, '26 min'), 14: (100.0, '3.5 h')}, measured=12),
+                      12: (26.5, '26 min'), 14: (100.0, '3.5 h')}, measured=12,
+                rho3={6: 0.7, 8: 5.1, 10: 29.3, 12: 131.0}, suggest=12),
 }
-NUCLEI = tuple(FADDEEV) + tuple(DIRECT)
+
+
+def oscillator(nuc):
+    """True for a nucleus whose Phi_3 is solved for in the oscillator basis with evolved forces."""
+    return NUCLEI[nuc]['solver'] == 'oscillator'
 TARGETS = {'PHI_DIR': './{nucName}-output', 'DENSITY_DIR': './{nucName}-output/densities'}
 MODULES = ('numpy', 'scipy', 'sympy', 'h5py', 'hdf5plugin', 'f90nml')
 MANTLE_FILES = ('common-densities/density-modules/clebsch.F', 'common-densities/LebedevLaikov.f')
 # folder, make targets (one list per call of make), programs that prove the build
 BUILD = (
-    # 3He, 3H: Faddeev equation with the three-nucleon force of tnf/; densities (construct compiles ../dens with it)
+    # A = 3: Faddeev equation with the three-nucleon force of tnf/; densities (construct compiles ../dens with it)
     ('faddeev', [['OBJ_DIR=build_tnf', 'SUFFIX=_tnf', 'TNF_SRC=../tnf/src/tnf_mod.f90', 'fad3n_tnf']], ['fad3n_tnf']),
     ('construct', [[]], ['construct']),
-    # 6Li: SRG of the NN potential, oscillator basis and three-nucleon force, direct solution
+    # A >= 4: SRG of the NN potential, oscillator basis and three-nucleon force, solution for Phi_3
     ('srg', [[]], ['srg_nn']),
     ('hobasis', [[]], ['a3_tnf', 'vnn_avg', 'rho2_table']),
     ('directphi', [[]], ['phi3_solve', 'phi3_dens', 'rho3_export', 'rho2_from3', 'a3_srg_t']),
@@ -395,7 +423,7 @@ def setup(yes=False):
     else:
         s.pop('DENSITIES_ROOT', None)
 
-    print('\nTarget folders ({nucName} = 3H, 3He, 6Li; a relative path starts at this folder)')
+    print('\nTarget folders ({nucName} = %s; a relative path starts at this folder)' % ', '.join(NUCLEI))
     for key, text in (('PHI_DIR', 'Amplitudes Phi'), ('DENSITY_DIR', 'Densities')):
         default = TARGETS[key]
         v = ask(text, old.get(key, default), yes) or default
@@ -729,9 +757,9 @@ def free_memory():
         return 0.0
 
 
-def direct_cost(nuc, nmax):
-    """Memory (GB) and time of Phi_3 for a nucleus of the direct solution."""
-    cost = DIRECT[nuc]['cost']
+def oscillator_cost(nuc, nmax):
+    """Memory (GB) and time of Phi_3 for a nucleus solved in the oscillator basis."""
+    cost = NUCLEI[nuc]['cost']
     if nmax in cost:
         return cost[nmax]
     top = max(cost)
@@ -740,11 +768,24 @@ def direct_cost(nuc, nmax):
     return cost[min(k for k in cost if k >= nmax)]
 
 
-def direct_suggest(nuc):
+def oscillator_suggest(nuc):
     """Largest N_max with a measured cost that fits into the free memory."""
-    cost, free = DIRECT[nuc]['cost'], free_memory()
-    fit = [n for n in sorted(cost) if cost[n][0] <= 0.8 * free and n <= DIRECT[nuc]['measured']]
+    cost, free = NUCLEI[nuc]['cost'], free_memory()
+    fit = [n for n in sorted(cost) if cost[n][0] <= 0.8 * free and n <= min(NUCLEI[nuc]['measured'], NUCLEI[nuc]['suggest'])]
     return (fit[-1] if fit else min(cost)), free
+
+
+def rho3_size(nuc, nmax):
+    """Size in GB of the moments of rho_3(q): measured, or extrapolated with the growth of the last two values."""
+    known = NUCLEI[nuc]['rho3']
+    if nmax in known:
+        return known[nmax]
+    lo, hi = sorted(known)[-2:]
+    if nmax < min(known):
+        return known[min(known)]
+    if nmax < hi:
+        return known[min(k for k in known if k >= nmax)]
+    return known[hi] * (known[hi] / known[lo]) ** ((nmax - hi) / float(hi - lo))
 
 
 def quanta0(a):
@@ -762,12 +803,12 @@ def offer_phi(s, a, reason):
     if reason:
         print('Calculation of Phi is required to generate densities. No Phi values for %s%s found in %s.'
               % (nuc, reason if isinstance(reason, str) else '', folder))
-    if nuc in DIRECT:
+    if oscillator(nuc):
         if a.Nmax is None:
-            a.Nmax, free = direct_suggest(nuc)
+            a.Nmax, free = oscillator_suggest(nuc)
         else:
             free = free_memory()
-        ram, t = direct_cost(nuc, a.Nmax)
+        ram, t = oscillator_cost(nuc, a.Nmax)
         q = 'Create Phi with N_max = %d now? Estimated %.1f GB of memory (%.0f GB free here) and about %s.' % (a.Nmax, ram, free, t)
         if ram > free:
             q = 'N_max = %d needs about %.0f GB of memory, more than the %.0f GB free here. Start anyway?' % (a.Nmax, ram, free)
@@ -781,8 +822,8 @@ def offer_phi(s, a, reason):
     return False
 
 
-# ---------------------------------------------------------------------------------------------------- direct solution
-def direct_inputs(s, env, om, user, label):
+# ---------------------------------------------------------------------------- A >= 4: oscillator basis, evolved forces
+def oscillator_inputs(s, env, om, user, label):
     """NN potential (bare on the fine mesh, charge average, SRG) and three-nucleon SRG files; made if missing.
     user: potential file given by the user, None for the table made by nn/."""
     py, d, hob = s['PYTHON'], os.path.join(ROOT, 'directphi'), os.path.join(ROOT, 'hobasis')
@@ -825,8 +866,8 @@ def direct_inputs(s, env, om, user, label):
     return dict(bare=bare, avg=avg, evo=evo, u=u, srgdir=srgdir, srg=srg, label=label, desc=desc, lam=lam, user=bool(user))
 
 
-def direct_namelists(nuc, w, pre, nt, omega, inp):
-    n = DIRECT[nuc]
+def oscillator_namelists(nuc, w, pre, nt, omega, inp):
+    n = NUCLEI[nuc]
     # wcoul: share of the proton pairs among the pairs with isospin 1 (T = 0)
     common = ("ma=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%s, wcoul=0.3333333333333333,\n fpot='%s',\n srg1='%s',\n"
               " srg3='%s',\n cfpdir='output/cfp', towerdir='output/tower'" %
@@ -851,24 +892,25 @@ def found(pattern, text, cast=float, last=True):
     return tuple(cast(x) for x in m) if isinstance(m, tuple) else cast(m)
 
 
-def direct_phi(s, a):
-    """Phi_3 by the direct solution, Phi_2 and Phi_1 from it; returns the path of the stored Phi."""
+def oscillator_phi(s, a):
+    """Phi_3 solved for in the oscillator basis, Phi_2 and Phi_1 from it; returns the path of the stored Phi."""
     need_built('srg', 'hobasis', 'directphi')
     env, d = run_env(s), os.path.join(ROOT, 'directphi')
-    nuc, n = a.nucleus, DIRECT[a.nucleus]
+    nuc, n = a.nucleus, NUCLEI[a.nucleus]
     om, nt = '%g' % a.omega, a.Nmax + quanta0(n['A'])  # the codes count N <= N_max + quanta of the lowest configuration
     if a.Nmax < 0 or (nt - n['parity']) % 2:
         sys.exit('N_max of the %s ground state is %s and not negative.' % (nuc, 'odd' if (quanta0(n['A']) - n['parity']) % 2 else 'even'))
     print('%s, N_max = %d, hbar omega = %s MeV, %s threads' % (nuc, a.Nmax, om, env['OMP_NUM_THREADS']))
-    inp = direct_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label)
-    stem = 'N_max=%d-omegaH=%s-lambdaSRG=1.880-%s' % (a.Nmax, om, inp['label'] if not inp['user'] else 'potential=' + inp['label'])
+    inp = oscillator_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label)
+    stem = 'N_max=%d-omegaH=%s-lambdaSRG=%.3f-%s' % (a.Nmax, om, SRG_LAMBDA,
+                                                     inp['label'] if not inp['user'] else 'potential=' + inp['label'])
     nd = target(s, 'PHI_DIR', nuc)
     rec, w = os.path.join(nd, 'phi-%s.h5' % stem), os.path.join(nd, 'work', stem)
     pre = os.path.join(w, n['prefix'])
     if os.path.exists(rec) and not a.force:
         print('  stored Phi exists: %s' % rel(rec))
         return rec
-    direct_namelists(nuc, w, pre, nt, a.omega, inp)
+    oscillator_namelists(nuc, w, pre, nt, a.omega, inp)
     cfp = os.path.join(d, 'output', 'cfp')
     step('Phi_3', ['./phi3_solve', os.path.join(w, 'solve.nml')], d, os.path.join(w, 'solve.log'), [pre + '_phi.bin'], env, a.force)
     step('Phi_2, Phi_1', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
@@ -892,7 +934,7 @@ def direct_phi(s, a):
         ('nn_potential_file', rel(inp['bare'])), ('nn_potential_sha256', sha256(inp['bare'])),
         ('nn_charge_average', 'np, pp, nn with weights 1/3 (hobasis/vnn_avg)'), ('coulomb_weight', 1.0 / 3.0),
         ('three_nucleon_force', 'N2LO, Lambda = 450 MeV, c1 = -1.23, c3 = -4.65, c4 = 3.28, cD = 0.8918, cE = -0.38595 (hobasis/a3_tnf)'),
-        ('lambda_SRG_fm^-1', 1.88),
+        ('lambda_SRG_fm^-1', SRG_LAMBDA),
         ('srg', 'NN force evolved in the two-nucleon space (srg/srg_nn), NN + 3N forces in the three-nucleon space (directphi/a3_srg_t)'),
         ('nn_potential_evolved_file', rel(inp['evo'])), ('nn_transformation_file', rel(inp['u'])),
         ('srg_files_folder', rel(inp['srgdir'])), ('three_nucleon_states_folder', rel(cfp)),
@@ -929,25 +971,62 @@ def check_tables(rec, key, folder):
                     rec['parameters'].get('nucleus'), rec['parameters'].get('N_max')))
 
 
-def direct_density(s, a, rec):
+def templates(s, nuc):
+    """Downloaded two-nucleon density files that can give the layout of a density file of the nucleus:
+    {(energy, angle): path}, as directphi/run_rho2.sh finds them."""
+    out, top = {}, os.path.join(s.get('DENSITIES_ROOT', ''), 'densities-' + nuc, '2Ndensities')
+    pat = re.compile(r'twobody-%s\.(\d{3})MeV-(\d{3})deg\.dens-%s\.denshash=' % (re.escape(nuc), re.escape(NUCLEI[nuc]['template'])))
+    for folder, dirs, files in os.walk(top):
+        dirs[:] = [x for x in dirs if not x.startswith('generated-') and x != 'unphys']
+        for f in files:
+            m = pat.match(f)
+            if m and f.endswith('.v2.0.h5'):
+                out.setdefault((int(m.group(1)), int(m.group(2))), os.path.join(folder, f))
+    return out
+
+
+def oscillator_density(s, a, rec):
     need_built('srg', 'hobasis', 'directphi')
     env, d = run_env(s), os.path.join(ROOT, 'directphi')
     p = rec['parameters']
-    nuc, n = a.nucleus, DIRECT[a.nucleus]
+    nuc, n = a.nucleus, NUCLEI[a.nucleus]
     nt, omega, om, stem = int(p['N_total_max']), float(p['omega_MeV']), '%g' % float(p['omega_MeV']), stem_of(rec)
     print('%s densities from %s (N_max = %d, E = %.6f MeV), %s threads' % (nuc, rel(rec['path']), p['N_max'], rec['result']['energy_MeV'],
                                                                           env['OMP_NUM_THREADS']))
     # a path in a stored Phi is relative to this folder if the file is inside it
-    inp = direct_inputs(s, env, om, os.path.join(ROOT, p['nn_potential_file']) if p.get('Lambda_MeV') is None else None,
-                        p.get('nn_potential_label'))
+    inp = oscillator_inputs(s, env, om, os.path.join(ROOT, p['nn_potential_file']) if p.get('Lambda_MeV') is None else None,
+                            p.get('nn_potential_label'))
     check_tables(rec, 'three_nucleon_states', os.path.join(d, 'output', 'cfp'))
     nd, dd = target(s, 'PHI_DIR', nuc), target(s, 'DENSITY_DIR', nuc)
     w = os.path.join(nd, 'work', stem)
     pre = os.path.join(w, n['prefix'])
     extract(rec, 'phi3.bin', pre + '_phi.bin')
-    direct_namelists(nuc, w, pre, nt, omega, inp)
+    oscillator_namelists(nuc, w, pre, nt, omega, inp)
     rho3 = a.rho3 or bool(a.angles)
     f = a.force
+    # kinematic points of the density files, checked before the long steps
+    points = []
+    if a.angles:
+        if not s.get('DENSITIES_ROOT'):
+            sys.exit('A two-nucleon density file needs the downloaded %s file of that energy and angle as a template: set '
+                     'DENSITIES_ROOT (python3 generateDens.py setup).' % nuc)
+        have = templates(s, nuc)
+        listed = ', '.join('%d MeV %d deg' % k for k in sorted(have)) or 'none'
+        if a.energy is None and n['energy'] is None:
+            sys.exit('A density file of %s needs --energy.  Downloaded files that give the layout: %s.' % (nuc, listed))
+        energy = int(round(a.energy if a.energy is not None else n['energy']))
+        points = [(energy, int(round(th))) for th in a.angles]
+        miss = [k for k in points if k not in have]
+        if miss:
+            sys.exit('No downloaded two-nucleon density file of %s at %s (twobody-%s.<E>MeV-<theta>deg.dens-%s...) below\n%s.\n'
+                     'It gives the momenta, the partial waves and the kinematics of the density file.  Found: %s.'
+                     % (nuc, ', '.join('%d MeV %d deg' % k for k in miss), nuc, n['template'],
+                        os.path.join(s['DENSITIES_ROOT'], 'densities-' + nuc, '2Ndensities'), listed))
+    if rho3 and not os.path.exists(pre + '_rhoq_n3.bin'):
+        need, free = rho3_size(nuc, int(p['N_max'])), shutil.disk_usage(w).free / 1e9
+        if need > 0.9 * free and not a.force:
+            sys.exit('The moments of rho_3(q) for N_max = %d take about %.0f GB in %s; %.0f GB are free.\n'
+                     'Use a smaller N_max or another PHI_DIR (--force starts anyway).' % (p['N_max'], need, rel(w), free))
     step('rho_1(q), rho_2(q)', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
          [pre + x for x in ('_rhoq_n2.bin', '_rhoq_n1.bin', '_rho.bin')], env, f)
     if rho3:
@@ -960,18 +1039,13 @@ def direct_density(s, a, rec):
         dst = os.path.join(dd, name % stem)
         place(pre + src, dst)
         describe(dst, density_info(rec, what))
-    if a.angles and not s.get('DENSITIES_ROOT'):
-        sys.exit('A two-nucleon density file needs the downloaded %s file of that energy and angle as a template: set '
-                 'DENSITIES_ROOT (python3 generateDens.py setup).' % nuc)
-    if a.angles:
+    if points:
         check_tables(rec, 'srg_files', inp['srgdir'])
-    energy = int(round(a.energy if a.energy is not None else 60))
-    env2 = dict(env, ENERGY=str(energy), OMEGA=om, SRGDIR=inp['srgdir'], UFILE=inp['u'], NUCLEUS=nuc, NUC_A=str(n['A']),
-                NUC_Z=str(n['Z']), TEMPLATE=n['template'])
-    for th in a.angles or []:
-        th = int(round(th))
-        name = ('twobody-%s.%03dMeV-%03ddeg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax%02domegaH%s'
-                '-phi3-qrev-back3N.h5' % (nuc, energy, th, nt, om))
+    for energy, th in points:
+        env2 = dict(env, ENERGY=str(energy), OMEGA=om, SRGDIR=inp['srgdir'], UFILE=inp['u'], NUCLEUS=nuc, NUC_A=str(n['A']),
+                    NUC_Z=str(n['Z']), TEMPLATE=n['template'], QDIR=str(n['qdir']))
+        name = ('twobody-%s.%03dMeV-%03ddeg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG%.3fsetNtotmax%02domegaH%s'
+                '-phi3%s-back3N.h5' % (nuc, energy, th, SRG_LAMBDA, nt, om, '-qrev' if n['qdir'] == -1 else ''))
         made = os.path.join(w, 'rho2', name)
         step('rho_2, %d MeV, %d deg' % (energy, th), ['./run_rho2.sh', pre, str(nt), str(th), os.path.join(w, 'rho2')], d,
              os.path.join(w, 'rho2', 'run_%03d_%03d.log' % (energy, th)), [made], env2, f)
@@ -983,8 +1057,8 @@ def direct_density(s, a, rec):
                                    energy_MeV=energy, angle_deg=th))
 
 
-# ---------------------------------------------------------------------------------------------------- 3He, 3H
-def a3_phi(s, a):
+# ---------------------------------------------------------------------------- A = 3: Faddeev equation, bare forces
+def faddeev_phi(s, a):
     """Faddeev wave function of 3He or 3H (= Phi_3); returns the path of the stored Phi."""
     nuc, st = a.nucleus, a.set
     need_built('faddeev')
@@ -1042,7 +1116,7 @@ def a3_phi(s, a):
     with h5py.File(tmp, 'r') as f:
         at = {k: plain(v) for k, v in f.attrs.items()}
         nch = int(f['l12'].shape[0])
-    z = FADDEEV[nuc]
+    z = NUCLEI[nuc]['Z']
     par = dict([
         ('nucleus', nuc), ('A', 3), ('Z', z), ('N', 3 - z), ('twoJ', 1), ('parity', '+'), ('twoT', 1), ('twoMT', int(at.get('twoMT', 2 * z - 3))),
         ('method', 'Faddeev equation in momentum space (faddeev/fad3n_tnf); Phi_3 is the wave function'),
@@ -1062,7 +1136,7 @@ def a3_phi(s, a):
     return rec
 
 
-def a3_density(s, a, rec):
+def faddeev_density(s, a, rec):
     nuc, p = a.nucleus, rec['parameters']
     if a.energy is None or not a.angles:
         sys.exit('The densities of %s are made per kinematic point: --energy E --angles THETA [THETA ...]' % nuc)
@@ -1088,12 +1162,16 @@ def a3_density(s, a, rec):
 
 
 # ---------------------------------------------------------------------------------------------------- phi, density
+# solver -> (Phi_3 with Phi_2 and Phi_1, densities from the stored Phi)
+SOLVERS = {'faddeev': (faddeev_phi, faddeev_density), 'oscillator': (oscillator_phi, oscillator_density)}
+
+
 def make_phi(s, a):
-    return direct_phi(s, a) if a.nucleus in DIRECT else a3_phi(s, a)
+    return SOLVERS[NUCLEI[a.nucleus]['solver']][0](s, a)
 
 
 def cmd_phi(s, a):
-    if a.nucleus in DIRECT and a.Nmax is None:
+    if oscillator(a.nucleus) and a.Nmax is None:
         if not offer_phi(s, a, None):
             sys.exit(2)
     make_phi(s, a)
@@ -1108,7 +1186,7 @@ def cmd_density(s, a):
     else:
         have = records(s, nuc)
         want, what = have, ''
-        if nuc in DIRECT:
+        if oscillator(nuc):
             if a.Nmax is not None:
                 want, what = [r for r in want if r['parameters'].get('N_max') == a.Nmax], what + ' with N_max = %d' % a.Nmax
             if a.omega_given:
@@ -1123,14 +1201,14 @@ def cmd_density(s, a):
             want, what = [r for r in want if r['parameters'].get('nn_potential_label') == a.label], what + ' for the potential %s' % a.label
         if want:
             rec = max(want, key=lambda r: (r['parameters'].get('N_max', 0), str(r['provenance'].get('created', ''))))
-            if nuc in DIRECT and a.Nmax is None and len(want) > 1:
+            if oscillator(nuc) and a.Nmax is None and len(want) > 1:
                 print('Stored Phi with the largest N_max is used: N_max = %d (of %s).' %
                       (rec['parameters']['N_max'], ', '.join(str(r['parameters'].get('N_max')) for r in want)))
         else:
             if not offer_phi(s, a, what or True):
                 sys.exit(2)
             rec = read_record(make_phi(s, a))
-    (direct_density if nuc in DIRECT else a3_density)(s, a, rec)
+    SOLVERS[NUCLEI[nuc]['solver']][1](s, a, rec)
 
 
 # ---------------------------------------------------------------------------------------------------- status
@@ -1179,9 +1257,9 @@ def main():
     for name, text in (('phi', 'amplitudes Phi of a nucleus, stored once'), ('density', 'densities from the stored Phi')):
         p = sub.add_parser(name, help=text)
         p.add_argument('nucleus', choices=NUCLEI)
-        p.add_argument('--Nmax', type=int, help='6Li: size of the oscillator basis (default: proposed from the free memory; '
-                       'density: the largest stored)')
-        p.add_argument('--omega', type=float, default=24.0, action=Omega, help='6Li: oscillator energy in MeV (default 24)')
+        p.add_argument('--Nmax', type=int, help='4He, 6Li: size of the oscillator basis (default: proposed from the free '
+                       'memory; density: the largest stored)')
+        p.add_argument('--omega', type=float, default=24.0, action=Omega, help='4He, 6Li: oscillator energy in MeV (default 24)')
         p.add_argument('--set', choices=('fit', 'pub'), default='fit', help='3He, 3H: constant c_E of the three-nucleon force')
         p.add_argument('--potential', metavar='FILE', help='NN potential file to use (see the text above)')
         p.add_argument('--label', metavar='NAME', help='name of that potential in the file names')
@@ -1193,7 +1271,7 @@ def main():
             p.add_argument('--phi', metavar='FILE', help='stored Phi to use (default: the one with the largest N_max)')
             p.add_argument('--energy', type=float, help='photon energy in MeV (6Li: default 60)')
             p.add_argument('--angles', type=float, nargs='+', metavar='THETA', help='scattering angles in degrees')
-            p.add_argument('--rho3', action='store_true', help='6Li: moments of rho_3(q) (large: 29 GB at N_max 10)')
+            p.add_argument('--rho3', action='store_true', help='4He, 6Li: moments of rho_3(q) (large: 6Li 29 GB at N_max 10)')
             p.add_argument('--n', type=int, nargs='+', choices=(1, 2), default=[1], help='3He, 3H: active nucleons')
     a = ap.parse_args()
 

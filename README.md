@@ -1,7 +1,7 @@
 # generate-dens
 
-Fortran and Python codes that calculate the ground states of ³H, ³He and ⁶Li from chiral interactions, and from
-them the transition densities used by the reaction code
+Fortran and Python codes that calculate the ground states of ³H, ³He, ⁴He and ⁶Li from chiral interactions, and
+from them the transition densities used by the reaction code
 [DensityScattering](https://github.com/AlexLong152/DensityScattering).
 
 In the density formalism [5, 6] the nucleus enters a reaction calculation through one- and two-nucleon transition
@@ -64,9 +64,9 @@ Everything else takes its default:
   of up to three nucleons. The momentum mesh and the partial waves are those of the downloaded file.
 - Threads: `THREADS` of the settings, or `--threads N`.
 
-Before the first ⁶Li calculation on a computer the forces are evolved with the SRG. This takes about half an hour
-with 10 threads (NN potential 12 min, three-nucleon force 19 min). It is done once for a potential and ħω; the
-files are kept in `hobasis/output/` and `directphi/output/` and are used for every N_max.
+Before the first ⁴He or ⁶Li calculation on a computer the forces are evolved with the SRG. This takes about half an
+hour with 10 threads (NN potential 12 min, three-nucleon force 19 min). It is done once for a potential and ħω; the
+files are kept in `hobasis/output/` and `directphi/output/` and are used for both nuclei and every N_max.
 
 The calculation itself then takes the following times and memory (10 to 16 threads). `Ntotmax` = N_max + 2 is
 the number in the name of the density file.
@@ -110,12 +110,34 @@ COMMENTS:_v2.0
 The amplitudes are written to `output.dat`; the run takes about five minutes. The other lines of `input.dat` are
 explained in the README of DensityScattering.
 
+⁴He takes the same command and the same defaults (state J = 0⁺, T = 0). The energy has to be given, as one of
+the energies of the downloaded ⁴He files:
+
+```
+python3 generateDens.py density 4He --Nmax 14 --energy 133 --angles 60
+```
+
+writes `4He-output/densities/twobody-4He.133MeV-060deg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH24-phi3-back3N.h5`.
+The lowest configuration of ⁴He has no oscillator quanta, so `Ntotmax` = N_max.
+
+| N_max (`Ntotmax`) | Φ₃ | Φ₂, Φ₁, moments of ρ₁(q), ρ₂(q) | moments of ρ₃(q) | density file, one angle | disk space during the run | total time without the SRG evolution |
+|---|---|---|---|---|---|---|
+| 10 (10) | 0.3 s, 0.1 GB | 0.5 s | 1 s | 11 s, 1.8 GB | 0.5 GB | 13 s |
+| 12 (12) | 0.6 s, 0.1 GB | 1 s | 4 s | 13 s, 1.8 GB | 2.5 GB | 19 s |
+| 14 (14) | 1.2 s, 0.2 GB | 3 s | 17 s, 1.2 GB | 17 s, 1.8 GB | 11.2 GB | 38 s |
+
+Φ₃ of ⁴He alone is cheap up to N_max = 20 (17 s and 2.4 GB; Φ₂ and Φ₁ 47 s). What limits a density file is the disk space for the
+moments of ρ₃(q), which grows by a factor 4 to 5 for every step of N_max (about 50 GB at N_max = 16).
+
 ## Usage
 
 ```
 python3 generateDens.py phi 6Li --Nmax 10                     # Φ only
 python3 generateDens.py density 6Li --angles 40 125           # density files at 60 MeV from the stored Φ
 python3 generateDens.py density 6Li --rho3                    # also the moments of ρ₃(q)
+python3 generateDens.py phi 4He --Nmax 14                     # Φ of ⁴He
+python3 generateDens.py density 4He --energy 133 --angles 60  # density file of ⁴He from the stored Φ
+python3 generateDens.py phi 3He                               # Φ₃ of ³He (the Faddeev wave function)
 python3 generateDens.py density 3He --energy 60 --angles 180  # ρ₁ of ³He
 python3 generateDens.py list                                  # stored Φ with N_max, ħω, energy, potential
 python3 generateDens.py show FILE                             # parameters stored with a Φ or a density file
@@ -130,11 +152,12 @@ stored file. Without `--Nmax`, `density` takes the stored Φ with the largest N_
 proposes the largest N_max that fits into the free memory and asks before it starts.
 
 Another NN potential can be given with `--potential FILE`. The file has the format of `SPEC.md` Sec. 3, on the
-mesh `radial_mesh(200, 48, 5, 10, 36)` for ⁶Li and on `nn/data/mesh_44_20_1_7_35.dat` for ³He and ³H. The files
+mesh `radial_mesh(200, 48, 5, 10, 36)` for ⁴He and ⁶Li and on `nn/data/mesh_44_20_1_7_35.dat` for ³He and ³H. The files
 derived from it are kept in a folder named after its sha256. The three-nucleon force remains the N²LO force with
 Λ = 450 MeV.
 
-Output (the folders can be changed with `PHI_DIR` and `DENSITY_DIR`):
+Output, here for ⁶Li; the other nuclei have `3H-output/`, `3He-output/` and `4He-output/` (the folders can be
+changed with `PHI_DIR` and `DENSITY_DIR`):
 
 ```
 6Li-output/phi-N_max=8-omegaH=24-lambdaSRG=1.880-LambdaCut=450.h5                  Φ
@@ -149,12 +172,12 @@ energy, residual, memory, time), the inputs and logs, and the date, computer, co
 repository. Each density file carries the parameters of its Φ and its kinematics, as the HDF5 attribute
 `generateDens` or as a file `FILE.json` next to it.
 
-The ⁶Li amplitudes are coefficients in the antisymmetric three-nucleon states stored in `directphi/output/cfp`.
-These states are eigenvectors of a degenerate eigenvalue and can come out differently on another computer. The Φ
-file therefore records the sha256 of every table, and `density` refuses a Φ whose tables are not those on disk. To
-use a ⁶Li Φ file on another computer, copy the `cfp` folder with it.
+The ⁴He and ⁶Li amplitudes are coefficients in the antisymmetric three-nucleon states stored in
+`directphi/output/cfp`. These states are eigenvectors of a degenerate eigenvalue and can come out differently on
+another computer. The Φ file therefore records the sha256 of every table, and `density` refuses a Φ whose tables
+are not those on disk. To use such a Φ file on another computer, copy the `cfp` folder with it.
 
-The script does not yet write the one-nucleon density of ⁶Li in the downloaded layout. For ³He and ³H it writes
+The script does not yet write the one-nucleon density of ⁴He and ⁶Li in the downloaded layout. For ³He and ³H it writes
 the densities in the format of `construct/`; `construct/write_densfiles.py` converts them and needs the downloaded
 files as templates.
 
@@ -163,15 +186,15 @@ files as templates.
 ```
 doc/          note on the method (directphi.tex, directphi.bib, directphi.pdf)
 nn/           SMS N⁴LO⁺ NN potential on a momentum mesh
-faddeev/      Faddeev equation for ³H and ³He in momentum space
+faddeev/      A = 3: Φ₃ from the Faddeev equation in momentum space
 tnf/          N²LO three-nucleon force in partial waves
 run/inputs/   input files of the Faddeev code
-construct/    Φ, ρ₁ and ρ₂ of ³H and ³He from the wave function
+construct/    A = 3: Φ₂, Φ₁, ρ₁ and ρ₂ from Φ₃
 dens/         modules used by construct/
 phi/          reading and writing of the Φ₃ file of ³H and ³He
 srg/          SRG evolution of the NN potential
 hobasis/      Jacobi oscillator basis, three-nucleon force in this basis, two-nucleon density files
-directphi/    ⁶Li: solution for Φ₃, densities, three-nucleon SRG, files for the three-nucleon kernels
+directphi/    A ≥ 4: Φ₃ in the oscillator basis, Φ₂, Φ₁, densities, three-nucleon SRG, files for the three-nucleon kernels
 tests/        regression tests that need no input files
 ```
 
@@ -181,39 +204,60 @@ programs are in the git history (`git log --diff-filter=D --name-only`). `hobasi
 
 ## Method
 
-### ³H and ³He
+One method serves ³H, ³He, ⁴He and ⁶Li. Φ_n is the state of the nucleus written with n active nucleons and A − n
+spectators, and ρ_n is its square summed over the spectators. We solve for Φ₃; Φ₂ and Φ₁ follow from it with one
+transposed step each (Φ₂ = SᵀΦ₃, Φ₁ = SᵀΦ₂), and every ρ_n(q) from its Φ_n.
 
-1. `nn/` tabulates the SMS N⁴LO⁺ potential for np, pp and nn on a momentum mesh. We did not find a complete public
-   implementation. The np part is the Python port that comes with the BUQEYE emulators [9] (unmodified copy in
-   `nn/port/`). The pp and nn ¹S₀ contact terms are printed only to three decimals in Ref. [1], which is too
-   coarse, so we refitted them. The pp and nn potentials are therefore close to the original but not identical.
-2. `tnf/` has the partial-wave matrix elements of the N²LO three-nucleon force, Eq. (1) of Ref. [2], with the
-   low-energy constants of Refs. [3, 4].
-3. `faddeev/` solves the Faddeev equation in momentum space with the set-up of the reference calculation
-   [2, 3, 10]: pair angular momentum j12 ≤ 5, total isospin 1/2 and 3/2, point Coulomb force cut off at 20 fm.
-   It was benchmarked against Malfliet–Tjon and Reid results from the literature, among them Ref. [11].
-4. `construct/` turns the wave function into Φ and into the densities ρ₁ and ρ₂ as defined in Ref. [5]
-   (routines `constructPhi` and `constructRho`). For three nucleons Φ₃ is the wave function; `phi/phi_io.py`
-   writes it as a Φ₃ file.
+Φ₃ is the lowest eigenvector of H = C(A,3) P (h₃ ⊗ 1) P (`doc/directphi.pdf`). h₃ = 3/(A(A−2)) T₃ + V_NN/(A−2) + V_3N
+is the Hamiltonian of the three active nucleons with the weights that make its sum over all triples the Hamiltonian
+of the nucleus, and P projects onto the amplitudes of states that are antisymmetric in all nucleons. It is a
+polynomial in Q = SᵀS, whose eigenvalues are known. The basis and the Hamiltonian of the A nucleons are not
+constructed; what is needed are the antisymmetric states of up to four nucleons and of the spectators. For A = 3
+there is no spectator: P = 1, H = h₃ is the Hamiltonian, and Φ₃ is the wave function.
 
-### ⁶Li
+How Φ₃ is obtained, and with it whether the forces are evolved with the SRG, depends only on A. `generateDens.py`
+takes both from one table of nuclei (`NUCLEI`); within the limits of `directphi/` (T = 0, A ≤ 6) a further nucleus is
+a further line of it.
 
-Φ_n is the state of the nucleus written with n active nucleons and A − n spectators, and ρ_n is its square summed
-over the spectators. For ⁶Li we solve directly for Φ₃, as the lowest eigenvector of a matrix that acts on Φ₃
-(`doc/directphi.pdf`). This needs the antisymmetric states of up to four nucleons and of the three spectators. The
-basis and the Hamiltonian of the six nucleons are not constructed. Φ₂ and Φ₁ follow from Φ₃ with one transposed
-step each (Φ₂ = SᵀΦ₃, Φ₁ = SᵀΦ₂), and every ρ_n(q) from its Φ_n. The solver accepts A = 5, 6 and 7; densities are
-made for A = 6.
+| | ³H, ³He | ⁴He, ⁶Li |
+|---|---|---|
+| Φ₃ | wave function of the Faddeev equation in momentum space, pair angular momentum j12 ≤ 5 (`faddeev/`) | lowest eigenvector of H in the Jacobi oscillator basis, Lanczos iteration (`directphi/phi3_solve`) |
+| forces | bare, with their charge dependence and the point Coulomb force | evolved with the SRG to λ = 1.88 fm⁻¹, averaged over the charge states (exact for T = 0) |
+| Φ₂, Φ₁, densities | at each momentum transfer (`construct/`) | once, as moments that hold all momentum transfers (`directphi/phi3_dens`) |
+| density file | `construct/write_densfiles.py` | `directphi/run_rho2.sh`, with the SRG transformation undone |
 
-1. `nn/` tabulates the potential on a fine mesh, `hobasis/vnn_avg` averages it over the charge states, and
-   `srg/srg_nn` evolves it with the similarity renormalisation group [8] to λ = 1.88 fm⁻¹.
-2. `directphi/run_srg_om.sh` calculates the three-nucleon force in the Jacobi oscillator basis (`hobasis/a3_tnf`)
-   and evolves the three-nucleon Hamiltonian in it (`a3_srg_t`), channel by channel.
-3. `directphi/phi3_solve` builds the tables of antisymmetric states and solves for Φ₃. `phi3_dens` makes Φ₂, Φ₁
-   and the moments of ρ₁(q), ρ₂(q) and ρ₃(q).
-4. `directphi/run_rho2.sh` writes the two-nucleon density file for one energy and angle, with the SRG
-   transformation undone at the three-nucleon level ("SRG-and-back", Ref. [7]). It also exports the natural
-   states of ρ₃ for the three-nucleon kernels.
+The SRG is used where the basis needs it. The oscillator basis does not converge with the bare forces in the model
+spaces that fit into memory, so for A ≥ 4 the NN force is evolved in the two-nucleon space and the NN and
+three-nucleon forces together in the three-nucleon space. Induced three-nucleon forces are therefore kept, and
+induced forces of four and more nucleons are neglected. In the density file the transformation is undone with
+clusters of up to three nucleons ("SRG-and-back", Ref. [7]). In momentum space three nucleons are solved with the
+bare forces and nothing has to be undone. The oscillator solver accepts 3 ≤ A ≤ 7, and for A = 3 it diagonalises
+h₃ (`tests/` has this case with a force for which the result is known). ³H and ³He stay with the Faddeev equation,
+which needs no SRG and keeps the charge dependence of the forces and the admixture of isospin 3/2.
+
+The steps, in the order in which `generateDens.py` runs them:
+
+1. **NN potential.** `nn/` tabulates the SMS N⁴LO⁺ potential for np, pp and nn on a momentum mesh. We did not find
+   a complete public implementation. The np part is the Python port that comes with the BUQEYE emulators [9]
+   (unmodified copy in `nn/port/`). The pp and nn ¹S₀ contact terms are printed only to three decimals in Ref. [1],
+   which is too coarse, so we refitted them. The pp and nn potentials are therefore close to the original but not
+   identical. For A ≥ 4 the potential is tabulated on a fine mesh, `hobasis/vnn_avg` averages it over the charge
+   states, and `srg/srg_nn` evolves it with the similarity renormalisation group [8].
+2. **Three-nucleon force.** `tnf/` has the partial-wave matrix elements of the N²LO three-nucleon force, Eq. (1)
+   of Ref. [2], with the low-energy constants of Refs. [3, 4]. For A ≥ 4, `directphi/run_srg_om.sh` calculates
+   them in the Jacobi oscillator basis (`hobasis/a3_tnf`) and evolves the three-nucleon Hamiltonian in it
+   (`a3_srg_t`), channel by channel.
+3. **Φ₃.** A = 3: `faddeev/` solves the Faddeev equation with the set-up of the reference calculation [2, 3, 10]:
+   j12 ≤ 5, total isospin 1/2 and 3/2, point Coulomb force cut off at 20 fm. It was benchmarked against
+   Malfliet–Tjon and Reid results from the literature, among them Ref. [11]. `phi/phi_io.py` writes the wave
+   function as a Φ₃ file. A ≥ 4: `directphi/phi3_solve` builds the tables of antisymmetric states and finds the
+   lowest eigenvector.
+4. **Φ₂, Φ₁ and the densities.** A = 3: `construct/` turns Φ₃ into Φ₂ = Φ₁ and into the densities ρ₁ and ρ₂ as
+   defined in Ref. [5] (routines `constructPhi` and `constructRho`). A ≥ 4: `directphi/phi3_dens` makes Φ₂, Φ₁ and
+   the moments of ρ₁(q), ρ₂(q) and ρ₃(q).
+5. **Density file.** A = 3: `construct/write_densfiles.py`. A ≥ 4: `directphi/run_rho2.sh` writes the two-nucleon
+   density file for one energy and angle with the SRG transformation undone. It also exports the natural states of
+   ρ₃ for the three-nucleon kernels.
 
 ## Results
 
@@ -272,6 +316,21 @@ search for errors. It found none.
 
 At single kinematic points `construct/` reproduces the downloaded ³H densities at 60 MeV, 180° to 2.1e-5 (ρ₁) and
 6.1e-5 (ρ₂) of the largest value, and those of ³He at 132 MeV, 60° to 2.8e-5 and 1.2e-4.
+
+### ⁴He
+
+J = 0⁺, T = 0, ħω = 24 MeV, λ_SRG = 1.88 fm⁻¹:
+
+| N_max | 8 | 10 | 12 | 14 | 16 | 18 | 20 | experiment |
+|---|---|---|---|---|---|---|---|---|
+| E (MeV) | −28.0726 | −28.0966 | −28.1033 | −28.1054 | −28.1063 | −28.1067 | −28.1068 | −28.296 |
+
+The energy changes by 0.15 keV from N_max = 18 to 20. With ħω = 32 MeV and the three-nucleon SRG files made for
+it the result is −28.2560 MeV at N_max = 20, 0.15 MeV lower. The ⁴He programs that were removed in December 2026 worked with a four-nucleon wave function; the
+solution for Φ₃ reproduces their energies to the ten digits printed and their two-nucleon densities to 2e-10
+(`directphi/README.md`). Against the downloaded bare files the density files at N_max = 14 differ by 3.7 % of the
+largest entry, at the first momentum point of the ³S₁ wave, where the downloaded files jump, and by 1.1e-4 in the
+rms (`VALIDATION.md`). Filed: Φ and the two-nucleon densities at 133 MeV, 60° and at 132 MeV, 0° (N_max = 14).
 
 ### ⁶Li
 
@@ -339,8 +398,8 @@ step are in `{nucName}-output/work/<parameters>/`, so a step can be repeated by 
 programs of `faddeev/`, `hobasis/` and `directphi/` are started from the folders shown, and the paths in their
 namelists are relative to these folders. The READMEs of the folders describe the inputs.
 
-³He and ³H, from the top folder (`faddeev/` is compiled with the three-nucleon force of `tnf/`, see `BUILD` in
-`generateDens.py`):
+A = 3 (³He and ³H), from the top folder (`faddeev/` is compiled with the three-nucleon force of `tnf/`, see `BUILD`
+in `generateDens.py`):
 
 ```
 python3 nn/make_vnn.py --mesh nn/data/mesh_44_20_1_7_35.dat --lambda 450 --out nn/data/vnn_sms_n4lop_lam450.bin --ppset default
@@ -349,7 +408,9 @@ cd phi; python3 phi_io.py pack WFFILE OUT.h5 3He fit        # the wave function 
 cd construct; GENDENS_WFDIR=DIR ./construct --energy 60 --angle 180 --Z 2 --N 1 --wfset fit --n 1 --n 2 --out OURS.bin   # Φ, ρ₁, ρ₂
 ```
 
-⁶Li (N_max = 10 is `ntot = 12` in the namelists):
+A ≥ 4, here ⁶Li (N_max = 10 is `ntot = 12` in the namelists). ⁴He differs in the namelists (`ma = 4, twoJ = 0`,
+`ntot` = N_max) and in the environment of the last step (`NUCLEUS=4He NUC_A=4 NUC_Z=2 QDIR=1 ENERGY=133` and
+`TEMPLATE`, see the head of `run_rho2.sh`):
 
 ```
 cd nn; python3 make_mesh.py 200 48 5 10 36 MESH; python3 make_vnn.py --mesh MESH --lambda 450 --out BARE
@@ -374,11 +435,13 @@ python3 tests/run_tests.py
 ```
 
 runs in 20 s and needs no input files. It solves the Faddeev equation for the Malfliet–Tjon I-III and V potentials
-and for the Reid soft-core potential, and computes the matrix of the three-nucleon force in the oscillator basis in
-two ways. Each number is compared with the value this code gave before (to the digits a change of compiler or
-thread number may move), with the published value where there is one [11], or with an identity (⟨H⟩ = E, both
-routes give one matrix). The exit status is the number of failed comparisons. The comparisons with the downloaded
-densities need those files and are in `VALIDATION.md`.
+and for the Reid soft-core potential, computes the matrix of the three-nucleon force in the oscillator basis in
+two ways, and solves for Φ₃ of three, four and six nucleons bound by an oscillator force, for which the energy and
+the form factors of Φ₃, Φ₂ and Φ₁ are known in closed form. Each number is compared with the value this code gave
+before (to the digits a change of compiler or thread number may move), with the published value where there is
+one [11], with the exact value, or with an identity (⟨H⟩ = E, both routes give one matrix). The exit status is the
+number of failed comparisons. The comparisons with the downloaded densities need those files and are in
+`VALIDATION.md`.
 
 The Fortran sources compile without warnings under `-Wall -Wextra -Wimplicit-interface`; `make -C faddeev debug`
 builds the Faddeev code with run-time checks.
@@ -435,8 +498,9 @@ with the h5z-zfp filter, MPI) and its input files.
 Our files have the datasets, attributes and storage of the downloaded ones, so `Compton.1n`, `Compton.2n`,
 `Pion.1n`, `varsub-Pion.2n` and the other one- and two-nucleon kernels read them unchanged.
 
-1. Write the file for one energy and angle. For ⁶Li this is `generateDens.py density 6Li --energy 60 --angles 125`
-   (by hand: `directphi/run_rho2.sh PREFIX NTOT ANGLE OUTDIR`). For ³He and ³H it is
+1. Write the file for one energy and angle. For ⁶Li this is `generateDens.py density 6Li --energy 60 --angles 125`,
+   for ⁴He `generateDens.py density 4He --energy 133 --angles 60` (by hand:
+   `directphi/run_rho2.sh PREFIX NTOT ANGLE OUTDIR`). For ³He and ³H it is
    `construct/construct … --n 1 --n 2 --out OURS.bin` followed by
    `construct/write_densfiles.py OURS.bin TEMPLATE1N TEMPLATE2N OUTDIR`, where the templates are downloaded files
    of the same kinematics.

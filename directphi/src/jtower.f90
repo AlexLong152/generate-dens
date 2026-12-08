@@ -9,7 +9,11 @@
 !> frame of the nucleons 1 .. n, dimensionless pi_(n-1) = q_n b sqrt(n/(n-1)), oscillator functions of ho_lib
 !> (Y_lm of the momentum direction, no factors i^l).
 !>
-!>   level 1: one state (J = 1/2, T = 1/2, N = 0).
+!>   level 0: no nucleon; one state (J = 0, T = 0, N = 0).  It is the parent of level 1 and stands for the
+!>            spectators of an amplitude in which all nucleons are active.
+!>   level 1: one state (J = 1/2, T = 1/2, N = 0), written as [level 0] x [nucleon in the state n = 0, l = 0,
+!>            j = 1/2]: one row, B = 1.  The oscillator of this row carries no quanta; with it the step of step3
+!>            needs no separate case when the last spectator becomes active.
 !>   level 2: pair states (n (l s) j t) of a3basis/pairme, p = (k1 - k2)/2 = -q_2 (hence a factor (-1)^l), spins
 !>            coupled (s_1 s_2) s; B is the recoupling [1/2, (l 1/2) j_x] J -> (l (1/2 1/2) s) J, restricted to the
 !>            antisymmetric pair states, (-1)^(l+s+t) = -1.
@@ -205,7 +209,7 @@ contains
     allocate (lv%c((lv%jmax2 + 1) * (tmax2 + 1)))
   end subroutine level_alloc
 
-  !> Levels 1 .. amax with N <= ntot.  The isospins of level n are those that can lead to twoTA at level amax.
+  !> Levels 0 .. amax with N <= ntot.  The isospins of level n are those that can lead to twoTA at level amax.
   !> With twoJA, parA only this channel is built at level amax (>= 4).  With product = .true. the level amax (>= 5)
   !> is the product level (rows, no antisymmetrisation; header of the module).
   subroutine tower_build(tw, amax, twoTA, ntot, verbose, twoJA, parA, product)
@@ -224,13 +228,24 @@ contains
     call system_clock(c0, rate)
     call execute_command_line('mkdir -p "' // trim(tower_dir) // '"')
     tw%amax = amax; tw%ntot = ntot; tw%twoTA = twoTA
-    allocate (tw%lev(amax))
-    ! ---- level 1
+    allocate (tw%lev(0:amax))
+    ! ---- level 0 (no nucleon) and level 1 = [level 0] x [nucleon without quanta]
+    call level_alloc(tw%lev(0), 0, 0, 0)
+    tw%lev(0)%nch = 1; tw%lev(0)%idx(0, 0, 0) = 1
+    associate (c => tw%lev(0)%c(1))
+      c%twoJ = 0; c%par = 0; c%twoT = 0; c%nmax = 0; c%d = 1
+      allocate (c%off(0:1), c%b(0:0)); c%off = [0, 1]; c%b(0)%ncol = 1
+    end associate
     call level_alloc(tw%lev(1), 1, 0, 1)
     tw%lev(1)%nch = 1; tw%lev(1)%idx(1, 0, 1) = 1
     associate (c => tw%lev(1)%c(1))
       c%twoJ = 1; c%par = 0; c%twoT = 1; c%nmax = 0; c%d = 1
-      allocate (c%off(0:1), c%b(0:0)); c%off = [0, 1]; c%b(0)%ncol = 1
+      allocate (c%off(0:1), c%b(0:0)); c%off = [0, 1]
+      associate (b => c%b(0))
+        b%nrow = 1; b%ncol = 1; b%ngrp = 1
+        allocate (b%gcp(1), b%gn(1), b%gl(1), b%gj(1), b%goff(1), b%gdim(1), b%B(1, 1))
+        b%gcp = 1; b%gn = 0; b%gl = 0; b%gj = 1; b%goff = 0; b%gdim = 1; b%B = 1.0_dp
+      end associate
     end associate
     if (amax >= 2) call level2(tw, min(2, twoTA + amax - 2))
     if (amax >= 3) call level3(tw, min(3, twoTA + amax - 3))

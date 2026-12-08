@@ -7,6 +7,8 @@
 !> dimensionless v = P_a b sqrt(A / (n (A - n))).  Phi_1 is the table B of level A times the wave function.
 !> A sector is one set (cs, N_s, n_r, l_r, 2G, ca, N_a): channel and quanta of the spectators, oscillator state of the
 !> relative motion, G, channel and quanta of the active cluster.  The sectors are sorted by their key (pkey).
+!> n = A: no spectators (level 0 of the tower) and no relative motion, n_r = l_r = 0, G = J; Phi_A is the wave
+!> function in the antisymmetric states of A nucleons.
 module phiamp
   use kinds, only: dp, i8
   use ho_lib, only: tri
@@ -56,6 +58,7 @@ contains
     type(phiset), intent(out) :: ps
     integer :: ms, ntot, pass, k, cs, nsq, nr, lr, twog, ca, naq, ds, da
     ms = tw%amax - na; ntot = tw%ntot
+    if (ms < 0) error stop 'phi_alloc: more active nucleons than nucleons'
     ps%n = na
     do pass = 1, 2
       k = 0
@@ -63,8 +66,8 @@ contains
         do nsq = 0, tw%lev(ms)%c(cs)%nmax
           ds = chan_dimn(tw%lev(ms)%c(cs), nsq)
           if (ds == 0) cycle
-          do nr = 0, (ntot - nsq) / 2
-            do lr = 0, ntot - nsq - 2 * nr
+          do nr = 0, merge(0, (ntot - nsq) / 2, ms == 0)
+            do lr = 0, merge(0, ntot - nsq - 2 * nr, ms == 0)
               do twog = abs(tw%lev(ms)%c(cs)%twoJ - twoJ), tw%lev(ms)%c(cs)%twoJ + twoJ, 2
                 do ca = 1, tw%lev(na)%nch
                   if (.not. tri(2 * lr, tw%lev(na)%c(ca)%twoJ, twog)) cycle

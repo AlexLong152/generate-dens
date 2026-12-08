@@ -10,6 +10,7 @@ numbers of its log (or of its output file) with a reference:
               change of compiler, library or thread number may move
   literature  a published value; the tolerance is the accuracy of the meshes of the test (faddeev/README.md)
   identity    a relation that holds by construction (<H> = E, two routes to one matrix)
+  exact       the analytic value for nucleons bound by an oscillator force (tests 'osc...')
 
 The exit status is the number of failed comparisons.  VALIDATION.md has the comparisons with the downloaded
 densities, which need those files."""
@@ -40,9 +41,9 @@ def run(name, cmd, cwd, threads):
     return open(log).read()
 
 
-def number(text, pattern, which=0):
+def number(text, pattern, which=0, form=FLOAT):
     """the number that follows `pattern` (a regular expression) in the log; `which` selects the occurrence"""
-    found = re.findall(pattern + r'\s*' + FLOAT, text)
+    found = re.findall(pattern + r'\s*' + form, text)
     if len(found) <= which:
         raise RuntimeError('no line "%s" in the log' % pattern)
     return float(found[which])
@@ -121,7 +122,91 @@ def test_tnf(threads):
             ('table route - direct route (MeV)', np.abs(a - w['direct']).max(), 0.0, 1e-11, 'identity')]
 
 
-TESTS = {'mt13': test_mt13, 'mtv': test_mtv, 'rsc': test_rsc, 'tnf': test_tnf}
+HB2M = 197.327**2 / 938.918       # hbar^2/m in MeV fm^2 (faddeev/src/kinds.f90)
+OMEGA = 20.0                      # oscillator energy of the tests 'osc...' in MeV
+
+
+def phi3(name, threads, A, twoJ, twoT, twoMT, N, strength=1.0, v0=0.0, mode="mode='dense'"):
+    """Phi_3 of A nucleons bound by the oscillator force (fpot = 'oscillator', directphi/src/h3mod.f90), then Phi_2,
+    Phi_1 and the densities: logs of phi3_solve and phi3_dens.  The pair force strength * hbar omega rho^2 / A - v0
+    gives the energy (N_0 + 3 (A - 1) / 2) hbar omega sqrt(strength) - v0 A (A - 1) / 2 and, for a ground state
+    without quanta (N_0 = 0), the form factors <exp(i q.(R_n - R))> = exp(-(A - n) q^2 b^2 / (4 A n)),
+    b^2 = hbar^2 / (m omega sqrt(strength))."""
+    d, pre = os.path.join(ROOT, 'directphi'), os.path.join(OUT, name)
+    common = ("ma=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%.1f, wcoul=0.0, fpot='oscillator:%r:%r', srg1='none',\n"
+              " srg3='none', cfpdir='%s', towerdir='%s'"
+              % (A, twoJ, N % 2, twoT, N, OMEGA, strength, v0, os.path.join(OUT, 'cfp'), os.path.join(OUT, 'tower')))
+    with open(pre + '_solve.nml', 'w') as f:
+        f.write("&run %s,\n out='%s', %s /\n" % (common, pre, mode))
+    with open(pre + '_dens.nml', 'w') as f:
+        f.write("&run %s,\n twoMT=%d, phi='%s_phi.bin', out='%s', qmom=.true., pair=.true., single=.true. /\n"
+                % (common, twoMT, pre, pre))
+    return (run(name + '_solve', [os.path.join(d, 'phi3_solve'), pre + '_solve.nml'], d, threads),
+            run(name + '_dens', [os.path.join(d, 'phi3_dens'), pre + '_dens.nml'], d, threads))
+
+
+def form_factors(text, A, strength, tol):
+    """rows for <exp(i q.(R_n - R))> at q = 0.5, 1, 2, 3 fm^-1 of every n in the log of phi3_dens"""
+    rows = []
+    b2 = HB2M / (OMEGA * strength**0.5)
+    for n, values in re.findall(r'<exp\(i q\.\(R_(\d) - R\)\)> at q = 0, 0\.5, 1, 2, 3 fm\^-1:((?:\s+[-+]?\d+\.\d+){5})', text):
+        n = int(n)
+        for q, v in zip((0.5, 1.0, 2.0, 3.0), values.split()[1:]):
+            rows.append(('<exp(i q.(R_%d - R))>, q = %.1f fm^-1' % (n, q), float(v),
+                         float(np.exp(-(A - n) * q * q * b2 / (4.0 * A * n))), tol, 'exact'))
+    if len(rows) != 4 * min(3, A - 1):
+        raise RuntimeError('form factors of %d clusters in the log, expected %d' % (len(rows) // 4, min(3, A - 1)))
+    return rows
+
+
+def consistency(t):
+    """rows for the relations between Phi_3, Phi_2 and Phi_1 in the log of phi3_dens"""
+    return [('largest |S Phi_2 - Phi_3|', number(t, r'largest \|S Phi_2 - Phi_3\| ='), 0.0, 1e-12, 'identity'),
+            ('largest |S Phi_1 - Phi_2|', number(t, r'largest \|S Phi_1 - Phi_2\|'), 0.0, 1e-12, 'identity'),
+            ('<T> from rho_2 - <T> from rho_3 (MeV)', number(t, r'<T> from rho_2:.*difference to rho_3'), 0.0, 1e-9, 'identity'),
+            ('<T> from Phi_1 - <T> from rho_3 (MeV)', number(t, r'<T> from Phi_1:.*difference to rho_3'), 0.0, 1e-9, 'identity')]
+
+
+def test_osc3(threads):
+    """Three nucleons (J = 1/2+, T = 1/2) with the oscillator force, N <= 4: Phi_3 is the wave function, P = 1"""
+    s, t = phi3('osc3', threads, 3, 1, 1, -1, 4)
+    return ([('E (MeV)', number(s, r'H = h3 on V \(dimension\s+\d+\): lowest'), 3.0 * OMEGA, 1e-9, 'exact'),
+             ('<T> from rho_3 (MeV)', number(t, r'<T> from rho_3:'), 1.5 * OMEGA, 1e-6, 'exact')]
+            + consistency(t) + form_factors(t, 3, 1.0, 1e-9))
+
+
+def test_osc4(threads):
+    """Four nucleons (J = 0+, T = 0) with the oscillator force: N <= 4 by matrices; strength 1.44, N <= 8 by Lanczos"""
+    s, t = phi3('osc4', threads, 4, 0, 0, 0, 4)
+    rows = [('E (MeV)', number(s, r'H on the space Q = 1 \(dimension\s+\d+\): lowest'), 4.5 * OMEGA, 1e-9, 'exact'),
+            # number of antisymmetric states of four nucleons with N <= 4
+            ('dimension of the space Q = 1', number(s, r'H on the space Q = 1 \(dimension', 0, r'(\d+)'), 20, 0, 'reference'),
+            ('eigenvalues of Q: distance to 0 and 1', number(s, r'largest distance to these values'), 0.0, 1e-12, 'identity'),
+            ('|P^2 - P|', number(s, r'\|P\^2 - P\|'), 0.0, 1e-12, 'identity')]
+    rows += consistency(t) + form_factors(t, 4, 1.0, 1e-9)
+    # strength 1.44: the ground state has components in every N.  The Lanczos iteration needs a bound state:
+    # v0 = 30 MeV, E -> 4.5 * 20 * 1.2 - 6 * 30 = -72 MeV
+    s, t = phi3('osc4c', threads, 4, 0, 0, 0, 8, 1.44, 30.0, "mode='lanczos', nlanc=200, tol=1.0e-9")
+    e = number(s, r'E after\s+\d+ iterations:')
+    return rows + [('strength 1.44, N <= 8, Lanczos: E (MeV)', e, -71.99999925, 2e-8, 'reference'),
+                   ('strength 1.44, N <= 8, Lanczos: E (MeV)', e, 4.5 * OMEGA * 1.2 - 180.0, 2e-6, 'exact'),
+                   ('strength 1.44: E from rho_3 - E (MeV)', number(t, r'E from rho_3:') - e, 0.0, 1e-7, 'identity')
+                   ] + consistency(t) + form_factors(t, 4, 1.44, 2e-5)
+
+
+def test_osc6(threads):
+    """Six nucleons (J = 1+, T = 0) with the oscillator force, N <= 2: eigenvalues of Q, projector, energy"""
+    s, t = phi3('osc6', threads, 6, 2, 0, 0, 2)
+    return [('E (MeV)', number(s, r'H on the space Q = 1 \(dimension\s+\d+\): lowest'), 9.5 * OMEGA, 1e-9, 'exact'),
+            # number of antisymmetric states of six nucleons with J = 1+, T = 0 and N = 2
+            ('dimension of the space Q = 1', number(s, r'H on the space Q = 1 \(dimension', 0, r'(\d+)'), 3, 0, 'reference'),
+            ('eigenvalues of Q: distance to the q_m', number(s, r'largest distance to these values'), 0.0, 1e-12, 'identity'),
+            ('|P^2 - P|', number(s, r'\|P\^2 - P\|'), 0.0, 1e-12, 'identity'),
+            ('<T> from rho_3 (MeV)', number(t, r'<T> from rho_3:'), 4.75 * OMEGA, 1e-6, 'exact')] + consistency(t)
+
+
+TESTS = {'mt13': test_mt13, 'mtv': test_mtv, 'rsc': test_rsc, 'tnf': test_tnf,
+         'osc3': test_osc3, 'osc4': test_osc4, 'osc6': test_osc6}
 
 
 def main():

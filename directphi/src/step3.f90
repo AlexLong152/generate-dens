@@ -17,6 +17,11 @@
 !>   4. recoupling to [l_z, (J_a (l_w 1/2) j_w) J_a'] G', isospin [(T_s' 1/2) T_s, T_a] T -> [T_s', (T_a 1/2) T_a'] T;
 !>   5. projection of [a x y] on the antisymmetric states of n + 1 nucleons with the table of level n + 1.
 !> The norm is conserved exactly, because the nucleus is antisymmetric.
+!>
+!> Last spectator (A - n = 1): s' is level 0 of the tower and y the row of level 1, a nucleon without quanta
+!> (jtower).  cos(beta) = 0, so that w = -v is the momentum of y relative to a, and z keeps the state without quanta:
+!> Phi_A has no relative motion (phiamp).  The same operations 1 to 5 then give the expansion of the wave function in
+!> [a x y].  No spectator (n = A): there is no step, and V is the space of the nucleus (stepctx%step = .false.).
 module step3
   use kinds, only: dp, i8
   use ho_lib, only: tri, phase
@@ -53,6 +58,7 @@ module step3
     integer :: twoJ = 0, par = 0, twoT = 0
     type(rotset) :: rs
     type(vspace) :: v, w                     !< Phi_3 and Phi_4
+    logical :: step = .true.                 !< .false.: all nucleons are active, V is the space of the nucleus, no W
     integer :: nfr = 0, nact = 0
     integer, allocatable :: frc(:), frn(:), acc(:), acn(:)   !< frames (s', N_s'), active blocks (a, N_a)
     integer :: nunit = 0
@@ -99,6 +105,7 @@ contains
   end subroutine vs_pack
 
   !> Spaces V (n = 3) and W (n = 4) and the work lists.  tw%amax must be A (the tower needs levels <= 4 only).
+  !> For A = nfrom only V and the groups of h_apply are made (cx%step = .false.).
   subroutine ctx_make(tw, twoJ, par, twoT, cx, nfrom)
     type(tower), intent(in) :: tw
     integer, intent(in) :: twoJ, par, twoT
@@ -108,9 +115,11 @@ contains
     real(dp) :: beta
     na = 3; if (present(nfrom)) na = nfrom
     ma = tw%amax; msp = ma - na - 1
-    if (msp < 1) error stop 'ctx_make: no spectator would be left'
-    cx%twoJ = twoJ; cx%par = par; cx%twoT = twoT
+    if (msp < -1) error stop 'ctx_make: more active nucleons than nucleons'
+    cx%twoJ = twoJ; cx%par = par; cx%twoT = twoT; cx%step = msp >= 0
     call vs_make(tw, na, twoJ, par, twoT, cx%v)
+    call groups()
+    if (.not. cx%step) return
     call vs_make(tw, na + 1, twoJ, par, twoT, cx%w)
     beta = atan2(sqrt(real(ma, dp)), sqrt(real(na * (ma - na - 1), dp)))
     call rot_make(cx%rs, -beta, tw%ntot, .false.)
@@ -157,18 +166,22 @@ contains
       allocate (cx%uord(nu))
       call order_desc(cost(1:nu), cx%uord)
     end block
-    ! groups of V sectors that differ only in N_a (h3 couples them)
-    ng = 0
-    allocate (cx%hgrp(cx%v%ps%ns + 1))
-    do k = 1, cx%v%ps%ns
-      if (k == 1) then
-        ng = 1; cx%hgrp(1) = 1
-      else if (any(cx%v%ps%lab(1:6, k) /= cx%v%ps%lab(1:6, k - 1))) then
-        ng = ng + 1; cx%hgrp(ng) = k
-      end if
-    end do
-    cx%hgrp(ng + 1) = cx%v%ps%ns + 1
-    cx%hgrp = cx%hgrp(1:ng + 1)
+  contains
+
+    !> groups of V sectors that differ only in N_a (h3 couples them)
+    subroutine groups()
+      ng = 0
+      allocate (cx%hgrp(cx%v%ps%ns + 1))
+      do k = 1, cx%v%ps%ns
+        if (k == 1) then
+          ng = 1; cx%hgrp(1) = 1
+        else if (any(cx%v%ps%lab(1:6, k) /= cx%v%ps%lab(1:6, k - 1))) then
+          ng = ng + 1; cx%hgrp(ng) = k
+        end if
+      end do
+      cx%hgrp(ng + 1) = cx%v%ps%ns + 1
+      cx%hgrp = cx%hgrp(1:ng + 1)
+    end subroutine groups
   end subroutine ctx_make
 
   !> Indices that sort c in descending order (merge sort)

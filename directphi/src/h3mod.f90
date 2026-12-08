@@ -8,7 +8,7 @@
 !> three-nucleon force), otherwise 0.  Four-nucleon and higher induced forces are not included.
 module h3mod
   use kinds, only: int32, dp
-  use pairme, only: pairop, pair_kinetic, pair_coulomb, pair_from_file
+  use pairme, only: pairop, pair_kinetic, pair_oscillator, pair_coulomb, pair_from_file
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan
   use jtower, only: tower
   use clusterop, only: opset
@@ -29,6 +29,10 @@ contains
   !> fpot: charge-averaged NN potential (evolved, if srg files are used); wcoul: weight of alpha/r in the isospin-1
   !> pairs (1/3 for T = 0; 0: none); pre(1), pre(2): prefixes of the three-nucleon files for T3 = 1/2, 3/2 ('none').
   !> h3: cluster operator; t3: kinetic energy T3.  nfile: channels with a file.
+  !> fpot = 'oscillator', 'oscillator:C' or 'oscillator:C:V0' (C > 0, default 1; V0 in MeV, default 0): no file; the
+  !> pair force is C hbar omega rho^2 / A - V0 (pairme), for which the nucleus has the energy
+  !> (N_0 + 3 (A - 1) / 2) hbar omega sqrt(C) - V0 A (A - 1) / 2, exactly in every model space for C = 1.  This tests
+  !> the solver without any input file (the Lanczos iteration finds a bound state: V0 large enough for E < 0).
   subroutine h3_build(tw, ma, omega, fpot, wcoul, pre, h3, t3, nfile)
     type(tower), intent(in) :: tw
     integer, intent(in) :: ma
@@ -39,17 +43,28 @@ contains
     type(a3set) :: set
     type(chan) :: ch
     type(pairop) :: opt, opv, opc
-    real(dp) :: alpha, beta, rhd(4)
+    real(dp) :: alpha, beta, rhd(4), cosc, v0
+    character(80) :: word
     real(dp), allocatable :: tm(:, :), vm(:, :), vc(:, :), g(:, :)
     integer(int32) :: hd(6)
     integer(int32), allocatable :: lab(:)
-    integer :: ic, twoT, d, u, ntot
+    integer :: ic, twoT, d, u, ntot, i
     logical :: ex
     character(500) :: fn
     ntot = tw%ntot
     alpha = 3.0_dp / (ma * (ma - 2.0_dp)); beta = 1.0_dp / (ma - 2.0_dp)
     call pair_kinetic(omega, ntot, opt)
-    call pair_from_file(trim(fpot), mesh, omega, ntot, [0.0_dp, 1.0_dp, 0.0_dp], opv)
+    if (fpot(1:min(10, len(fpot))) == 'oscillator') then
+      word = '1 0 0'
+      if (len_trim(fpot) > 11) word = trim(fpot(12:))//' 0'
+      do i = 1, len(word)
+        if (word(i:i) == ':') word(i:i) = ' '
+      end do
+      read (word, *) cosc, v0
+      call pair_oscillator(omega, ntot, cosc / ma, v0, opv)
+    else
+      call pair_from_file(trim(fpot), mesh, omega, ntot, [0.0_dp, 1.0_dp, 0.0_dp], opv)
+    end if
     if (wcoul /= 0.0_dp) call pair_coulomb(omega, ntot, wcoul, opc)
     h3%n = 3; t3%n = 3; nfile = 0
     allocate (h3%c(tw%lev(3)%nch), t3%c(tw%lev(3)%nch))
