@@ -6,13 +6,16 @@ until 7 Dec 2026, when the ⁴He programs were removed; these are the files it h
 | file | content | used by |
 |---|---|---|
 | `src/ho_lib.f90`, `src/fastla.f90`, `src/pairme.f90`, `src/a3basis.f90` | oscillator functions and brackets, OpenBLAS interface, pair operators, antisymmetric three-nucleon basis | compiled into `../directphi` and into the programs here |
-| `src/a3_tnf.f90`, `src/tnf_modj.f90` (`a3_tnf`) | matrix of the N²LO three-nucleon force in the oscillator basis | `../directphi/run_srg_om.sh` |
+| `src/a3_tnf.f90` (`a3_tnf`, with the module `../tnf/src/tnf_mod.f90`) | matrix of the N²LO three-nucleon force in the oscillator basis | `../directphi/run_srg_om.sh` |
 | `src/vnn_avg.f90` (`vnn_avg`) | charge average of an NN potential file | `../generateDens.py` |
-| `src/rho2_ind.f90`, `src/ind2n.f90`, `src/ho_ops.f90`, `src/he4_wf.f90` (`rho2_ind`) | two-nucleon density at one kinematic point from a table of pair states, with the SRG transformation undone | `../directphi/run_rho2.sh` |
-| `tools/dump_2N.py`, `tools/write_2N_h5.py` | a downloaded two-nucleon file as plain binary; a table of `rho2_ind` as an HDF5 file in the layout of the downloaded ones | `../directphi/run_rho2.sh` |
+| `src/rho2_table.f90`, `src/rdens.f90`, `src/ho_ops.f90` (`rho2_table`) | a two-nucleon density given in the oscillator basis of the pair on the momenta and in the channel layout of a downloaded file, as it is and with the pair transformation of the SRG applied | `../directphi/run_rho2.sh` |
+| `tools/dump_2N.py`, `tools/write_2N_h5.py` | a downloaded two-nucleon file as plain binary; a table of `rho2_table` as an HDF5 file in the layout of the downloaded ones | `../directphi/run_rho2.sh` |
 
 The ⁴He programs (`a3_energy`, `a3_srg`, `he4_solve`, `he4_back`, `he4_rho1`, `a3_ff`, `pair_ucheck`, `test_ho`),
 `run_a3.sh`, the inputs and the other tools were removed and are in the history of the repository (`git log --diff-filter=D --name-only -- he4`).
+`rho2_table` and `rdens` are what the ⁶Li chain uses of the former `rho2_ind` and `ind2n` (reading a density, pair
+transformation, comparison, table); their construction of Φ₂ for ⁴He and ³He/³H, the store and `he4_wf` were
+removed on 7 Dec 2026 and are in the history as well. The module `tnf_modj` is now `../tnf/src/tnf_mod.f90`.
 The rest of this file is the record of the ⁴He calculation made with them, with the folder and file names of that time.
 
 ⁴He with SRG-evolved forces up to three nucleons, and its one-nucleon density transformed back with clusters of up to
@@ -183,11 +186,11 @@ bare 0.998497):
 
 ## How to run
 
-Of the commands below, `make`, `vnn_avg`, `srg_nn`, `rho2_ind`, `tools/dump_2N.py` and `tools/write_2N_h5.py` can
-still be run; the others belong to the removed programs. A namelist of `rho2_ind` is written by
-`../directphi/run_rho2.sh` (variables: header of `src/rho2_ind.f90`).
+Of the commands below, `make`, `vnn_avg`, `srg_nn`, `tools/dump_2N.py` and `tools/write_2N_h5.py` can still be run;
+the others belong to the removed programs. `rho2_table` takes a namelist as `rho2_ind` did, with `load` only; it is
+written by `../directphi/run_rho2.sh` (variables: header of `src/rho2_table.f90`).
 
-    make                           # a3_tnf, vnn_avg, rho2_ind
+    make                           # a3_tnf, vnn_avg, rho2_table
     # potential files (bare file with the three charge states on the fine mesh -> average -> evolution)
     ./vnn_avg output/vnn_sms450_fine.bin output/vnn_sms450_fine_4He.bin 0.3333333333333333 0.3333333333333333 0.3333333333333333
     ../srg/srg_nn output/vnn_sms450_fine_4He.bin 1.88 output/vnn_sms450_fine_4He_srg1.88.bin output/u_sms450_fine_4He_srg1.88.bin 200 48 5 10 36

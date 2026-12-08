@@ -1,9 +1,9 @@
 !> Two-nucleon density of the pair 1 2 inside the triple 1 2 3, from the three-nucleon density between the states of
-!> rho3_export (INTERFACE.md), at one momentum transfer q, written as a reduced-density file of ../hobasis/rho2_ind
-!> (ind2n rd_write layout; read with rho2_ind load = ...).  With the states of the export with the transformation
+!> rho3_export (INTERFACE.md), at one momentum transfer q, written as a reduced-density file of ../hobasis
+!> (layout: rd_read of its module rdens; read by rho2_table, load = ...).  With the states of the export with the transformation
 !> undone this is rho_2[U_3], the pair density of U_3^T Psi (the three-nucleon term of the back-transformation,
 !> rho_2,back = (A-2) rho_2[U_3] - (A-3) rho_2[U_2]); with the states without a transformation it equals the pair
-!> density of nucl_rho (test).
+!> density from Phi_2 (OUT_rhoq_n2.bin of phi3_dens).
 !>
 !>   rho2_from3 STATES RHO3Q Q ENERGY ANGLE Z N OUT [JD [QDIR [LAMMAX]]]
 !>
@@ -26,7 +26,6 @@ program rho2_from3
   use rhoq, only: radpoly
   use omp_lib
   implicit none
-  integer, parameter :: kmx3 = 40
   type chn
     integer :: twoJ, par, twoT, nst, dj, nfull, isrg, nr
     integer, allocatable :: n1(:), l1(:), s(:), j1(:), t(:), n2(:), l2(:), twoI(:)
@@ -37,7 +36,7 @@ program rho2_from3
   end type chn
   type(chn), allocatable :: ch(:)
   character(500) :: fst, frq, fout, arg
-  integer :: u, hdr(11), i, c, nch, jd, qdir, lammax, zz, nn, nq, A, twoJ, twoT, twoMT, nb, ib, np3, ic, ncls, iso
+  integer :: u, hdr(11), i, c, nch, jd, qdir, lammax, zz, nn, nq, A, twoJ, twoT, twoMT, nb, ib, np3, ic, ncls
   integer :: hs(4), cb, ck, K3, L3, kk, twoTs, l, n, s, t, j, par, lam, n2, l2, twoI, nth, ith
   real(dp) :: q, energy, angle, omega, b, scale, e0, hd(4), sy, yy, t0, x, ff
   integer, allocatable :: bl(:, :), pidx(:, :, :, :, :), tidx(:, :, :), pcl(:), prow(:), cl_j(:), cl_s(:), cl_par(:), cl_t(:), cl_n(:)

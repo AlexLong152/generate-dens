@@ -21,6 +21,8 @@ module perm_mod
   use channels
   implicit none
 
+  private
+  public :: perm_setup, perm_apply, remesh, eval3d, perm_t
   type perm_t
     integer :: nps = 0, nqs = 0, npt = 0, nqt = 0, nx = 0, ns = 4
     type(chset_t) :: src, tgt

@@ -4,9 +4,11 @@ module angmom
   use kinds
   use clebsch, only: mantle_cg => CG, initclebsch
   implicit none
+  private
+  public :: angmom_init, cg, ylm, ylm_table, direction, lmax_y
   integer, parameter :: lmax_y = 16                    ! largest l of ylm_table
-  real(dp), private :: fac(0:60), ynrm(0:lmax_y, 0:lmax_y)
-  logical, private :: ready = .false.
+  real(dp) :: fac(0:60), ynrm(0:lmax_y, 0:lmax_y)
+  logical :: ready = .false.
 contains
 
   subroutine angmom_init()

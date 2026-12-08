@@ -29,8 +29,12 @@ again when a mesh, a channel table, a constant or a numerical setting changes. F
 
 - `tnf_apply_terms(wt, psi_in, psi_out)`: Σ_k wt(k) V_k^(3) Ψ, k = 1…5 for the terms c1, c3, c4, cD, cE;
 - `tnf_expect(psi, ev)`: ev(k) = ⟨Ψ|V_k^(3)|Ψ⟩ (identical input and output tables); ⟨V_3N⟩ = 3 Σ_k ev(k);
-- for tests: `tnf_me_column`, `tnf_me_d`, `tnf_me_e` (matrix elements between partial-wave momentum states),
-  `tnf_coord_matrix` (the matrix V_αα'(r, R)), `tnf_radial`, `tnf_strengths`, `tnf_info`, `tnf_free`.
+- for tests: `tnf_me_column` (matrix elements between partial-wave momentum states), `tnf_coord_matrix` (the matrix
+  V_αα'(r, R)), `tnf_radial`, `tnf_info`, `tnf_free`.
+
+The total angular momentum is J = `tnf_twoJ`/2, set before `tnf_init` (default 1/2, the bound state of `../faddeev`;
+`../hobasis/a3_tnf` sets the J of its channel). Until 7 Dec 2026 the general J was a second copy of the module,
+`hobasis/src/tnf_modj.f90`.
 
 Driver: `bin/tnf_driver file [key=value ...]` reads a wave-function file of SPEC Sec. 4 and prints 3⟨Ψ|V_k^(3)|Ψ⟩ term
 by term (also divided by ⟨Ψ|Ψ⟩ of the channels in the file and with the wave function cut at j ≤ 0 … 5), and the

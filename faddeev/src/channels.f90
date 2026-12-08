@@ -11,6 +11,9 @@ module channels
   use angmom
   implicit none
 
+  private
+  public :: istate, setup_blocks, find_block, build_chset, spin_space, ytable, iso_fun, iso_perm, iso_cmt, ls_coef, &
+            find_channel, write_channel_table, chset_t, nblk, bj, bs, bt, bnc, bl
   ! ---- pair blocks: uncoupled (nc = 1) or coupled l = j - 1, j + 1 (nc = 2)
   integer :: nblk = 0
   integer, allocatable :: bj(:), bs(:), bt(:), bnc(:), bl(:, :)

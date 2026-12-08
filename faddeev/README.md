@@ -13,7 +13,9 @@ for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
 
 | File | Content |
 |---|---|
-| `src/kinds.f90`, `quadrature.f90`, `angmom.f90` | Gauss-Legendre, `radial_mesh`, Clebsch-Gordan, Y_lm (copies from the test suite of the earlier project; also compiled into `../srg`, `../hobasis`, `../directphi`) |
+| `src/kinds.f90` | kinds and the constants π, ħc, nucleon mass of all programs of the repository |
+| `src/sysutil.f90`, `src/lapack_interfaces.f90` | process number and renaming of a file through the C library; explicit interfaces of the LAPACK and BLAS routines called |
+| `src/quadrature.f90`, `angmom.f90` | Gauss-Legendre, `radial_mesh`, splines; Clebsch-Gordan, Y_lm |
 | `src/interp.f90` | local interpolation on the momentum meshes |
 | `src/channels.f90` | pair blocks, three-nucleon channels, explicit spin and isospin functions, recoupling |
 | `src/potential.f90` | NN potential: built-in models, file of SPEC Sec. 3, Coulomb force, two-body diagnostics |

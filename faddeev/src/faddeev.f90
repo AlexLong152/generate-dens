@@ -10,12 +10,16 @@
 !> The eigenvalue eta(E) of the kernel is found by Arnoldi iteration; the bound state has eta(E) = 1.
 module faddeev
   use kinds
+  use lapack_interfaces
   use channels
   use potential
   use perm_mod
   use tnf_mod, only: tnf_init, tnf_apply
   implicit none
 
+  private
+  public :: papply, fad_init, tmatrix, vnn_apply, tnf_wave, kernel, dotw, arnoldi, np, nq, twoMT, p, wp, q, wq, wpq, &
+            g0, fset, tset, pff, pft, use_tnf, tnf_same, f2t, nkernel, smooth_interp
   integer :: np = 0, nq = 0, twoMT = -1
   real(dp), allocatable :: p(:), wp(:), q(:), wq(:), wpq(:, :), g0(:, :)
   type(chset_t) :: fset, tset                 ! Faddeev channels; channels of (1 + P) psi handed to the 3N force
@@ -234,9 +238,11 @@ contains
         phi(:, :, k) = g0 * phi(:, :, k)
       end do
       chi = chi + phi
+      call apply_g0t(chi, out)
+      out = out + phi
+    else
+      call apply_g0t(chi, out)
     end if
-    call apply_g0t(chi, out)
-    if (use_tnf) out = out + phi
     nkernel = nkernel + 1
   end subroutine kernel
 

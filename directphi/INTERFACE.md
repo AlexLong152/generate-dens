@@ -51,7 +51,7 @@ equal, ρ(a', a; MT_a) = ρ(a', a)/(2 T_a + 1), so an isovector operator gives z
 Written by `rho3_export … nat EPS - RHOQ` from `OUT_rhoq_n3.bin` of `phi3_dens` (`qmom = .true.`), between the
 states of `PREFIX_states.bin` **of the same export** (the signs of the states are not fixed between exports).
 q is the momentum given to the three nucleons; their centre of mass relative to that of the nucleus is shifted,
-exp(i q·(R₃ − R)). Reduced densities, conventions of the two-body files of `../hobasis/rho2_ind` (`src/ind2n.f90`:
+exp(i q·(R₃ − R)). Reduced densities, conventions of the two-body files of `../hobasis` (`src/rdens.f90`:
 pair → three-nucleon state a, spectator pair → spectator cluster with isospin T_s):
 
     ρ^{M'M}(a' M_a' MT_a, a M_a MT_a; q) = Σ_{K L k} (−1)^(J_a−M_a) <J_a' M_a' J_a −M_a|K κ> 4π (−1)^L

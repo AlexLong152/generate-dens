@@ -5,9 +5,9 @@
 ifeq ($(origin FC),default)
 FC = gfortran
 endif
-FFLAGS  = -O2 -march=native -fopenmp -ffree-line-length-none -Wall
+FFLAGS  = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
 DENS    = ../dens/build
-LIB     = $(DENS)/kinds.o $(DENS)/precision.o $(DENS)/clebsch.o $(DENS)/LebedevLaikov.o $(DENS)/andreasquads.o $(DENS)/quadrature.o $(DENS)/angmom.o $(DENS)/phi_rho.o $(DENS)/successor.o
+LIB     = $(DENS)/kinds.o $(DENS)/sysutil.o $(DENS)/precision.o $(DENS)/clebsch.o $(DENS)/LebedevLaikov.o $(DENS)/andreasquads.o $(DENS)/quadrature.o $(DENS)/angmom.o $(DENS)/phi_rho.o $(DENS)/successor.o
 OBJ     = build/construct.o build/main.o
 # top folder of the repository: default place of the wave functions, run/output (preprocessor symbol GENDENS_ROOT)
 ROOTDEF = -cpp -DGENDENS_ROOT="'$(realpath ..)'"

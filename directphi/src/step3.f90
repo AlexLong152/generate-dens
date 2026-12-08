@@ -1,42 +1,33 @@
 !> The space V of the amplitudes Phi_3 of a nucleus of A nucleons, the successor step S: Phi_3 -> Phi_4, its
 !> transpose, and the three-nucleon cluster Hamiltonian h3 x 1 acting on the active triple.
 !>
-!> Copied from sstep.f90 (module sstep): the type phiset, pkey, phi_find, phi_alloc (public here) and the
-!> body of step_frames.  Changes against sstep:
-!>   - the step is split into units (spectator frame (s', N_s'), active block (a, N_a)), run in parallel, largest
-!>     first; every thread adds into its own copy of the output vector;
-!>   - the transpose S^T (same coefficients, contraction with the two tables in the opposite direction);
-!>   - vectors of V and of the space W of Phi_4 are flat arrays; the input is unpacked into a phiset (vs_unpack).
-!> The coefficients and the order of the operations are those of sstep, so S applied to the Phi_3 of the existing
-!> chain gives its Phi_4.
+!> The step is split into units (spectator frame (s', N_s'), active block (a, N_a)), run in parallel, largest first;
+!> every thread adds into its own copy of the output vector.  The transpose S^T has the same coefficients, contracted
+!> with the two tables in the opposite direction.  Vectors of V and of the space W of Phi_4 are flat arrays; the input
+!> is unpacked into a phiset (vs_unpack).
+!>
+!> Step n -> n + 1 (the successor S, then one coupling):
+!>   1. the spectator state is expanded with its table of fractional parentage, s = [s' x y], y: nucleon with the
+!>      momentum u (dimensionless) relative to s';
+!>   2. recoupling [(J_s' j_y) J_s, G] J -> [J_s', (j_y G) G'] J and [(l_u 1/2) j_y, (l_v J_a) G] G' ->
+!>      [(l_u l_v) Lambda, (1/2 J_a) Sigma] G';
+!>   3. rotation of the two momenta, (w, z) = R(beta) (u, v), cos(beta) = sqrt(n (A-n-1) / ((n+1) (A-n))),
+!>      sin(beta) = sqrt(A / ((n+1) (A-n))): w is the momentum of y in the c.m. frame of a + y, z the momentum of
+!>      a + y in the c.m. frame;
+!>   4. recoupling to [l_z, (J_a (l_w 1/2) j_w) J_a'] G', isospin [(T_s' 1/2) T_s, T_a] T -> [T_s', (T_a 1/2) T_a'] T;
+!>   5. projection of [a x y] on the antisymmetric states of n + 1 nucleons with the table of level n + 1.
+!> The norm is conserved exactly, because the nucleus is antisymmetric.
 module step3
   use kinds
   use ho_lib
   use jtower
   use clusterop, only: dmat, opset
-  use fastla, only: la_threads
+  use phiamp
+  use fastla, only: la_threads, scipy_dgemm_64
   use omp_lib
   implicit none
   private
-  public :: ctx_cache, phiset, phi_alloc, phi_find, vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply, &
-            h_apply, i8
-  integer, parameter :: i8 = selected_int_kind(18)
-
-  interface
-    subroutine scipy_dgemm_64(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
-      import :: dp, i8
-      character :: ta, tb
-      integer(i8) :: m, n, k, lda, ldb, ldc
-      real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
-    end subroutine scipy_dgemm_64
-  end interface
-
-  type phiset
-    integer :: n = 0, ns = 0
-    integer, allocatable :: lab(:, :)        !< (7, ns): cs, N_s, n_r, l_r, 2G, ca, N_a  (sorted in this order)
-    integer(i8), allocatable :: key(:)
-    type(dmat), allocatable :: s(:)          !< m(states of a with N_a quanta, states of s with N_s quanta)
-  end type phiset
+  public :: ctx_cache, vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply, h_apply
 
   !> A phiset used as the layout of flat vectors: sector k is x(off(k)+1 : off(k+1)), column major (d_a, d_s)
   type vspace
@@ -71,78 +62,6 @@ module step3
     integer, allocatable :: hgrp(:)          !< first sector of each group of V with equal (cs, N_s, n_r, l_r, G, ca)
   end type stepctx
 contains
-
-  pure integer(i8) function pkey(cs, nsq, nr, lr, twog, ca, naq) result(k)
-    integer, intent(in) :: cs, nsq, nr, lr, twog, ca, naq
-    k = cs
-    k = k * 64 + nsq; k = k * 64 + nr; k = k * 64 + lr; k = k * 512 + twog; k = k * 4096 + ca; k = k * 64 + naq
-  end function pkey
-
-  pure integer function phi_find(ps, cs, nsq, nr, lr, twog, ca, naq) result(i)
-    type(phiset), intent(in) :: ps
-    integer, intent(in) :: cs, nsq, nr, lr, twog, ca, naq
-    integer(i8) :: k
-    integer :: lo, hi, mid
-    k = pkey(cs, nsq, nr, lr, twog, ca, naq)
-    i = 0; lo = 1; hi = ps%ns
-    do while (lo <= hi)
-      mid = (lo + hi) / 2
-      if (ps%key(mid) == k) then
-        i = mid; return
-      else if (ps%key(mid) < k) then
-        lo = mid + 1
-      else
-        hi = mid - 1
-      end if
-    end do
-  end function phi_find
-
-  !> All sectors of Phi_n for the nucleus (twoJ, par, twoT), filled with zeros (as sstep)
-  subroutine phi_alloc(tw, na, twoJ, par, twoT, ps)
-    type(tower), intent(in) :: tw
-    integer, intent(in) :: na, twoJ, par, twoT
-    type(phiset), intent(out) :: ps
-    integer :: ms, ntot, pass, k, cs, nsq, nr, lr, twog, ca, naq, ds, da
-    ms = tw%amax - na; ntot = tw%ntot
-    ps%n = na
-    do pass = 1, 2
-      k = 0
-      do cs = 1, tw%lev(ms)%nch
-        do nsq = 0, tw%lev(ms)%c(cs)%nmax
-          ds = chan_dimn(tw%lev(ms)%c(cs), nsq)
-          if (ds == 0) cycle
-          do nr = 0, (ntot - nsq) / 2
-            do lr = 0, ntot - nsq - 2 * nr
-              do twog = abs(tw%lev(ms)%c(cs)%twoJ - twoJ), tw%lev(ms)%c(cs)%twoJ + twoJ, 2
-                do ca = 1, tw%lev(na)%nch
-                  if (.not. tri(2 * lr, tw%lev(na)%c(ca)%twoJ, twog)) cycle
-                  if (.not. tri(tw%lev(ms)%c(cs)%twoT, tw%lev(na)%c(ca)%twoT, twoT)) cycle
-                  do naq = 0, min(ntot - nsq - 2 * nr - lr, tw%lev(na)%c(ca)%nmax)
-                    if (mod(naq + nsq + lr, 2) /= par) cycle
-                    da = chan_dimn(tw%lev(na)%c(ca), naq)
-                    if (da == 0) cycle
-                    k = k + 1
-                    if (pass == 2) then
-                      ps%lab(:, k) = [cs, nsq, nr, lr, twog, ca, naq]
-                      ps%key(k) = pkey(cs, nsq, nr, lr, twog, ca, naq)
-                      allocate (ps%s(k)%m(da, ds)); ps%s(k)%m = 0.0_dp
-                    end if
-                  end do
-                end do
-              end do
-            end do
-          end do
-        end do
-      end do
-      if (pass == 1) then
-        ps%ns = k
-        allocate (ps%lab(7, k), ps%key(k), ps%s(k))
-      end if
-    end do
-    do k = 2, ps%ns
-      if (ps%key(k) <= ps%key(k - 1)) stop 'phi_alloc: keys not sorted'
-    end do
-  end subroutine phi_alloc
 
   subroutine vs_make(tw, na, twoJ, par, twoT, vs)
     type(tower), intent(in) :: tw
@@ -497,7 +416,7 @@ contains
 
   !> One unit of the step: spectator frame (s' = csp, N_s' = nsp), active block (a = ca, N_a = naq).
   !> adj = .false.: pout += S pin on the sectors of the unit;  adj = .true.: pin += S^T pout.
-  !> Body of step_frames of sstep (coefficients unchanged).
+  !> One unit of the step: the operations 1 to 5 of the header for one spectator frame and one active block.
   subroutine step_unit(tw, twoJ, par, twoT, pin, pout, rs, csp, nsp, ca, naq, adj, buf, boff, build, uc)
     type(tower), intent(in) :: tw
     integer, intent(in) :: twoJ, par, twoT, csp, nsp, ca, naq

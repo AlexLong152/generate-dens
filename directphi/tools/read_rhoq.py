@@ -1,4 +1,4 @@
-"""Reader of OUT_rhoq_n<n>.bin (nucl_rho, qmom = .true.): moments C_p of the reduced densities R^{K L k}_{T_s}(a', a; q)
+"""Reader of OUT_rhoq_n<n>.bin (phi3_dens, qmom = .true.): moments C_p of the reduced densities R^{K L k}_{T_s}(a', a; q)
    = exp(-Y) s^L sum_p Y^p C_p,  s = q * scale,  Y = s^2/4  (definitions: src/rhoq.f90)."""
 import numpy as np
 

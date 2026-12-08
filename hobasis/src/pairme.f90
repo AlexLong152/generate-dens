@@ -6,9 +6,8 @@ module pairme
   use ho_lib
   implicit none
   private
-  public :: pairop, pair_alloc, pair_get, pair_kinetic, pair_r2, pair_coulomb, pair_from_file, pair_from_ufile, &
-            pair_add, hb2m, pair_radial_op, pair_isospin
-  real(dp), parameter :: mnuc = 938.918_dp, hb2m = hbarc**2 / mnuc
+  public :: pairop, pair_get, pair_kinetic, pair_coulomb, pair_from_file, pair_from_ufile, hb2m, pair_isospin
+  real(dp), parameter :: hb2m = hbarc**2 / mnuc
   real(dp), parameter :: alpha_em = 1.0_dp / 137.03599_dp
 
   !> v(n', n, il', il, s, j): <n' l' | O^(j s) | n l>, l = j - 2 + il (il = 1, 2, 3); s = 0: il = 2 only.
@@ -39,16 +38,6 @@ contains
     integer, intent(in) :: l, s
     t = mod(l + s + 1, 2)
   end function pair_isospin
-
-  subroutine pair_add(a, fac, b)
-    type(pairop), intent(inout) :: a
-    real(dp), intent(in) :: fac
-    type(pairop), intent(in) :: b
-    integer :: jm, nm
-    jm = min(a%jmax, b%jmax); nm = min(a%nm, b%nm)
-    if (a%nm > b%nm) stop 'pair_add: second operator has fewer quanta'
-    a%v(0:nm, 0:nm, :, :, :, 0:jm) = a%v(0:nm, 0:nm, :, :, :, 0:jm) + fac * b%v(0:nm, 0:nm, :, :, :, 0:jm)
-  end subroutine pair_add
 
   !> Operator diagonal in l, s, j with the radial matrix m(n', n, l), for all pair states with 2 n + l <= nq
   subroutine pair_radial_op(op, nq, m, tsel, fac)
@@ -92,24 +81,6 @@ contains
     call pair_radial_op(op, nq, m, -1, omega)
   end subroutine pair_kinetic
 
-  !> r^2/b12^2 of the pair distance r = r1 - r2 (dimensionless), for tests with oscillator forces
-  subroutine pair_r2(nq, op)
-    integer, intent(in) :: nq
-    type(pairop), intent(out) :: op
-    real(dp), allocatable :: m(:, :, :)
-    integer :: l, n
-    allocate (m(0:nq / 2, 0:nq / 2, 0:nq)); m = 0.0_dp
-    do l = 0, nq
-      do n = 0, nq / 2
-        m(n, n, l) = 2 * n + l + 1.5_dp
-        if (n < nq / 2) then
-          m(n + 1, n, l) = sqrt((n + 1) * (n + l + 1.5_dp)); m(n, n + 1, l) = m(n + 1, n, l)
-        end if
-      end do
-    end do
-    call pair_radial_op(op, nq, m, -1, 1.0_dp)
-  end subroutine pair_r2
-
   !> fac * alpha hbar c / r in the pair states with isospin 1
   subroutine pair_coulomb(omega, nq, fac, op)
     real(dp), intent(in) :: omega, fac
@@ -142,7 +113,7 @@ contains
     real(dp), intent(in) :: mesh(5), omega, wt(-1:1)
     integer, intent(in) :: nq
     type(pairop), intent(out) :: op
-    call project(fn, mesh, omega, nq, nq, wt, .false., op)
+    call project(fn, mesh, omega, nq, wt, .false., op)
   end subroutine pair_from_file
 
   !> Transformation file of ../srg/srg_nn (matrix f <p|U|p'> f', f = p sqrt(w)) -> <n' l'|U|n l>, 2 n' + l' <= nq.
@@ -152,16 +123,16 @@ contains
     real(dp), intent(in) :: mesh(5), omega
     integer, intent(in) :: nq
     type(pairop), intent(out) :: op
-    call project(fn, mesh, omega, nq, nq, [0.0_dp, 1.0_dp, 0.0_dp], .true., op)
+    call project(fn, mesh, omega, nq, [0.0_dp, 1.0_dp, 0.0_dp], .true., op)
   end subroutine pair_from_ufile
 
-  subroutine project(fn, mesh, omega, nq, nqc, wt, isu, op)
+  subroutine project(fn, mesh, omega, nq, wt, isu, op)
     character(*), intent(in) :: fn
     real(dp), intent(in) :: mesh(5), omega, wt(-1:1)
-    integer, intent(in) :: nq, nqc
+    integer, intent(in) :: nq
     logical, intent(in) :: isu
     type(pairop), intent(out) :: op
-    integer(4) :: npts4, nb4, hd(7)
+    integer(int32) :: npts4, nb4, hd(7)
     integer :: u, npts, ib, np1, np2, j, s, t, mt, nc, l(2), ic, jc, n, np, nm, i, jmaxf
     real(dp), allocatable :: p(:), w(:), pf(:), wf(:), v(:, :), phi(:, :, :), tmp(:, :), blk(:, :), lam(:)
     real(dp) :: b12, f

@@ -16,6 +16,10 @@
 !>   cE: separable in both momenta.
 !>
 !> Units: momenta fm^-1, energies MeV; <p q alpha|V|p' q' alpha'> in MeV fm^6.
+!>
+!> The total angular momentum J = tnf_twoJ/2 is set before tnf_init (default 1/2, the three-nucleon bound state of
+!> ../../faddeev; ../../hobasis/src/a3_tnf.f90 sets it for every channel).  The sum runs over M = 1/2 ... J with the
+!> reflection relation between M and -M (all M in tnf_checkmode).  The coordinate-space tables are public.
 module tnf_mod
   use kinds
   use quadrature, only: gauleg, spline_setup
@@ -24,8 +28,8 @@ module tnf_mod
   private
 
   public :: tnf_init, tnf_apply, tnf_apply_terms, tnf_expect, tnf_free
-  public :: tnf_radial, tnf_me_column, tnf_me_d, tnf_me_e, tnf_coord_matrix, tnf_info
-  public :: sphbes, spinang, tnf_constants, tnf_strengths
+  public :: tnf_radial, tnf_me_column, tnf_coord_matrix, tnf_info
+  public :: sphbes, spinang, tnf_constants
 
   ! ---- physical parameters (MeV), may be changed before tnf_init
   real(dp), public :: tnf_gA = 1.29_dp, tnf_Fpi = 92.4_dp, tnf_Mpi = 138.03_dp, tnf_LamChi = 700.0_dp
@@ -46,7 +50,9 @@ module tnf_mod
   logical, public :: tnf_verbose = .false.
   logical, public :: tnf_unreg = .false.         !< for tests only: tnf_radial returns the unregularised functions (x > 0)
 
-  integer, parameter :: twoJ = 1                 ! total angular momentum of the basis (SPEC Sec. 2)
+  integer, public :: tnf_twoJ = 1                !< twice the total angular momentum, set before tnf_init
+  integer :: twoJ = 1
+  public :: tnf_nr, tnf_ns, tnf_rg, tnf_sg, Tp, Tq, Bp, Bq, phi_ph, pho_ph
   integer, parameter :: mxcls = 4, nser = 26
 
   ! ---- state
@@ -63,6 +69,8 @@ module tnf_mod
   real(dp) :: iso12(mxcls, mxcls) = 0.0_dp, iso123(mxcls, mxcls) = 0.0_dp
   real(dp) :: iso13(mxcls, mxcls) = 0.0_dp, iso23(mxcls, mxcls) = 0.0_dp
   integer :: nr = 0, ns = 0, nx = 0
+  integer, protected :: tnf_nr = 0, tnf_ns = 0
+  real(dp), allocatable, protected :: tnf_rg(:), tnf_sg(:)
   real(dp), allocatable :: rg(:), wrg(:), sg(:), wsg(:), xg(:), wxg(:), sxg(:)
   real(dp), allocatable :: Tp(:, :, :), Tq(:, :, :), Bp(:, :, :), Bq(:, :, :)
   real(dp), allocatable :: yin(:, :, :, :), yout(:, :, :, :)     ! (8, nch, nM, nx)
@@ -79,12 +87,18 @@ module tnf_mod
 
 contains
 
+  !> twice the magnetic quantum number of the term im of the sum over M
+  pure integer function mtwo(im) result(m)
+    integer, intent(in) :: im
+    m = 2 * im - 1
+    if (tnf_checkmode) m = twoJ - 2 * (im - 1)
+  end function mtwo
+
   ! =====================================================================================================
   !  Elementary tools
   ! =====================================================================================================
 
-  !> Index of the product state with twice the projections m1, m2, m3 (+1 or -1); the same as in the
-  !> model wave function of the test suite.
+  !> Index of the product state with twice the projections m1, m2, m3 (+1 or -1)
   pure integer function istate(m1, m2, m3) result(i)
     integer, intent(in) :: m1, m2, m3
     i = 1 + (1 - m1) / 2 + (1 - m2) + 2 * (1 - m3)
@@ -435,14 +449,15 @@ contains
 
     ! ---- angular mesh and spin-angle functions in the frame r || z, R in the xz plane
     nx = tnf_nx
-    nM = 1; if (tnf_checkmode) nM = 2
+    twoJ = tnf_twoJ
+    nM = (twoJ + 1) / 2; if (tnf_checkmode) nM = twoJ + 1
     allocate (xg(nx), wxg(nx), sxg(nx))
     call gauleg(nx, xg, wxg)
     sxg = sqrt(max(0.0_dp, 1.0_dp - xg**2))
     allocate (yin(8, nci, nM, nx), yout(8, nco, nM, nx))
     do ix = 1, nx
       do im = 1, nM
-        twoM = 3 - 2 * im
+        twoM = mtwo(im)
         do i = 1, nci
           call spinang(chi(1, i), chi(2, i), chi(3, i), chi(5, i), chi(6, i), twoJ, twoM, xg(ix), yin(:, i, im, ix))
         end do
@@ -458,6 +473,7 @@ contains
     ! ---- coordinate meshes and Fourier-Bessel transformations
     call panel_mesh(tnf_nrpan, tnf_redge, tnf_nrpts, nr, rg, wrg)
     call panel_mesh(tnf_nspan, tnf_sedge, tnf_nspts, ns, sg, wsg)
+    tnf_nr = nr; tnf_ns = ns; tnf_rg = rg; tnf_sg = sg
     lmi = maxval(chi(1, :)); lami = maxval(chi(5, :)); lmo = maxval(cho(1, :)); lamo = maxval(cho(5, :))
     allocate (Tp(nr, np, 0:lmi), Tq(ns, nq, 0:lami), Bp(np, nr, 0:lmo), Bq(nq, ns, 0:lamo))
     call forward_matrix(np, pm, wpm, lmi, nr, rg, Tp)
@@ -512,12 +528,6 @@ contains
       ncls = ncls + 1; cls_t(ncls) = t; cls_tt(ncls) = tt; icls = ncls
     end subroutine add_class
   end subroutine tnf_init
-
-  !> The strengths of the five terms (c1, c3, c4, cD, cE) as set by tnf_init (MeV fm^6 normalisation, fm units).
-  subroutine tnf_strengths(c)
-    real(dp), intent(out) :: c(5)
-    c = cpl
-  end subroutine tnf_strengths
 
   subroutine tnf_free()
     if (allocated(pm)) deallocate (pm, wpm, qm, wqm)
@@ -748,7 +758,7 @@ contains
       end do
     end do
     fac = 8.0_dp * pi**2 / (twoJ + 1)
-    if (nM == 1) fac = 2.0_dp * fac
+    if (.not. tnf_checkmode) fac = 2.0_dp * fac
     gv = fac * gv
   end subroutine kernel_point
 
@@ -796,24 +806,24 @@ contains
     real(dp), intent(in) :: qf(n), qp
     real(dp), intent(out) :: kd(n)
     real(dp), allocatable :: x(:), w(:)
-    real(dp) :: yb(8, 2), yk(8), qq(3), q2, ff, ww, mab(3, 3), t1(8), t2(8), s, c1, c2
+    real(dp) :: yb(8, twoJ + 1), yk(8), qq(3), q2, ff, ww, mab(3, 3), t1(8), t2(8), s, c1, c2
     integer :: ix, im, twoM, iq, a, b, nn, col, nmm, nxd
     kd = 0.0_dp
     if (chi(1, ii) /= 0 .or. cho(1, io) /= 0) return
     if (.not. tnf_checkmode .and. mod(chi(5, ii) + cho(5, io), 2) /= 0) return
     c1 = iso13(clso(io), clsi(ii)); c2 = iso23(clso(io), clsi(ii))
     if (c1 == 0.0_dp .and. c2 == 0.0_dp) return
-    nmm = 1; if (tnf_checkmode) nmm = 2
+    nmm = nM
     nxd = tnf_nxD
     allocate (x(nxd), w(nxd))
     call gauleg(nxd, x, w)
     do im = 1, nmm
-      twoM = 3 - 2 * im
+      twoM = mtwo(im)
       call spinang(0, cho(2, io), cho(3, io), cho(5, io), cho(6, io), twoJ, twoM, 1.0_dp, yb(:, im))
     end do
     do ix = 1, nxd
       do im = 1, nmm
-        twoM = 3 - 2 * im
+        twoM = mtwo(im)
         call spinang(0, chi(2, ii), chi(3, ii), chi(5, ii), chi(6, ii), twoJ, twoM, x(ix), yk)
         do iq = 1, n
           qq = [-qp * sqrt(max(0.0_dp, 1.0_dp - x(ix)**2)), 0.0_dp, qf(iq) - qp * x(ix)]
@@ -839,7 +849,7 @@ contains
       end do
     end do
     kd = kd * cpl(4) / pi**2 * 2.0_dp / (twoJ + 1)
-    if (nmm == 1) kd = 2.0_dp * kd
+    if (.not. tnf_checkmode) kd = 2.0_dp * kd
     deallocate (x, w)
   end subroutine dkernel_row
 
@@ -1008,23 +1018,4 @@ contains
     deallocate (fc, gc, jp, jq)
   end subroutine tnf_me_column
 
-  !> <p q alpha_io|V_D^(3)|pp qp alpha_ii>
-  real(dp) function tnf_me_d(io, p, q, ii, pp, qp) result(me)
-    integer, intent(in) :: io, ii
-    real(dp), intent(in) :: p, q, pp, qp
-    real(dp) :: kd(1)
-    call dkernel_row(io, ii, 1, [q], qp, kd)
-    me = exp(-(p**2 + pp**2) / lam**2) * kd(1)
-  end function tnf_me_d
-
-  !> <p q alpha_io|V_E^(3)|pp qp alpha_ii>
-  real(dp) function tnf_me_e(io, p, q, ii, pp, qp) result(me)
-    integer, intent(in) :: io, ii
-    real(dp), intent(in) :: p, q, pp, qp
-    me = 0.0_dp
-    if (chi(1, ii) /= 0 .or. chi(5, ii) /= 0 .or. cho(1, io) /= 0 .or. cho(5, io) /= 0) return
-    if (cho(2, io) /= chi(2, ii) .or. cho(3, io) /= chi(3, ii) .or. cho(6, io) /= chi(6, ii)) return
-    me = cpl(5) * iso12(clso(io), clsi(ii)) / (4.0_dp * pi**4) &
-         * exp(-(p**2 + pp**2) / lam**2 - 0.75_dp * (q**2 + qp**2) / lam**2)
-  end function tnf_me_e
 end module tnf_mod

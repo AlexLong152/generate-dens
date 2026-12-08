@@ -15,6 +15,7 @@
 !> is controlled by step doubling.
 module srg_flow
   use kinds
+  use lapack_interfaces
   implicit none
   private
   public :: srg_evolve, srg_rhs_count

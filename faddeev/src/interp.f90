@@ -7,6 +7,8 @@
 module interp
   use kinds
   implicit none
+  private
+  public :: stencil_size, stencil, deriv_stencil, nsmax, interp_mode
   integer, parameter :: nsmax = 8
   integer :: interp_mode = 6
 contains

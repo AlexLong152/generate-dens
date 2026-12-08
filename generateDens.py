@@ -73,7 +73,20 @@ import time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENV = os.path.join(ROOT, 'local.env')
 VENV = os.path.join(ROOT, '.venv')
-NUCLEI = ('3H', '3He', '6Li')
+# Nuclei of the Faddeev chain (faddeev/, construct/): number of protons
+FADDEEV = {'3H': 1, '3He': 2}
+# Nuclei of the direct solution (directphi/): ground state, prefix of the work files, the downloaded density file
+# whose layout a two-nucleon density takes, and the cost of Phi_3 with its tables (peak memory in GB and wall time,
+# measured with 16 threads up to 'measured', directphi/README.md; beyond it an extrapolation).
+# The chain averages the charge dependence of the forces over the pairs, which is exact for T = 0; phi3_solve takes
+# 5 <= A <= 7 and phi3_dens makes Phi_1 for A = 6.  A further nucleus within these limits is a further entry.
+DIRECT = {
+    '6Li': dict(A=6, Z=3, twoJ=2, parity=0, twoT=0, prefix='li6',
+                template='chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18',
+                cost={2: (0.1, '1 s'), 4: (0.2, '1 s'), 6: (0.6, '2 s'), 8: (1.8, '1 min'), 10: (5.8, '4 min'),
+                      12: (26.5, '26 min'), 14: (100.0, '3.5 h')}, measured=12),
+}
+NUCLEI = tuple(FADDEEV) + tuple(DIRECT)
 TARGETS = {'PHI_DIR': './{nucName}-output', 'DENSITY_DIR': './{nucName}-output/densities'}
 MODULES = ('numpy', 'scipy', 'sympy', 'h5py', 'hdf5plugin', 'f90nml')
 MANTLE_FILES = ('common-densities/density-modules/clebsch.F', 'common-densities/LebedevLaikov.f',
@@ -85,7 +98,7 @@ BUILD = (
     ('construct', [[]], ['construct']),
     # 6Li: SRG of the NN potential, oscillator basis and three-nucleon force, direct solution
     ('srg', [[]], ['srg_nn']),
-    ('hobasis', [[]], ['a3_tnf', 'vnn_avg', 'rho2_ind']),
+    ('hobasis', [[]], ['a3_tnf', 'vnn_avg', 'rho2_table']),
     ('directphi', [[]], ['phi3_solve', 'phi3_dens', 'rho3_export', 'rho2_from3', 'a3_srg_t']),
 )
 NEEDS_MANTLE = ('construct',)
@@ -704,12 +717,6 @@ def list_records(s, nuclei):
 
 
 # ---------------------------------------------------------------------------------------------------- memory
-# 6Li, direct solution: peak memory (GB) and wall time of Phi_3 with its tables, measured with 16 threads
-# (directphi/README.md); N_max 14 is an extrapolation.
-LI6_COST = {2: (0.1, '1 s'), 4: (0.2, '1 s'), 6: (0.6, '2 s'), 8: (1.8, '1 min'), 10: (5.8, '4 min'), 12: (26.5, '26 min'),
-            14: (100.0, '3.5 h')}
-
-
 def free_memory():
     try:
         for line in open('/proc/meminfo'):
@@ -723,18 +730,31 @@ def free_memory():
         return 0.0
 
 
-def li6_cost(nmax):
-    if nmax in LI6_COST:
-        return LI6_COST[nmax]
-    if nmax > 14:                                      # memory grows like N_max^14 (6n - 4 with n = 3)
-        return LI6_COST[14][0] * (nmax / 14.0) ** 14, 'days'
-    return LI6_COST[min(k for k in LI6_COST if k >= nmax)]
+def direct_cost(nuc, nmax):
+    """Memory (GB) and time of Phi_3 for a nucleus of the direct solution."""
+    cost = DIRECT[nuc]['cost']
+    if nmax in cost:
+        return cost[nmax]
+    top = max(cost)
+    if nmax > top:                                     # memory grows like N_max^14 (6n - 4 with n = 3)
+        return cost[top][0] * (nmax / float(top)) ** 14, 'days'
+    return cost[min(k for k in cost if k >= nmax)]
 
 
-def li6_suggest():
-    free = free_memory()
-    fit = [n for n in sorted(LI6_COST) if LI6_COST[n][0] <= 0.8 * free and n <= 12]
-    return (fit[-1] if fit else 2), free
+def direct_suggest(nuc):
+    """Largest N_max with a measured cost that fits into the free memory."""
+    cost, free = DIRECT[nuc]['cost'], free_memory()
+    fit = [n for n in sorted(cost) if cost[n][0] <= 0.8 * free and n <= DIRECT[nuc]['measured']]
+    return (fit[-1] if fit else min(cost)), free
+
+
+def quanta0(a):
+    """Oscillator quanta of the lowest configuration of a nucleons (the programs count them in their cut N)."""
+    q, shell = 0, 0
+    while a > 0:
+        k = min(a, 2 * (shell + 1) * (shell + 2))
+        q, a, shell = q + k * shell, a - k, shell + 1
+    return q
 
 
 def offer_phi(s, a, reason):
@@ -743,16 +763,16 @@ def offer_phi(s, a, reason):
     if reason:
         print('Calculation of Phi is required to generate densities. No Phi values for %s%s found in %s.'
               % (nuc, reason if isinstance(reason, str) else '', folder))
-    if nuc == '6Li':
+    if nuc in DIRECT:
         if a.Nmax is None:
-            a.Nmax, free = li6_suggest()
+            a.Nmax, free = direct_suggest(nuc)
         else:
             free = free_memory()
-        ram, t = li6_cost(a.Nmax)
+        ram, t = direct_cost(nuc, a.Nmax)
         q = 'Create Phi with N_max = %d now? Estimated %.1f GB of memory (%.0f GB free here) and about %s.' % (a.Nmax, ram, free, t)
         if ram > free:
             q = 'N_max = %d needs about %.0f GB of memory, more than the %.0f GB free here. Start anyway?' % (a.Nmax, ram, free)
-        example = 'python3 generateDens.py phi 6Li --Nmax 8'
+        example = 'python3 generateDens.py phi %s --Nmax 8' % nuc
     else:
         q = 'Create Phi (the Faddeev wave function, set %s) now? About 2 min, below 1 GB of memory.' % a.set
         example = 'python3 generateDens.py phi %s --set pub' % nuc
@@ -762,8 +782,8 @@ def offer_phi(s, a, reason):
     return False
 
 
-# ---------------------------------------------------------------------------------------------------- 6Li
-def li6_inputs(s, env, om, user, label):
+# ---------------------------------------------------------------------------------------------------- direct solution
+def direct_inputs(s, env, om, user, label):
     """NN potential (bare on the fine mesh, charge average, SRG) and three-nucleon SRG files; made if missing.
     user: potential file given by the user, None for the table made by nn/."""
     py, d, hob = s['PYTHON'], os.path.join(ROOT, 'directphi'), os.path.join(ROOT, 'hobasis')
@@ -774,7 +794,7 @@ def li6_inputs(s, env, om, user, label):
             sys.exit('No such potential file: %s' % bare)
         n, p0, p1 = potential_mesh(bare)
         if n != 248 or abs(p1 - 35.98402309428154) > 1e-6:
-            sys.exit('%s: %d mesh points up to %.4f fm^-1.  The 6Li chain needs the mesh radial_mesh(200, 48, 5, 10, 36)\n'
+            sys.exit('%s: %d mesh points up to %.4f fm^-1.  The oscillator chain needs the mesh radial_mesh(200, 48, 5, 10, 36)\n'
                      '(248 points up to 35.9840 fm^-1): python3 nn/make_mesh.py 200 48 5 10 36 MESHFILE' % (bare, n, p1))
         digest = sha256(bare)
         base = os.path.join(d, 'output', 'pot-' + digest[:10])
@@ -806,13 +826,17 @@ def li6_inputs(s, env, om, user, label):
     return dict(bare=bare, avg=avg, evo=evo, u=u, srgdir=srgdir, srg=srg, label=label, desc=desc, lam=lam, user=bool(user))
 
 
-def li6_namelists(w, pre, nt, omega, inp):
-    common = ("ma=6, twoJ=2, par=0, twoT=0, ntot=%d, omega=%s, wcoul=0.3333333333333333,\n fpot='%s',\n srg1='%s',\n"
+def direct_namelists(nuc, w, pre, nt, omega, inp):
+    n = DIRECT[nuc]
+    # wcoul: share of the proton pairs among the pairs with isospin 1 (T = 0)
+    common = ("ma=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%s, wcoul=0.3333333333333333,\n fpot='%s',\n srg1='%s',\n"
               " srg3='%s',\n cfpdir='output/cfp', towerdir='output/tower'" %
-              (nt, repr(float(omega)), inp['evo'], os.path.join(inp['srgdir'], 'srg3_T1'), os.path.join(inp['srgdir'], 'srg3_T3')))
+              (n['A'], n['twoJ'], n['parity'], n['twoT'], nt, repr(float(omega)), inp['evo'],
+               os.path.join(inp['srgdir'], 'srg3_T1'), os.path.join(inp['srgdir'], 'srg3_T3')))
+    dens = "&run %s,\n twoMT=%d, phi='%s_phi.bin', out='%s', " % (common, 2 * n['Z'] - n['A'], pre, pre)
     nml = {'solve': "&run %s,\n out='%s', mode='lanczos', nlanc=400, tol=1.0e-7 /\n" % (common, pre),
-           'dens12': "&run %s,\n twoMT=0, phi='%s_phi.bin', out='%s', qmom=.false., pair=.true., single=.true. /\n" % (common, pre, pre),
-           'dens3': "&run %s,\n twoMT=0, phi='%s_phi.bin', out='%s', qmom=.true., stream=.true. /\n" % (common, pre, pre)}
+           'dens12': dens + "qmom=.false., pair=.true., single=.true. /\n",
+           'dens3': dens + "qmom=.true., stream=.true. /\n"}
     os.makedirs(w, exist_ok=True)
     for k, text in nml.items():
         if any(len(x) > 380 for x in text.split("'")):
@@ -828,23 +852,24 @@ def found(pattern, text, cast=float, last=True):
     return tuple(cast(x) for x in m) if isinstance(m, tuple) else cast(m)
 
 
-def li6_phi(s, a):
-    """Phi_3 of 6Li by the direct solution, Phi_2 and Phi_1 from it; returns the path of the stored Phi."""
+def direct_phi(s, a):
+    """Phi_3 by the direct solution, Phi_2 and Phi_1 from it; returns the path of the stored Phi."""
     need_built('srg', 'hobasis', 'directphi')
     env, d = run_env(s), os.path.join(ROOT, 'directphi')
-    om, nt = '%g' % a.omega, a.Nmax + 2               # the codes count N <= N_max + 2 for 6Li
-    if a.Nmax < 0 or a.Nmax % 2:
-        sys.exit('N_max of the 6Li ground state is even and not negative.')
-    print('6Li, N_max = %d, hbar omega = %s MeV, %s threads' % (a.Nmax, om, env['OMP_NUM_THREADS']))
-    inp = li6_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label)
+    nuc, n = a.nucleus, DIRECT[a.nucleus]
+    om, nt = '%g' % a.omega, a.Nmax + quanta0(n['A'])  # the codes count N <= N_max + quanta of the lowest configuration
+    if a.Nmax < 0 or (nt - n['parity']) % 2:
+        sys.exit('N_max of the %s ground state is %s and not negative.' % (nuc, 'odd' if (quanta0(n['A']) - n['parity']) % 2 else 'even'))
+    print('%s, N_max = %d, hbar omega = %s MeV, %s threads' % (nuc, a.Nmax, om, env['OMP_NUM_THREADS']))
+    inp = direct_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label)
     stem = 'N_max=%d-omegaH=%s-lambdaSRG=1.880-%s' % (a.Nmax, om, inp['label'] if not inp['user'] else 'potential=' + inp['label'])
-    nd = target(s, 'PHI_DIR', '6Li')
+    nd = target(s, 'PHI_DIR', nuc)
     rec, w = os.path.join(nd, 'phi-%s.h5' % stem), os.path.join(nd, 'work', stem)
-    pre = os.path.join(w, 'li6')
+    pre = os.path.join(w, n['prefix'])
     if os.path.exists(rec) and not a.force:
         print('  stored Phi exists: %s' % rel(rec))
         return rec
-    li6_namelists(w, pre, nt, a.omega, inp)
+    direct_namelists(nuc, w, pre, nt, a.omega, inp)
     cfp = os.path.join(d, 'output', 'cfp')
     step('Phi_3', ['./phi3_solve', os.path.join(w, 'solve.nml')], d, os.path.join(w, 'solve.log'), [pre + '_phi.bin'], env, a.force)
     step('Phi_2, Phi_1', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
@@ -858,9 +883,10 @@ def li6_phi(s, a):
     states = found(r'states: level 3\s+(\d+), level 4\s+(\d+)', sl, int) or (None, None)
     end = found(r'\[end\] wall\s+([\d.]+) s; memory now\s+[\d.]+ GB, peak\s+([\d.]+) GB', sl) or (None, None)
     par = dict([
-        ('nucleus', '6Li'), ('A', 6), ('Z', 3), ('N', 3), ('twoJ', 2), ('parity', '+'), ('twoT', 0), ('twoMT', 0),
-        ('method', 'direct solution for Phi_3: lowest eigenvector of 20 P (h_3 x 1) P (directphi/phi3_solve); '
-                   'Phi_2 = S^T Phi_3, Phi_1 = S^T Phi_2 (directphi/phi3_dens)'),
+        ('nucleus', nuc), ('A', n['A']), ('Z', n['Z']), ('N', n['A'] - n['Z']), ('twoJ', n['twoJ']), ('parity', '+-'[n['parity']]),
+        ('twoT', n['twoT']), ('twoMT', 2 * n['Z'] - n['A']),
+        ('method', 'direct solution for Phi_3: lowest eigenvector of %d P (h_3 x 1) P (directphi/phi3_solve); '
+                   'Phi_2 = S^T Phi_3, Phi_1 = S^T Phi_2 (directphi/phi3_dens)' % (n['A'] * (n['A'] - 1) * (n['A'] - 2) // 6)),
         ('basis', 'Jacobi oscillator states, antisymmetric among the active and among the spectator nucleons'),
         ('N_max', a.Nmax), ('N_total_max', nt), ('omega_MeV', float(a.omega)),
         ('nn_potential', inp['desc']), ('nn_potential_label', inp['label']), ('Lambda_MeV', inp['lam']),
@@ -899,26 +925,28 @@ def check_tables(rec, key, folder):
     if bad:
         sys.exit('%s was calculated with other %s than those in %s\n(%d of %d files differ or are missing, e.g. %s).  Its '
                  'amplitudes are coefficients in the basis of those\ntables, so they cannot be used with the tables here: '
-                 'calculate Phi again (phi 6Li --Nmax %s --force).'
-                 % (rel(rec['path']), key.replace('_', ' '), rel(folder), len(bad), len(want), bad[0], rec['parameters'].get('N_max')))
+                 'calculate Phi again (phi %s --Nmax %s --force).'
+                 % (rel(rec['path']), key.replace('_', ' '), rel(folder), len(bad), len(want), bad[0],
+                    rec['parameters'].get('nucleus'), rec['parameters'].get('N_max')))
 
 
-def li6_density(s, a, rec):
+def direct_density(s, a, rec):
     need_built('srg', 'hobasis', 'directphi')
     env, d = run_env(s), os.path.join(ROOT, 'directphi')
     p = rec['parameters']
+    nuc, n = a.nucleus, DIRECT[a.nucleus]
     nt, omega, om, stem = int(p['N_total_max']), float(p['omega_MeV']), '%g' % float(p['omega_MeV']), stem_of(rec)
-    print('6Li densities from %s (N_max = %d, E = %.6f MeV), %s threads' % (rel(rec['path']), p['N_max'], rec['result']['energy_MeV'],
-                                                                           env['OMP_NUM_THREADS']))
+    print('%s densities from %s (N_max = %d, E = %.6f MeV), %s threads' % (nuc, rel(rec['path']), p['N_max'], rec['result']['energy_MeV'],
+                                                                          env['OMP_NUM_THREADS']))
     # a path in a stored Phi is relative to this folder if the file is inside it
-    inp = li6_inputs(s, env, om, os.path.join(ROOT, p['nn_potential_file']) if p.get('Lambda_MeV') is None else None,
-                     p.get('nn_potential_label'))
+    inp = direct_inputs(s, env, om, os.path.join(ROOT, p['nn_potential_file']) if p.get('Lambda_MeV') is None else None,
+                        p.get('nn_potential_label'))
     check_tables(rec, 'three_nucleon_states', os.path.join(d, 'output', 'cfp'))
-    nd, dd = target(s, 'PHI_DIR', '6Li'), target(s, 'DENSITY_DIR', '6Li')
+    nd, dd = target(s, 'PHI_DIR', nuc), target(s, 'DENSITY_DIR', nuc)
     w = os.path.join(nd, 'work', stem)
-    pre = os.path.join(w, 'li6')
+    pre = os.path.join(w, n['prefix'])
     extract(rec, 'phi3.bin', pre + '_phi.bin')
-    li6_namelists(w, pre, nt, omega, inp)
+    direct_namelists(nuc, w, pre, nt, omega, inp)
     rho3 = a.rho3 or bool(a.angles)
     f = a.force
     step('rho_1(q), rho_2(q)', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
@@ -934,23 +962,25 @@ def li6_density(s, a, rec):
         place(pre + src, dst)
         describe(dst, density_info(rec, what))
     if a.angles and not s.get('DENSITIES_ROOT'):
-        sys.exit('A two-nucleon density file needs the downloaded 6Li file of that energy and angle as a template: set '
-                 'DENSITIES_ROOT (python3 generateDens.py setup).')
+        sys.exit('A two-nucleon density file needs the downloaded %s file of that energy and angle as a template: set '
+                 'DENSITIES_ROOT (python3 generateDens.py setup).' % nuc)
     if a.angles:
         check_tables(rec, 'srg_files', inp['srgdir'])
     energy = int(round(a.energy if a.energy is not None else 60))
-    env2 = dict(env, ENERGY=str(energy), OMEGA=om, SRGDIR=inp['srgdir'], UFILE=inp['u'])
+    env2 = dict(env, ENERGY=str(energy), OMEGA=om, SRGDIR=inp['srgdir'], UFILE=inp['u'], NUCLEUS=nuc, NUC_A=str(n['A']),
+                NUC_Z=str(n['Z']), TEMPLATE=n['template'])
     for th in a.angles or []:
         th = int(round(th))
-        name = ('twobody-6Li.%03dMeV-%03ddeg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax%02domegaH%s'
-                '-phi3-qrev-back3N.h5' % (energy, th, nt, om))
+        name = ('twobody-%s.%03dMeV-%03ddeg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax%02domegaH%s'
+                '-phi3-qrev-back3N.h5' % (nuc, energy, th, nt, om))
         made = os.path.join(w, 'rho2', name)
         step('rho_2, %d MeV, %d deg' % (energy, th), ['./run_rho2.sh', pre, str(nt), str(th), os.path.join(w, 'rho2')], d,
              os.path.join(w, 'rho2', 'run_%03d_%03d.log' % (energy, th)), [made], env2, f)
         dst = os.path.join(dd, name)
         place(made, dst)
         describe(dst, density_info(rec, 'two-nucleon density in the layout of the downloaded files; SRG transformation undone with '
-                                   'three-nucleon clusters (4 rho_2[U_3] - 3 rho_2[U_2]); q orientation of the downloaded 6Li files',
+                                   'three-nucleon clusters (%d rho_2[U_3] - %d rho_2[U_2]); q orientation of the downloaded %s files'
+                                   % (n['A'] - 2, n['A'] - 3, nuc),
                                    energy_MeV=energy, angle_deg=th))
 
 
@@ -1013,7 +1043,7 @@ def a3_phi(s, a):
     with h5py.File(tmp, 'r') as f:
         at = {k: plain(v) for k, v in f.attrs.items()}
         nch = int(f['l12'].shape[0])
-    z = 2 if nuc == '3He' else 1
+    z = FADDEEV[nuc]
     par = dict([
         ('nucleus', nuc), ('A', 3), ('Z', z), ('N', 3 - z), ('twoJ', 1), ('parity', '+'), ('twoT', 1), ('twoMT', int(at.get('twoMT', 2 * z - 3))),
         ('method', 'Faddeev equation in momentum space (faddeev/fad3n_tnf); Phi_3 is the wave function'),
@@ -1060,11 +1090,11 @@ def a3_density(s, a, rec):
 
 # ---------------------------------------------------------------------------------------------------- phi, density
 def make_phi(s, a):
-    return li6_phi(s, a) if a.nucleus == '6Li' else a3_phi(s, a)
+    return direct_phi(s, a) if a.nucleus in DIRECT else a3_phi(s, a)
 
 
 def cmd_phi(s, a):
-    if a.nucleus == '6Li' and a.Nmax is None:
+    if a.nucleus in DIRECT and a.Nmax is None:
         if not offer_phi(s, a, None):
             sys.exit(2)
     make_phi(s, a)
@@ -1079,7 +1109,7 @@ def cmd_density(s, a):
     else:
         have = records(s, nuc)
         want, what = have, ''
-        if nuc == '6Li':
+        if nuc in DIRECT:
             if a.Nmax is not None:
                 want, what = [r for r in want if r['parameters'].get('N_max') == a.Nmax], what + ' with N_max = %d' % a.Nmax
             if a.omega_given:
@@ -1094,14 +1124,14 @@ def cmd_density(s, a):
             want, what = [r for r in want if r['parameters'].get('nn_potential_label') == a.label], what + ' for the potential %s' % a.label
         if want:
             rec = max(want, key=lambda r: (r['parameters'].get('N_max', 0), str(r['provenance'].get('created', ''))))
-            if nuc == '6Li' and a.Nmax is None and len(want) > 1:
+            if nuc in DIRECT and a.Nmax is None and len(want) > 1:
                 print('Stored Phi with the largest N_max is used: N_max = %d (of %s).' %
                       (rec['parameters']['N_max'], ', '.join(str(r['parameters'].get('N_max')) for r in want)))
         else:
             if not offer_phi(s, a, what or True):
                 sys.exit(2)
             rec = read_record(make_phi(s, a))
-    (li6_density if nuc == '6Li' else a3_density)(s, a, rec)
+    (direct_density if nuc in DIRECT else a3_density)(s, a, rec)
 
 
 # ---------------------------------------------------------------------------------------------------- status

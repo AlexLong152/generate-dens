@@ -1,13 +1,13 @@
 !> SRG evolution of the three-nucleon Hamiltonian of one channel (J, parity, T) in the antisymmetric Jacobi
-!> oscillator basis with N <= NMAX.  It is ../../hobasis/src/a3_srg.f90 with the isospin of the three nucleons as an
-!> argument (T = 3/2 is needed for A > 4) and a choice of the integrator:
+!> oscillator basis with N <= NMAX, for either isospin of the three nucleons (T = 3/2 is needed for A > 4), with a
+!> choice of the integrator:
 !>   dH/ds = [[T, H], H],  dU/ds = [T, H] U,  s = lambda^-4,  H(0) = T + V_NN (+ V_3N from TNFFILE, a3_tnf, T = 1/2).
 !>
 !>   a3_srg_t OMEGA NMAX TWOJ PAR TWOT LAMBDA POTBARE NLOW OUT [TNFFILE|none [TOL [dp5|rk4d]]]
 !>
 !> dp5 (default): srg_dp (Dormand-Prince 5(4), integrating factor, symmetric products); rk4d: srg_flow of ../srg.
 !>
-!> OUT has the layout of a3_srg:
+!> Layout of OUT:
 !>   int32 twoJ, par, nmax, nlow, d, dlow;  float64 omega, lambda, E0(bare), E0(lambda);
 !>   int32 aN(d), aL(d), aS(d), ai(d);  float64 hlam(dlow, dlow), t(dlow, dlow), u(dlow, d)
 !> The states are those of a3basis with the cache folder ../output/cfp (a3_cache).
@@ -21,7 +21,7 @@ program a3_srg_t
   use srg_dp
   implicit none
   character(400) :: arg, fpot, fout, ftnf, meth
-  integer(4) :: dchk
+  integer(int32) :: dchk
   real(dp) :: omega, lambda, tol, sfin, e0, e0l, err1, err2
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
   integer :: nmax, twoJ, par, twoT, nlow, d, dl, i, nstep, nrej, u
@@ -29,7 +29,7 @@ program a3_srg_t
   type(chan) :: ch
   type(pairop) :: opt, opv
   real(dp), allocatable :: tm(:, :), vm(:, :), h(:, :), w(:), q(:, :), te(:), x(:, :), uu(:, :), hl(:, :), y(:, :)
-  integer(8) :: c0, c1, rate
+  integer(int64) :: c0, c1, rate
   call get_command_argument(1, arg); read (arg, *) omega
   call get_command_argument(2, arg); read (arg, *) nmax
   call get_command_argument(3, arg); read (arg, *) twoJ
@@ -103,9 +103,9 @@ program a3_srg_t
   h = hl; call symeig(h, w); e0l = w(1)
   write (*, '(a,f14.8,a,es9.2,a)') ' evolved Hamiltonian: lowest eigenvalue', e0l, ' MeV (difference', e0l - e0, ')'
   open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
-  write (u) int([twoJ, par, nmax, nlow, d, dl], 4)
+  write (u) int([twoJ, par, nmax, nlow, d, dl], int32)
   write (u) omega, lambda, e0, e0l
-  write (u) int(ch%aN, 4), int(ch%aL, 4), int(ch%aS, 4), int(ch%ai, 4)
+  write (u) int(ch%aN, int32), int(ch%aL, int32), int(ch%aS, int32), int(ch%ai, int32)
   write (u) hl(1:dl, 1:dl), tm(1:dl, 1:dl), uu(1:dl, :)
   close (u)
   call system_clock(c1); write (*, '(a,a,a,f9.1,a)') ' wrote ', trim(fout), ', total time', real(c1 - c0, dp) / rate, ' s'

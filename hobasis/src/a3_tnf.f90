@@ -1,4 +1,4 @@
-!> Matrix of the chiral N2LO three-nucleon force (../tnf, here tnf_modj) between the antisymmetric oscillator states
+!> Matrix of the chiral N2LO three-nucleon force (../../tnf/src/tnf_mod.f90) between the antisymmetric oscillator states
 !> of the channel J = TWOJ/2, parity PAR (0: +, 1: -), T = 1/2, N <= NMAX:   W(a', a) = 3 <a'| V^(3) |a>   (MeV).
 !>
 !> Partial waves with j12 <= JTNF.  Two-pion exchange: the matrix V_{alpha' alpha}(r, R) of the module is tabulated on
@@ -14,7 +14,7 @@ program a3_tnf
   use ho_lib
   use pairme, only: hb2m
   use a3basis
-  use tnf_modj
+  use tnf_mod
   use omp_lib
   implicit none
   character(400) :: arg, fout, mode
@@ -221,7 +221,7 @@ program a3_tnf
   w = 3.0_dp * w
   write (*, '(a,es10.3,a,es9.2,a,f12.6,a)') ' W: largest element', maxval(abs(w)), ' MeV, asymmetry', maxval(abs(w - transpose(w))), ', W(1,1) =', w(1, 1), ' MeV'
   open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
-  write (u) int(ch%d, 4); write (u) w
+  write (u) int(ch%d, int32); write (u) w
   close (u)
   write (*, '(a,a,a,f9.1,a)') ' wrote ', trim(fout), ' (', omp_get_wtime() - t0, ' s)'
 end program a3_tnf

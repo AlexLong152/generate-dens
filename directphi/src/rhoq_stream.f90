@@ -6,13 +6,11 @@ module rhoq_stream
   use kinds
   use ho_lib
   use jtower
-  use sstep, only: phiset
+  use phiamp, only: phiset
   use rhoq, only: radpoly
-  use omp_lib
   implicit none
   private
   public :: rhoq_to_file
-  integer, parameter :: i8 = selected_int_kind(18)
 
   type blk3
     integer :: ca = 0, K = 0, L = 0, kk = 0, its = 0, np = 0
@@ -110,10 +108,10 @@ contains
     end do
     ! ---- file
     open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
-    write (u) int([27183, 1, tw%amax, na, twoJ, par, twoT, twoMT, tw%ntot, nch, 0], 4)
+    write (u) int([27183, 1, tw%amax, na, twoJ, par, twoT, twoMT, tw%ntot, nch, 0], int32)
     write (u) omega, b, scale, e0
     do ca = 1, nch
-      write (u) int([tw%lev(na)%c(ca)%twoJ, tw%lev(na)%c(ca)%par, tw%lev(na)%c(ca)%twoT, tw%lev(na)%c(ca)%d], 4)
+      write (u) int([tw%lev(na)%c(ca)%twoJ, tw%lev(na)%c(ca)%par, tw%lev(na)%c(ca)%twoT, tw%lev(na)%c(ca)%d], int32)
     end do
     allocate (lidx(nch, 0:kmax, 0:lmaxq, 0:twoJ, 0:ntsmax), s1l(ps%ns), trp(0:tw%ntot + 2))
     trp = 0.0_dp; nbw = 0; nel = 0; gbmax = 0.0_dp
@@ -204,7 +202,7 @@ contains
         if (np == 1) then
           if (.not. any(bl(ib)%c(:, :, 0) /= 0.0_dp)) cycle
         end if
-        write (u) int([cap, bl(ib)%ca, bl(ib)%K, bl(ib)%L, bl(ib)%kk, bl(ib)%its, np], 4)
+        write (u) int([cap, bl(ib)%ca, bl(ib)%K, bl(ib)%L, bl(ib)%kk, bl(ib)%its, np], int32)
         write (u) bl(ib)%c(:, :, 0:np - 1)
         nbw = nbw + 1; nel = nel + size(bl(ib)%c(:, :, 0:np - 1), kind=i8)
         if (bl(ib)%ca == cap .and. bl(ib)%K == 0 .and. bl(ib)%L == 0 .and. bl(ib)%kk == 0) then
@@ -218,7 +216,7 @@ contains
       end do
       deallocate (bl)
     end do
-    write (u, pos=41) int(nbw, 4)
+    write (u, pos=41) int(nbw, int32)
     close (u)
     gbfile = nel * 8.0e-9_dp
     do iq = 1, size(ffq)

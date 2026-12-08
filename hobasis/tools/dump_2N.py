@@ -1,4 +1,4 @@
-"""Interface to the downloaded two-nucleon density files (HDF5, ZFP): write one file as a plain binary for rho2_ind.
+"""Interface to the downloaded two-nucleon density files (HDF5, ZFP): write one file as a plain binary for rho2_table.
 
   python -I dump_2N.py FILE.h5 OUT.bin
 

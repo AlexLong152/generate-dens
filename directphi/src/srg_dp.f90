@@ -10,31 +10,15 @@
 !> Error per step: max(|dv|/max|v(0)|, |du|) <= tol, as in srg_flow.
 module srg_dp
   use kinds
-  use omp_lib
+  use fastla, only: scipy_dgemm_64, scipy_dsyrk_64
   implicit none
   private
   public :: srg_evolve_dp
-  integer, parameter :: i8 = selected_int_kind(18)
   integer, parameter :: maxstep = 100000
   real(dp), parameter :: c(7) = [0.0_dp, 0.2_dp, 0.3_dp, 0.8_dp, 8.0_dp / 9.0_dp, 1.0_dp, 1.0_dp]
   real(dp), parameter :: e(7) = [71.0_dp / 57600.0_dp, 0.0_dp, -71.0_dp / 16695.0_dp, 71.0_dp / 1920.0_dp, &
                                  -17253.0_dp / 339200.0_dp, 22.0_dp / 525.0_dp, -1.0_dp / 40.0_dp]
   real(dp) :: a(7, 7)
-
-  interface
-    subroutine scipy_dgemm_64(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
-      import :: dp, i8
-      character :: ta, tb
-      integer(i8) :: m, n, k, lda, ldb, ldc
-      real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
-    end subroutine scipy_dgemm_64
-    subroutine scipy_dsyrk_64(uplo, tr, n, k, alpha, a, lda, beta, c, ldc)
-      import :: dp, i8
-      character :: uplo, tr
-      integer(i8) :: n, k, lda, ldc
-      real(dp) :: alpha, beta, a(lda, *), c(ldc, *)
-    end subroutine scipy_dsyrk_64
-  end interface
 contains
 
   subroutine set_tableau()

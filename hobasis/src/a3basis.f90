@@ -11,13 +11,13 @@
 !> between antisymmetric states.
 module a3basis
   use kinds
+  use sysutil
   use fastla
   use ho_lib
   use pairme
   implicit none
   private
-  public :: lsblock, a3set, a3_build, chan, a3_chan, a3_pair_matrix, spin_p23, theta23, a3_maxdev, a3_spect_matrix, &
-            a3_free_chan
+  public :: lsblock, a3set, a3_build, chan, a3_chan, a3_pair_matrix, theta23, a3_maxdev, a3_free_chan
   real(dp), parameter :: theta23 = -pi / 3.0_dp
   !> The antisymmetric states are fixed only up to rotations within a block; every block is therefore computed
   !> once and kept in this folder, so that all programs use the same states.  GENDENS_ROOT is the top folder of the
@@ -71,7 +71,7 @@ contains
     real(dp) :: xs(0:1, 0:1), xt(0:1, 0:1)
     integer, allocatable :: orb(:)
     integer :: N, L, iS, twoS, k, i, j, s, t, o, pass, nas
-    integer(4) :: hd(2)
+    integer(int32) :: hd(2)
     integer :: u
     logical :: have_e, ex
     character(500) :: fn, tmp
@@ -154,11 +154,11 @@ contains
             allocate (b%cfp(b%dna, nas))
             b%cfp = a(:, b%dna - nas + 1:b%dna)
             deallocate (a, w)
-            write (tmp, '(a,a,i0)') trim(fn), '.tmp', getpid()
+            write (tmp, '(a,a,i0)') trim(fn), '.tmp', process_id()
             open (newunit=u, file=tmp, access='stream', form='unformatted', status='replace', action='write')
-            write (u) int([b%dna, b%d], 4); write (u) b%cfp
+            write (u) int([b%dna, b%d], int32); write (u) b%cfp
             close (u)
-            call rename(trim(tmp), trim(fn))
+            call rename_file(tmp, fn)
           end associate
         end do
         if (have_e) deallocate (g, e)
@@ -291,24 +291,4 @@ contains
     call tmm(ch%B, y, m)
   end subroutine a3_pair_matrix
 
-  !> m = B^T O B for an operator of the spectator momentum, diagonal in everything but n2: r(n2', n2, l2)
-  subroutine a3_spect_matrix(ch, r, m)
-    type(chan), intent(in) :: ch
-    real(dp), intent(in) :: r(0:, 0:, 0:)
-    real(dp), intent(out) :: m(ch%d, ch%d)
-    real(dp), allocatable :: y(:, :)
-    integer :: g, gp, n2
-    allocate (y(ch%dj, ch%d))
-    !$omp parallel do private(gp, g, n2) schedule(dynamic, 16)
-    do gp = 1, ch%dj
-      y(gp, :) = 0.0_dp
-      do n2 = 0, (ch%nmax - ch%l1(gp) - ch%l2(gp)) / 2 - ch%n1(gp)
-        g = ch%idx(ch%n1(gp), ch%l1(gp), ch%s(gp), ch%j1(gp) - ch%l1(gp), n2, ch%l2(gp), (ch%twoI(gp) - 2 * ch%l2(gp) + 3) / 2)
-        if (g == 0) cycle
-        y(gp, :) = y(gp, :) + r(ch%n2(gp), n2, ch%l2(gp)) * ch%B(g, :)
-      end do
-    end do
-    !$omp end parallel do
-    call tmm(ch%B, y, m)
-  end subroutine a3_spect_matrix
 end module a3basis

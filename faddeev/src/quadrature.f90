@@ -3,6 +3,8 @@
 module quadrature
   use kinds
   implicit none
+  private
+  public :: gauleg, radial_mesh, spline_setup
 contains
 
   !> Gauss-Legendre points x and weights w on [-1,1].
@@ -51,26 +53,6 @@ contains
     end if
   end subroutine radial_mesh
 
-  !> Product grid on the sphere: Gauss-Legendre in cos(theta) (nth points), equidistant in phi (nph points).
-  !> Exact for spherical harmonics up to degree min(2 nth - 1, nph - 1). The weights sum to 4 pi.
-  subroutine sphere_grid(nth, nph, dir, cth, phi, w)
-    integer, intent(in) :: nth, nph
-    real(dp), intent(out) :: dir(3, nth * nph), cth(nth * nph), phi(nth * nph), w(nth * nph)
-    real(dp) :: x(nth), a(nth), st
-    integer :: i, k, n
-    call gauleg(nth, x, a)
-    n = 0
-    do i = 1, nth
-      st = sqrt(max(0.0_dp, 1.0_dp - x(i)**2))
-      do k = 1, nph
-        n = n + 1
-        cth(n) = x(i); phi(n) = 2.0_dp * pi * (k - 1) / nph
-        w(n) = a(i) * 2.0_dp * pi / nph
-        dir(:, n) = [st * cos(phi(n)), st * sin(phi(n)), x(i)]
-      end do
-    end do
-  end subroutine sphere_grid
-
   !> Natural cubic spline: second derivatives y2 of y(x), x ascending.
   subroutine spline_setup(n, x, y, y2)
     integer, intent(in) :: n
@@ -92,29 +74,4 @@ contains
     end do
   end subroutine spline_setup
 
-  !> Interval index klo with x(klo) <= xv < x(klo+1) (clamped to 1..n-1).
-  integer function locate(n, x, xv) result(klo)
-    integer, intent(in) :: n
-    real(dp), intent(in) :: x(n), xv
-    integer :: khi, k
-    klo = 1; khi = n
-    do while (khi - klo > 1)
-      k = (khi + klo) / 2
-      if (x(k) > xv) then
-        khi = k
-      else
-        klo = k
-      end if
-    end do
-  end function locate
-
-  !> Value of the spline at xv, given the interval klo.
-  real(dp) function spline_eval(n, x, y, y2, klo, xv) result(v)
-    integer, intent(in) :: n, klo
-    real(dp), intent(in) :: x(n), y(n), y2(n), xv
-    real(dp) :: h, a, b
-    h = x(klo + 1) - x(klo)
-    a = (x(klo + 1) - xv) / h; b = (xv - x(klo)) / h
-    v = a * y(klo) + b * y(klo + 1) + ((a**3 - a) * y2(klo) + (b**3 - b) * y2(klo + 1)) * h * h / 6.0_dp
-  end function spline_eval
 end module quadrature

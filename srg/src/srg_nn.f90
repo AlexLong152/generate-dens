@@ -12,11 +12,12 @@
 !>          chi(i) = f_i psi(p_i l_i).
 program srg_nn
   use kinds
+  use lapack_interfaces
   use quadrature
   use srg_flow
   use omp_lib
   implicit none
-  real(dp), parameter :: mnuc = 938.918_dp, hb2m = hbarc**2 / mnuc
+  real(dp), parameter :: hb2m = hbarc**2 / mnuc
   character(512) :: potfile, outpot, outu, arg
   integer :: np1 = 44, np2 = 20, npts, nb, ib, u, uo, uu, n, nc, i, j, ic, jc, info, lwork, k
   real(dp) :: pa = 1.0_dp, pb = 7.0_dp, pc = 35.0_dp, lambda, sfin, tol = 1.0e-12_dp, t0, t1

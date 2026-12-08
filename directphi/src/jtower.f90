@@ -4,7 +4,7 @@
 !>   |n; (J par T), N, i> = sum_rows B(row, i) |[parent (J_p T_p), N_p, i_p] x [(n_x l_x 1/2) j_x]; J T>,
 !>   N = N_p + 2 n_x + l_x,  coupling (J_p j_x) J, (T_p 1/2) T.
 !>
-!> The columns of B are the coefficients of fractional parentage; they are the table phi_1[beta] of the paper for the
+!> The columns of B are the coefficients of fractional parentage; they are the amplitudes Phi_1[beta] of the
 !> cluster states beta of n nucleons.  Coordinates as in ../../hobasis: nucleon n has the momentum q_n = k_n in the c.m.
 !> frame of the nucleons 1 .. n, dimensionless pi_(n-1) = q_n b sqrt(n/(n-1)), oscillator functions of ho_lib
 !> (Y_lm of the momentum direction, no factors i^l).
@@ -13,7 +13,7 @@
 !>   level 2: pair states (n (l s) j t) of a3basis/pairme, p = (k1 - k2)/2 = -q_2 (hence a factor (-1)^l), spins
 !>            coupled (s_1 s_2) s; B is the recoupling [1/2, (l 1/2) j_x] J -> (l (1/2 1/2) s) J, restricted to the
 !>            antisymmetric pair states, (-1)^(l+s+t) = -1.
-!>   level 3: the states of a3basis (same order, so that the matrices of a3_srg apply), B = its jj expansion.
+!>   level 3: the states of a3basis (same order, so that the matrices of a3_srg_t apply), B = its jj expansion.
 !>   level n >= 4: eigenvectors with eigenvalue 1 of the antisymmetriser (1 - (n-1) P_(n-1,n))/n in the basis of the
 !>            rows, for every block (J, par, T, N).  P_(n-1,n) exchanges the last two nucleons:
 !>              P = [(-1)^l_n exp(theta_n G) on (pi_(n-2), pi_(n-1))] x [spin exchange] x [isospin exchange],
@@ -31,6 +31,7 @@
 !> of the lower levels: if a file of a lower level is deleted, delete the whole folder.
 module jtower
   use kinds
+  use sysutil
   use fastla
   use ho_lib
   use pairme, only: pair_isospin
@@ -38,17 +39,16 @@ module jtower
   use omp_lib
   implicit none
   private
-  public :: jblock, jchan, jlevel, tower, tower_build, rotset, rotblk, rot_make, w6, w9, hat, gemm_acc, tower_dir, &
-            tower_dev, chan_dimn, find_group, w_init, tower_method, tower_nbig, tower_verbose, tprof, nflop, bsel_right, bsel_left
+  public :: jblock, jchan, jlevel, tower, tower_build, rotset, rotblk, rot_make, w6, w9, hat, tower_dir, tower_dev, &
+            chan_dimn, tower_method, tower_nbig, tower_verbose, tprof, nflop, bsel_right
 
   character(400) :: tower_dir = GENDENS_ROOT//'/directphi/output/tower'   !< GENDENS_ROOT: top folder of the repository (Makefile)
   character(8) :: tower_method = 'proj'   !< proj: antisymmetriser applied to vectors; eig: full diagonalisation
   integer :: tower_nbig = 3000            !< blocks with more rows are built one at a time with all threads
   logical :: tower_verbose = .false.      !< one line per computed block
   real(dp) :: tprof(5) = 0.0_dp
-  integer(8) :: nflop(3) = 0
+  integer(int64) :: nflop(3) = 0
   real(dp) :: tower_dev = 0.0_dp          !< largest |e (e - 1)| of the antisymmetriser eigenvalues, and of the checks
-  integer, parameter :: i8 = selected_int_kind(18)
   integer, parameter :: nlf = 400
   real(dp) :: lfd(0:nlf)
   logical :: wready = .false.
@@ -99,33 +99,6 @@ module jtower
     real(dp) :: theta = 0.0_dp
     type(rotblk), allocatable :: r(:, :)
   end type rotset
-
-  interface
-    subroutine scipy_dgemm_64(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
-      import :: dp, i8
-      character :: ta, tb
-      integer(i8) :: m, n, k, lda, ldb, ldc
-      real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
-    end subroutine scipy_dgemm_64
-    subroutine scipy_dsyrk_64(uplo, tr, n, k, alpha, a, lda, beta, c, ldc)
-      import :: dp, i8
-      character :: uplo, tr
-      integer(i8) :: n, k, lda, ldc
-      real(dp) :: alpha, beta, a(lda, *), c(ldc, *)
-    end subroutine scipy_dsyrk_64
-    subroutine scipy_dpotrf_64(uplo, n, a, lda, info)
-      import :: dp, i8
-      character :: uplo
-      integer(i8) :: n, lda, info
-      real(dp) :: a(lda, *)
-    end subroutine scipy_dpotrf_64
-    subroutine scipy_dtrsm_64(side, uplo, ta, diag, m, n, alpha, a, lda, b, ldb)
-      import :: dp, i8
-      character :: side, uplo, ta, diag
-      integer(i8) :: m, n, lda, ldb
-      real(dp) :: alpha, a(lda, *), b(ldb, *)
-    end subroutine scipy_dtrsm_64
-  end interface
 contains
 
   subroutine w_init()
@@ -179,16 +152,6 @@ contains
     end do
   end function w9
 
-  !> c = c + alpha a b
-  subroutine gemm_acc(alpha, a, b, c)
-    real(dp), intent(in) :: alpha, a(:, :), b(:, :)
-    real(dp), intent(inout) :: c(:, :)
-    if (size(a, 2) /= size(b, 1) .or. size(c, 1) /= size(a, 1) .or. size(c, 2) /= size(b, 2)) stop 'gemm_acc: shapes'
-    if (size(c) == 0 .or. size(a, 2) == 0) return
-    call scipy_dgemm_64('N', 'N', int(size(a, 1), i8), int(size(b, 2), i8), int(size(a, 2), i8), alpha, a, &
-                        int(size(a, 1), i8), b, int(size(b, 1), i8), 1.0_dp, c, int(size(c, 1), i8))
-  end subroutine gemm_acc
-
   subroutine rot_make(rs, theta, emax, rowphase)
     type(rotset), intent(out) :: rs
     real(dp), intent(in) :: theta
@@ -224,18 +187,6 @@ contains
     d = c%off(N + 1) - c%off(N)
   end function chan_dimn
 
-  pure integer function find_group(b, cp, n, l, twoj) result(g)
-    type(jblock), intent(in) :: b
-    integer, intent(in) :: cp, n, l, twoj
-    integer :: k
-    g = 0
-    do k = 1, b%ngrp
-      if (b%gcp(k) == cp .and. b%gn(k) == n .and. b%gl(k) == l .and. b%gj(k) == twoj) then
-        g = k; return
-      end if
-    end do
-  end function find_group
-
   subroutine level_alloc(lv, n, ntot, tmax2)
     type(jlevel), intent(out) :: lv
     integer, intent(in) :: n, ntot, tmax2
@@ -255,8 +206,8 @@ contains
     logical, intent(in), optional :: product
     logical :: prod
     type(rotset) :: rs
-    integer :: n, tcap, twoT, twoJ, par, N_, k, nstates
-    integer(8) :: c0, c1, rate
+    integer :: n, tcap, N_, k, nstates
+    integer(int64) :: c0, c1, rate
     call w_init()
     prod = .false.; if (present(product)) prod = product
     if (prod .and. amax < 5) stop 'tower_build: the product level must be level 5 or higher'
@@ -715,24 +666,12 @@ contains
   end subroutine make_pieces
 
   !> Rows of the parent block that belong to the group q of the parent and the row group r of the block
-  subroutine piece_parent(tw, n, nq, b, ir, cp, npq)
-    type(tower), intent(in) :: tw
-    integer, intent(in) :: n, nq, ir
+  subroutine piece_parent(nq, b, ir, cp, npq)
+    integer, intent(in) :: nq, ir
     type(jblock), intent(in) :: b
     integer, intent(out) :: cp, npq
     cp = b%gcp(ir); npq = nq - 2 * b%gn(ir) - b%gl(ir)
   end subroutine piece_parent
-
-  !> c = alpha op(a) b + beta c  (a, b, c contiguous copies are made by the compiler where needed)
-  subroutine dgemm_s(ta, tb, m, nc, kk, alpha, a, bm, beta, c)
-    character, intent(in) :: ta, tb
-    integer, intent(in) :: m, nc, kk
-    real(dp), intent(in) :: alpha, beta, a(:, :), bm(:, :)
-    real(dp), intent(inout) :: c(:, :)
-    if (m == 0 .or. nc == 0) return
-    call scipy_dgemm_64(ta, tb, int(m, i8), int(nc, i8), int(kk, i8), alpha, a, int(size(a, 1), i8), bm, int(size(bm, 1), i8), &
-                        beta, c, int(size(c, 1), i8))
-  end subroutine dgemm_s
 
   !> px = P x (x, px: dd x mc).  Z = rows of the parent blocks, Z_r = B_parent(r) x_r for every row group r of the
   !> block; then for every piece Z -> R Z on its rows; then px_r = B_parent(r)^T Z_r.  Large matrix products only.
@@ -745,15 +684,16 @@ contains
     real(dp), intent(out) :: px(dd, mc)
     real(dp), allocatable :: z(:, :), w(:, :), tx(:, :, :), tz(:, :, :)
     integer, allocatable :: zoff(:)
-    integer :: ir, cp, npq, nzr, ip, k, nk, ngam, r0, gm, j
+    integer :: ir, cp, npq, nzr, ip, k, nk, ngam, r0, j
     integer(i8) :: pn, gd, mc8, nz8, dd8, c0, c1, crate
     logical :: prof
     prof = .not. omp_in_parallel()
+    c0 = 0; crate = 1
     allocate (zoff(b%ngrp + 1))
     nzr = 0
     do ir = 1, b%ngrp
       zoff(ir) = nzr
-      call piece_parent(tw, n, nq, b, ir, cp, npq)
+      call piece_parent(nq, b, ir, cp, npq)
       nzr = nzr + tw%lev(n - 1)%c(cp)%b(npq)%nrow
     end do
     zoff(b%ngrp + 1) = nzr
@@ -761,7 +701,7 @@ contains
     mc8 = mc; nz8 = nzr; dd8 = dd
     if (prof) call system_clock(c0, crate)
     do ir = 1, b%ngrp
-      call piece_parent(tw, n, nq, b, ir, cp, npq)
+      call piece_parent(nq, b, ir, cp, npq)
       associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
         pn = pb%nrow; gd = pb%ncol
         call scipy_dgemm_64('T', 'T', mc8, pn, gd, 1.0_dp, x(b%goff(ir) + 1, 1), dd8, pb%B, pn, 0.0_dp, z(1, zoff(ir) + 1), mc8)
@@ -775,14 +715,14 @@ contains
       allocate (tx(mc, ngam, nk), tz(mc, ngam, nk))
       !$omp parallel do private(k, ir, cp, npq, r0, j) schedule(static)
       do k = 1, nk
-        ir = pcs(ip)%kr(k); call piece_parent(tw, n, nq, b, ir, cp, npq)
+        ir = pcs(ip)%kr(k); call piece_parent(nq, b, ir, cp, npq)
         r0 = zoff(ir) + tw%lev(n - 1)%c(cp)%b(npq)%goff(pcs(ip)%kq(k))
         tx(:, :, k) = z(:, r0 + 1:r0 + ngam)
       end do
       !$omp end parallel do
       if (prof) then
         call system_clock(c1); tprof(2) = tprof(2) + real(c1 - c0, dp) / crate; c0 = c1
-        nflop(1) = nflop(1) + 2_8 * nk * nk * ngam * mc
+        nflop(1) = nflop(1) + 2_int64 * nk * nk * ngam * mc
       end if
       ! tz(:, :, k) = sum_k' R(k, k') tx(:, :, k')   (R symmetric)
       call scipy_dgemm_64('N', 'N', int(ngam, i8) * mc8, int(nk, i8), int(nk, i8), 1.0_dp, tx, int(ngam, i8) * mc8, &
@@ -792,7 +732,7 @@ contains
       end if
       !$omp parallel do private(k, ir, cp, npq, r0, j) schedule(static)
       do k = 1, nk
-        ir = pcs(ip)%kr(k); call piece_parent(tw, n, nq, b, ir, cp, npq)
+        ir = pcs(ip)%kr(k); call piece_parent(nq, b, ir, cp, npq)
         r0 = zoff(ir) + tw%lev(n - 1)%c(cp)%b(npq)%goff(pcs(ip)%kq(k))
         w(:, r0 + 1:r0 + ngam) = tz(:, :, k)
       end do
@@ -804,7 +744,7 @@ contains
     end do
     deallocate (z)
     do ir = 1, b%ngrp
-      call piece_parent(tw, n, nq, b, ir, cp, npq)
+      call piece_parent(nq, b, ir, cp, npq)
       associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
         pn = pb%nrow; gd = pb%ncol
         call scipy_dgemm_64('T', 'T', gd, mc8, pn, 1.0_dp, pb%B, pn, w(1, zoff(ir) + 1), mc8, 0.0_dp, px(b%goff(ir) + 1, 1), dd8)
@@ -827,7 +767,7 @@ contains
     dd = size(x, 1); mc = size(x, 2)
     nzr = 0
     do ir = 1, b%ngrp
-      call piece_parent(tw, n, nq, b, ir, cp, npq)
+      call piece_parent(nq, b, ir, cp, npq)
       nzr = nzr + tw%lev(n - 1)%c(cp)%b(npq)%nrow
     end do
     chunk = max(16, int(2.5e8_dp / max(nzr, 1)))
@@ -884,13 +824,13 @@ contains
     type(rotset), intent(in) :: rs
     type(piece), allocatable :: pcs(:)
     integer :: npc, dd, d4, m, ip, k, kp, ir, cp, npq, q, qp, i, j, u, nk1, nk2
-    integer(8) :: seed
-    real(dp), allocatable :: pm(:, :), ev(:), x(:, :), y(:, :), s1(:, :), s2(:, :), tmp(:, :)
+    integer(int64) :: seed
+    real(dp), allocatable :: pm(:, :), ev(:), x(:, :), y(:, :), s1(:, :), s2(:, :)
     real(dp) :: trp, d4f, dev
     logical :: ex
     character(500) :: fn, tmpn
-    integer(8) :: t0, t1, t2, rate, ta, tb
-    real :: tapp, tort
+    integer(int64) :: t0, t1, t2, rate, ta, tb
+    real(dp) :: tapp, tort
     dd = b%nrow; b%ncol = 0
     if (dd == 0) return
     write (fn, '(a,a,i0,a,i0,a,i0,a,i0,a,i0,a)') trim(tower_dir), '/L', n, '_J', twoJ, '_P', mod(nq, 2), '_T', twoT, '_N', nq, '.bin'
@@ -902,7 +842,7 @@ contains
     call system_clock(t0, rate)
     call make_pieces(tw, n, twoJ, twoT, nq, b, rs, pcs, npc)
     call system_clock(t1)
-    tapp = 0.0; tort = 0.0
+    tapp = 0.0_dp; tort = 0.0_dp
     dev = 0.0_dp
     if (trim(tower_method) == 'eig' .or. dd <= 400) then
       ! ---- full matrix of the antisymmetriser and its eigenvectors
@@ -926,7 +866,7 @@ contains
         do k = 1, pcs(ip)%nk
           do kp = 1, pcs(ip)%nk
             if (pcs(ip)%kr(kp) /= pcs(ip)%kr(k)) cycle
-            ir = pcs(ip)%kr(k); call piece_parent(tw, n, nq, b, ir, cp, npq)
+            ir = pcs(ip)%kr(k); call piece_parent(nq, b, ir, cp, npq)
             associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
               q = pb%goff(pcs(ip)%kq(k)); qp = pb%goff(pcs(ip)%kq(kp))
               trp = trp + pcs(ip)%r(kp, k) * sum(pb%B(q + 1:q + pcs(ip)%ngam, :) * pb%B(qp + 1:qp + pcs(ip)%ngam, :))
@@ -941,30 +881,30 @@ contains
         ! ---- antisymmetriser applied to d4 + 8 random vectors, orthonormalised, applied again
         m = min(dd, d4 + 8)
         allocate (x(dd, m), y(dd, m))
-        seed = 1 + mod(int(n, 8) * 1000003_8 + int(twoJ, 8) * 10007_8 + int(twoT, 8) * 101_8 + int(nq, 8) * 7_8, 2147483646_8)
+        seed = 1 + mod(int(n, int64) * 1000003_int64 + int(twoJ, int64) * 10007_int64 + int(twoT, int64) * 101_int64 + int(nq, int64) * 7_int64, 2147483646_int64)
         do j = 1, m
           do i = 1, dd
-            seed = mod(seed * 48271_8, 2147483647_8)
+            seed = mod(seed * 48271_int64, 2147483647_int64)
             x(i, j) = real(seed, dp) / 2147483647.0_dp - 0.5_dp
           end do
         end do
         call system_clock(ta)
         call apply_a(tw, n, nq, b, pcs, npc, x, y)
-        call system_clock(tb); tapp = tapp + real(tb - ta) / rate
+        call system_clock(tb); tapp = tapp + real(tb - ta, dp) / rate
         deallocate (x)
         call system_clock(ta)
         call orthonormalise(y, s1, nk1)
-        call system_clock(tb); tort = tort + real(tb - ta) / rate
+        call system_clock(tb); tort = tort + real(tb - ta, dp) / rate
         deallocate (y)
         allocate (y(dd, nk1))
         call system_clock(ta)
         call apply_a(tw, n, nq, b, pcs, npc, s1, y)
-        call system_clock(tb); tapp = tapp + real(tb - ta) / rate
+        call system_clock(tb); tapp = tapp + real(tb - ta, dp) / rate
         dev = max(dev, real(abs(nk1 - d4), dp), maxval(abs(y - s1)))
         deallocate (s1)
         call system_clock(ta)
         call orth_chol(y, s2, nk2)
-        call system_clock(tb); tort = tort + real(tb - ta) / rate
+        call system_clock(tb); tort = tort + real(tb - ta, dp) / rate
         deallocate (y)
         call move_alloc(s2, b%B); b%ncol = nk2
       else
@@ -976,12 +916,12 @@ contains
     !$omp end critical (tower_dev_update)
     call system_clock(t2)
     if (tower_verbose) write (*, '(a,i2,a,i3,a,i2,a,i3,a,i7,a,i6,a,i5,a,f8.2,a,f8.2,a,f7.2,a,f7.2,a,es9.2)') '   block L', n, ' J', twoJ, ' T', twoT, &
-      ' N', nq, ': rows', dd, ', states', b%ncol, ', pieces', npc, ', R', real(t1 - t0) / rate, ' s, states', real(t2 - t1) / rate, ' s (A x', tapp, ', orth.', tort, '), dev', dev
-    write (tmpn, '(a,a,i0,a,i0)') trim(fn), '.tmp', getpid(), '_', omp_get_thread_num()
+      ' N', nq, ': rows', dd, ', states', b%ncol, ', pieces', npc, ', R', real(t1 - t0, dp) / rate, ' s, states', real(t2 - t1, dp) / rate, ' s (A x', tapp, ', orth.', tort, '), dev', dev
+    write (tmpn, '(a,a,i0,a,i0)') trim(fn), '.tmp', process_id(), '_', omp_get_thread_num()
     open (newunit=u, file=tmpn, access='stream', form='unformatted', status='replace', action='write')
-    write (u) int([dd, b%ncol, b%ngrp], 4); write (u) b%B
+    write (u) int([dd, b%ncol, b%ngrp], int32); write (u) b%B
     close (u)
-    call rename(trim(tmpn), trim(fn))
+    call rename_file(tmpn, fn)
   end subroutine block_states
 
   !> x = m B(g0+1 : g0+nr, :)^T  (m: (d, ncol), amplitudes on the states of the block; x: (d, nr), on the rows of
@@ -998,23 +938,10 @@ contains
     end if
   end subroutine bsel_right
 
-  !> o = o + y B(g0+1 : g0+nr, :)  (y: (d, nr); o: (d, ncol)).  Product level: y added to the columns g0+1 .. g0+nr.
-  subroutine bsel_left(b, g0, nr, y, o)
-    type(jblock), intent(in) :: b
-    integer, intent(in) :: g0, nr
-    real(dp), intent(in) :: y(:, :)
-    real(dp), intent(inout) :: o(:, :)
-    if (b%ident) then
-      o(:, g0 + 1:g0 + nr) = o(:, g0 + 1:g0 + nr) + y
-    else
-      o = o + matmul(y, b%B(g0 + 1:g0 + nr, :))
-    end if
-  end subroutine bsel_left
-
   subroutine block_read(fn, b)
     character(*), intent(in) :: fn
     type(jblock), intent(inout) :: b
-    integer(4) :: hd(3)
+    integer(int32) :: hd(3)
     integer :: u
     open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
     read (u) hd

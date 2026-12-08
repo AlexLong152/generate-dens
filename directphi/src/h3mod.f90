@@ -4,19 +4,17 @@
 !>   alpha = 3 / (A (A - 2)),  beta = 1 / (A - 2)      (A = 3: alpha = beta = 1),
 !>
 !> T3: kinetic energy of three nucleons; V_NN(3), V_C(3): sums of the three pair forces; V_3N = H3(lambda) - T3 -
-!> V_NN(3)(lambda) from a file of a3_srg / a3_srg_t where one exists for the channel (induced plus evolved
+!> V_NN(3)(lambda) from a file of a3_srg_t where one exists for the channel (induced plus evolved
 !> three-nucleon force), otherwise 0.  Four-nucleon and higher induced forces are not included.
 module h3mod
   use kinds
-  use fastla
-  use ho_lib
   use pairme
   use a3basis
   use jtower
   use clusterop
   implicit none
   private
-  public :: h3_build, srg_name
+  public :: h3_build
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
 contains
 
@@ -43,8 +41,8 @@ contains
     type(pairop) :: opt, opv, opc
     real(dp) :: alpha, beta, rhd(4)
     real(dp), allocatable :: tm(:, :), vm(:, :), vc(:, :), g(:, :)
-    integer(4) :: hd(6)
-    integer(4), allocatable :: lab(:)
+    integer(int32) :: hd(6)
+    integer(int32), allocatable :: lab(:)
     integer :: ic, twoT, d, u, ntot
     logical :: ex
     character(500) :: fn

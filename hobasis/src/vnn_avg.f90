@@ -5,8 +5,8 @@ program vnn_avg
   implicit none
   character(400) :: fin, fout, arg
   real(dp) :: wt(-1:1)
-  integer(4) :: npts, nb, hd(7)
-  integer(4), allocatable :: hds(:, :)
+  integer(int32) :: npts, nb, hd(7)
+  integer(int32), allocatable :: hds(:, :)
   real(dp), allocatable :: p(:), v(:, :), acc(:, :, :)
   integer :: u, ib, i, k, nout, nd
   call get_command_argument(1, fin); call get_command_argument(2, fout)
@@ -36,7 +36,7 @@ program vnn_avg
   end do
   close (u)
   open (newunit=u, file=fout, access='stream', form='unformatted', status='replace', action='write')
-  write (u) npts; write (u) p; write (u) int(nout, 4)
+  write (u) npts; write (u) p; write (u) int(nout, int32)
   do k = 1, nout
     nd = hds(5, k) * npts
     write (u) hds(:, k); write (u) acc(1:nd, 1:nd, k)

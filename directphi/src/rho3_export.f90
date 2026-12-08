@@ -1,10 +1,10 @@
-!> Three-nucleon density of nucl_rho -> the two files of INTERFACE.md for the evaluation of three-nucleon operators:
+!> Three-nucleon density of phi3_dens -> the two files of INTERFACE.md for the evaluation of three-nucleon operators:
 !> the three-nucleon states in the jj oscillator basis of a3basis with the SRG transformation undone, and the
 !> density between these states.
 !>
 !>   rho3_export RHO SRG1 SRG3 OUT [MODE [EPS [CFPDIR|- [RHOQ]]]]
 !>
-!> RHO: OUT_rho.bin of nucl_rho with NACT = 3.  SRG1, SRG3: prefixes of the three-nucleon evolution files for
+!> RHO: OUT_rho.bin of phi3_dens.  SRG1, SRG3: prefixes of the three-nucleon evolution files for
 !> T3 = 1/2 and 3/2 (PREFIX_J<2J><p|m>.bin; 'none': no transformation).  A state a of a channel with a file becomes
 !>   |a, bare> = sum_a~ U(a, a~) |a~>      (U: rows of the low space; H(lambda) = U H U^T),
 !> expanded in the jj states of the full space of the file; other channels are written as they are.
@@ -13,7 +13,7 @@
 !> diagonal in the channel with the same matrix for every MT_a up to a factor (true for T = 0 and for A = 3);
 !> otherwise, and with MODE = full, all states and the full matrices are written.
 !> Output: OUT_states.bin, OUT_rho3.bin.
-!> RHOQ: OUT_rhoq_n3.bin of nucl_rho (qmom = .true.), the density at momentum transfer q as moments in the basis of
+!> RHOQ: OUT_rhoq_n3.bin of phi3_dens (qmom = .true.), the density at momentum transfer q as moments in the basis of
 !> the tower; with MODE = nat it is written between the same states, OUT_rho3q.bin (layout of INTERFACE.md):
 !>   C_p(i', i) = v_i'^T C_p v_i.  At every q the density lies in the space of the natural states of q = 0
 !>   (rho(q) = sum_beta Phi_beta' <beta'|exp(i q.R)|beta> Phi_beta^T); printed: the largest part outside.
@@ -35,17 +35,17 @@ program rho3_export
     integer, allocatable :: lab(:, :)
   end type cdat
   character(500) :: frho, pre(2), fout, mode, arg, cfpdir, fn, frq
-  integer(4) :: hd(11), ch4(4), b4(3), shd(6)
+  integer(int32) :: hd(11), ch4(4), b4(3), shd(6)
   real(dp) :: rh(3), eps, lambda, srhd(4), tr, trk, dev, devn, x, f
   type(blk), allocatable :: bl(:)
   type(cdat), allocatable, target :: cd(:)
   type(a3set) :: set
   type(chan) :: ch
-  integer(4), allocatable :: slab(:)
+  integer(int32), allocatable :: slab(:)
   real(dp), allocatable :: r(:, :), w(:), uu(:, :), tmp(:, :), skip(:), g(:, :)
   integer :: u, nchan, nblk, ic, ib, i, k, ntot, nm, nused, nstat, twoT, lmax
   logical :: nat, ex
-  integer(8) :: c0, c1, rate
+  integer(int64) :: c0, c1, rate
   call get_command_argument(1, frho); call get_command_argument(2, pre(1)); call get_command_argument(3, pre(2))
   call get_command_argument(4, fout)
   mode = 'nat'; eps = 1.0e-12_dp; cfpdir = GENDENS_ROOT//'/directphi/output/cfp'
@@ -59,7 +59,8 @@ program rho3_export
   end if
   frq = 'none'
   if (command_argument_count() >= 8) call get_command_argument(8, frq)
-  a3_cache = cfpdir
+  if (len_trim(cfpdir) > len(a3_cache)) stop 'rho3_export: the path CFPDIR is too long'
+  a3_cache = trim(cfpdir)
   call system_clock(c0, rate)
   call ho_init()
   ! ---- density in the basis of the tower
@@ -152,7 +153,7 @@ program rho3_export
           if (shd(1) /= c%twoJ .or. shd(2) /= c%par .or. shd(6) < c%d) stop 'rho3_export: three-nucleon file does not fit'
           if (abs(srhd(1) - rh(1)) > 1.0e-9_dp) stop 'rho3_export: omega of the three-nucleon file differs'
           lambda = srhd(2)
-          allocate (slab(4 * shd(5)), skip(2 * int(shd(6), 8) * shd(6)), uu(shd(6), shd(5)))
+          allocate (slab(4 * shd(5)), skip(2 * int(shd(6), int64) * shd(6)), uu(shd(6), shd(5)))
           read (u) slab, skip, uu
           close (u)
           deallocate (skip)
@@ -203,13 +204,13 @@ program rho3_export
   write (*, '(a,i6,a,es9.2)') ' states written:', nstat, ', largest deviation from orthonormality', devn
   ! ---- states file
   open (newunit=u, file=trim(fout) // '_states.bin', access='stream', form='unformatted', status='replace', action='write')
-  write (u) int([31415, 1, 1, nused], 4)
+  write (u) int([31415, 1, 1, nused], int32)
   write (u) rh(1), hb2m, sqrt(hb2m / rh(1)), lambda
   do k = 1, nused
     do ic = 1, nchan
       if (cd(ic)%newidx /= k) cycle
-      write (u) int([cd(ic)%twoJ, cd(ic)%par, cd(ic)%twoT, cd(ic)%nst, cd(ic)%dj, cd(ic)%nfull, cd(ic)%isrg], 4)
-      write (u) int(cd(ic)%lab, 4)
+      write (u) int([cd(ic)%twoJ, cd(ic)%par, cd(ic)%twoT, cd(ic)%nst, cd(ic)%dj, cd(ic)%nfull, cd(ic)%isrg], int32)
+      write (u) int(cd(ic)%lab, int32)
       write (u) cd(ic)%occ
       write (u) cd(ic)%c
     end do
@@ -217,11 +218,11 @@ program rho3_export
   close (u)
   ! ---- density file
   open (newunit=u, file=trim(fout) // '_rho3.bin', access='stream', form='unformatted', status='replace', action='write')
-  write (u) int([27182, 1, int(hd(3)), 3, int(hd(5)), int(hd(6)), int(hd(7)), int(hd(8)), ntot, nused, nblk], 4)
+  write (u) int([27182, 1, int(hd(3)), 3, int(hd(5)), int(hd(6)), int(hd(7)), int(hd(8)), ntot, nused, nblk], int32)
   write (u) rh
   do k = 1, nused
     do ic = 1, nchan
-      if (cd(ic)%newidx == k) write (u) int([cd(ic)%twoJ, cd(ic)%par, cd(ic)%twoT, cd(ic)%nst], 4)
+      if (cd(ic)%newidx == k) write (u) int([cd(ic)%twoJ, cd(ic)%par, cd(ic)%twoT, cd(ic)%nst], int32)
     end do
   end do
   x = 0.0_dp
@@ -229,7 +230,7 @@ program rho3_export
     associate (cb => cd(bl(ib)%cb), ck => cd(bl(ib)%ck))
       allocate (tmp(cb%nst, ck%d), r(cb%nst, ck%nst))
       call tmm(cb%v, bl(ib)%m, tmp); call mm(tmp, ck%v, r)
-      write (u) int([cb%newidx, ck%newidx, bl(ib)%mta], 4); write (u) r
+      write (u) int([cb%newidx, ck%newidx, bl(ib)%mta], int32); write (u) r
       if (bl(ib)%cb == bl(ib)%ck) then
         do i = 1, cb%nst
           x = x + r(i, i)
@@ -259,11 +260,11 @@ contains
 
   !> moments of the density at q between the natural states
   subroutine export_q()
-    integer(4) :: qh(11), b7(7), c4(4)
+    integer(int32) :: qh(11), b7(7), c4(4)
     real(dp) :: qr(4), outside, big, x2
     real(dp), allocatable :: cm(:, :, :), cn(:, :, :), t1(:, :), t2(:, :)
     integer :: uq, uo, nb, ibq, ip, nbw, nchq
-    integer(8) :: nel
+    integer(int64) :: nel
     open (newunit=uq, file=trim(frq), access='stream', form='unformatted', status='old', action='read')
     read (uq) qh, qr
     if (qh(1) /= 27183 .or. qh(4) /= 3) stop 'rho3_export: not a file of the three-nucleon density at q'
@@ -275,11 +276,11 @@ contains
         stop 'rho3_export: channels of the file at q differ'
     end do
     open (newunit=uo, file=trim(fout) // '_rho3q.bin', access='stream', form='unformatted', status='replace', action='write')
-    write (uo) int([27184, 1, int(qh(3)), 3, int(qh(5)), int(qh(6)), int(qh(7)), int(qh(8)), ntot, nused, 0], 4)
+    write (uo) int([27184, 1, int(qh(3)), 3, int(qh(5)), int(qh(6)), int(qh(7)), int(qh(8)), ntot, nused, 0], int32)
     write (uo) qr
     do k = 1, nused
       do ic = 1, nchan
-        if (cd(ic)%newidx == k) write (uo) int([cd(ic)%twoJ, cd(ic)%par, cd(ic)%twoT, cd(ic)%nst], 4)
+        if (cd(ic)%newidx == k) write (uo) int([cd(ic)%twoJ, cd(ic)%par, cd(ic)%twoT, cd(ic)%nst], int32)
       end do
     end do
     outside = 0.0_dp; big = 0.0_dp; nbw = 0; nel = 0
@@ -299,8 +300,8 @@ contains
           x2 = maxval(abs(cm(:, :, ip) - t2)); outside = max(outside, x2); big = max(big, maxval(abs(cm(:, :, ip))))
         end do
         if (cb%nst > 0 .and. ck%nst > 0) then
-          write (uo) int([cb%newidx, ck%newidx, b7(3), b7(4), b7(5), b7(6), b7(7)], 4); write (uo) cn
-          nbw = nbw + 1; nel = nel + size(cn, kind=8)
+          write (uo) int([cb%newidx, ck%newidx, b7(3), b7(4), b7(5), b7(6), b7(7)], int32); write (uo) cn
+          nbw = nbw + 1; nel = nel + size(cn, kind=int64)
         end if
         deallocate (cn, t1, t2)
       end associate
@@ -308,7 +309,7 @@ contains
     end do
     close (uq)
     ! number of blocks into the header
-    write (uo, pos=41) int(nbw, 4)
+    write (uo, pos=41) int(nbw, int32)
     close (uo)
     call system_clock(c1)
     write (*, '(a,a,a,i6,a,f8.3,a,es9.2,a,es9.2,a,f8.1,a)') ' wrote ', trim(fout) // '_rho3q.bin', ':', nbw, ' blocks,', &

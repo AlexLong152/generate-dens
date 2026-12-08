@@ -6,6 +6,8 @@ module observ
   use interp
   use channels
   implicit none
+  private
+  public :: ls_probs, radii, write_wf
 contains
 
   !> Probabilities P(L, S, T) from the recoupling [(l s)j (lam 1/2)I] -> [(l lam)L (s 1/2)S]:
@@ -114,13 +116,13 @@ contains
     integer, intent(in) :: twoMT, np, nq
     real(dp), intent(in) :: p(np), wp(np), q(nq), wq(nq), psi(np, nq, set%nch), e, ekin, evnn, ev3n
     integer :: u, k
-    integer(4) :: tab(set%nch, 7)
+    integer(int32) :: tab(set%nch, 7)
     do k = 1, set%nch
       tab(k, :) = [set%l(set%ch_ss(k)), set%s(set%ch_ss(k)), set%j(set%ch_ss(k)), set%t(set%ch_ss(k)), &
                    set%lam(set%ch_ss(k)), set%twoI(set%ch_ss(k)), set%ch_twoT(k)]
     end do
     open (newunit=u, file=trim(fname), access='stream', form='unformatted', status='replace', action='write')
-    write (u) int(twoMT, 4), int(np, 4), int(nq, 4), int(set%nch, 4)
+    write (u) int(twoMT, int32), int(np, int32), int(nq, int32), int(set%nch, int32)
     write (u) e, ekin, evnn, ev3n
     write (u) p, wp, q, wq
     write (u) tab

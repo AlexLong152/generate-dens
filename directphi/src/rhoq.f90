@@ -1,16 +1,16 @@
-!> Density of the active cluster (n nucleons, any n) at momentum transfer q, from Phi_n of module sstep, for operators
+!> Density of the active cluster (n nucleons, any n) at momentum transfer q, from Phi_n of module phiamp, for operators
 !> of any rank, as q-independent moments.
 !>
 !> The operator given to the cluster carries exp(i q.(R_a - R)), R_a - R = ((A-n)/A) rho, rho = R_a - R_s (cluster
 !> relative to the spectators).  It acts on the oscillator state (n_r l_r) of rho only.  Reduced densities, with the
-!> conventions of ../../hobasis/src/ind2n.f90 (pair -> cluster state a, spectator gamma -> s, Ic -> G, l_y -> l_r):
+!> conventions of ../../hobasis/src/rdens.f90 (the pair of that module -> cluster state a):
 !>
 !>   R^{K L k}_{T_s}(a', a; q) = sum Phi'(a') Phi(a) (-1)^(J_s+G+J+k) (2J+1) {G' J J_s; J G k} G'^ k^ G^
 !>        {J_a' J_a K; l_r' l_r L; G' G k} K^ <l_r'||Y_L||l_r> (-1)^((l_r-l_r'-L)/2) (-1)^(n_r+n_r')
 !>        int R_{n_r' l_r'}(x) j_L(s x) R_{n_r l_r}(x) x^2 dx,        s = q b sqrt((A-n)/(n A)),
 !>
 !> summed over the spectator states s (equal on both sides), n_r, l_r, G; Phi in the coupling order [J_s, (J_a l_r) G]
-!> (the amplitudes of sstep, coupled (l_r J_a) G, are multiplied by (-1)^(l_r+J_a-G)).  The radial integral is exactly
+!> (the amplitudes of phiamp, coupled (l_r J_a) G, are multiplied by (-1)^(l_r+J_a-G)).  The radial integral is exactly
 !>   exp(-Y) s^L sum_p d_p Y^p,  Y = s^2/4,  p <= (N_r + N_r' - L)/2,
 !> so  R^{K L k}(q) = exp(-Y) s^L sum_p Y^p C_p  with q-independent matrices C_p (this module).
 !>
@@ -24,12 +24,11 @@ module rhoq
   use kinds
   use ho_lib
   use jtower
-  use sstep
+  use phiamp, only: phiset
   use omp_lib
   implicit none
   private
   public :: rqblk, rqset, rhoq_moments, rhoq_eval, rhoq_write, rhoq_ff, radpoly
-  integer, parameter :: i8 = selected_int_kind(18)
 
   type rqblk
     integer :: cb = 0, ck = 0, K = 0, L = 0, kk = 0, twoTs = 0, np = 0
@@ -378,14 +377,14 @@ contains
     real(dp), intent(in) :: omega, b, e0
     integer :: u, ic, ib
     open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
-    write (u) int([27183, 1, rq%A, rq%n, rq%twoJ, par, twoT, twoMT, tw%ntot, tw%lev(rq%n)%nch, rq%nb], 4)
+    write (u) int([27183, 1, rq%A, rq%n, rq%twoJ, par, twoT, twoMT, tw%ntot, tw%lev(rq%n)%nch, rq%nb], int32)
     write (u) omega, b, rq%scale, e0
     do ic = 1, tw%lev(rq%n)%nch
-      write (u) int([tw%lev(rq%n)%c(ic)%twoJ, tw%lev(rq%n)%c(ic)%par, tw%lev(rq%n)%c(ic)%twoT, tw%lev(rq%n)%c(ic)%d], 4)
+      write (u) int([tw%lev(rq%n)%c(ic)%twoJ, tw%lev(rq%n)%c(ic)%par, tw%lev(rq%n)%c(ic)%twoT, tw%lev(rq%n)%c(ic)%d], int32)
     end do
     do ib = 1, rq%nb
       associate (bb => rq%b(ib))
-        write (u) int([bb%cb, bb%ck, bb%K, bb%L, bb%kk, bb%twoTs, bb%np], 4); write (u) bb%c
+        write (u) int([bb%cb, bb%ck, bb%K, bb%L, bb%kk, bb%twoTs, bb%np], int32); write (u) bb%c
       end associate
     end do
     close (u)

@@ -1,4 +1,5 @@
-!> Successor step of the inductive construction for a three-nucleon state, eq. (succ) of the notes inductiveN.tex,
+!> Successor step of the inductive construction for a three-nucleon state, eq. (succ) of the notes
+!> ../../inductiveApproach/inductiveN.tex,
 !> carried out explicitly:  Phi_2 = C(Phi_1, Phi_1).
 !>
 !> Input  Phi_1^M(x3 | beta): nucleon 3 active, the pair (1,2) as spectator in the states beta = (p12, alpha_2) of the
@@ -21,7 +22,7 @@
 !>
 !> mode 1: active pair (2,3), spectator 1 (above).  mode 2: active pair (3,1), spectator 2; equal to mode 1 by the
 !> antisymmetry of the pair (1,2).  mode 0: active pair (1,2), spectator 3: no change, reproduces phi_shell (test).
-!> The amplitude with the pair ordered (3,2), as in the test procedure of the paper, is -1 times that of mode 1.
+!> The amplitude with the pair ordered (3,2), as in the test procedure of the notes, is -1 times that of mode 1.
 !>
 !> The sum over beta runs over all pair channels of the wave-function file; the active pair is projected on the
 !> labels alpha_2 of wf_channels.  psi is interpolated in both momenta by the tensor product of natural cubic splines;

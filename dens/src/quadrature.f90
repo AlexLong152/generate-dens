@@ -4,8 +4,25 @@
 module quadrature
   use kinds
   implicit none
+  private
+  public :: radial_mesh, sphere_grid, sphere_lebedev, spline_setup, locate, spline_eval
   logical :: radial_mantle = .false.     ! radial_mesh: .true. = routine TRNS of MANTLE as it is (its Gauss-Legendre
                                          ! iteration stops at 1e-8: weights accurate to about 1e-7)
+
+  !> The two routines of MANTLE (compiled with 8-byte reals, ../Makefile)
+  interface
+    subroutine TRNS(np1, np2, np, p1, p2, p3, xp, ap)
+      import :: dp
+      integer :: np1, np2, np
+      real(dp) :: p1, p2, p3, xp(np), ap(np)
+    end subroutine TRNS
+    subroutine LebedevLaikovWts(thq, phiq, angwgth, nanggrid, verbosity)
+      import :: dp
+      real(dp), intent(out) :: thq(*), phiq(*), angwgth(*)
+      integer, intent(inout) :: nanggrid
+      integer, intent(in) :: verbosity
+    end subroutine LebedevLaikovWts
+  end interface
 contains
 
   !> Gauss-Legendre points x and weights w on [-1,1].
@@ -40,7 +57,6 @@ contains
     real(dp), intent(out) :: xp(np1 + np2), ap(np1 + np2)
     real(dp) :: x(max(np1, np2)), a(max(np1, np2)), xx
     integer :: i
-    external :: TRNS
     if (radial_mantle) then
       call TRNS(np1, np2, np1 + np2, p1, p2, p3, xp, ap)
       return
@@ -91,7 +107,6 @@ contains
     integer, parameter :: nmax = 1000                    ! Nangmax of common-densities/params.def
     real(dp) :: th(nmax), ph(nmax), wt(nmax)
     integer :: ng, i
-    external :: LebedevLaikovWts
     if (n < 1 .or. n > nmax) then
       write (*, '(a,i0)') ' sphere_lebedev: no grid with this number of points: ', n
       stop 1

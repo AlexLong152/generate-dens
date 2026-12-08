@@ -41,6 +41,7 @@
 !>        (wfset 'fitj10': j12 <= 10) enters the inductive route with all its pair states.
 module construct_mod
   use kinds
+  use sysutil
   use quadrature
   use angmom
   use phi_rho
@@ -216,7 +217,7 @@ contains
       write (u) Phi%phi(:, :, :, :, :, :, ip3)
     end do
     close (u)
-    call rename(trim(fn)//'.part', trim(fn))
+    call rename_file(trim(fn)//'.part', fn)
     Phi%file = fn
     if (verbose) write (*, '(a,a)') ' constructPhi: saved ', trim(fn)
   end subroutine phi_write
@@ -227,7 +228,7 @@ contains
     type(phi_t), intent(inout) :: Phi
     logical, intent(out) :: ok
     integer :: u, ios, ip3, nc2, nang
-    integer(8) :: fsize, need
+    integer(int64) :: fsize, need
     real(dp) :: omega, theta_rad, q(3)
     ok = .false.
     open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read', iostat=ios)
@@ -238,8 +239,8 @@ contains
       close (u); return
     end if
     nc2 = Phi%wf%nc2
-    need = 24_8 + 8_8 * (2 * Phi%wf%np + 2 * Phi%np3 + 4 * Phi%nang) + 4_8 * (4 * nc2 + 3 * Phi%wf%na2) + 40_8 &
-           + 16_8 * Phi%wf%na2 * Phi%wf%np * Phi%nang * 12_8 * Phi%np3
+    need = 24_int64 + 8_int64 * (2 * Phi%wf%np + 2 * Phi%np3 + 4 * Phi%nang) + 4_int64 * (4 * nc2 + 3 * Phi%wf%na2) + 40_int64 &
+           + 16_int64 * Phi%wf%na2 * Phi%wf%np * Phi%nang * 12_int64 * Phi%np3
     if (fsize /= need) then
       close (u); return
     end if
@@ -371,7 +372,7 @@ contains
       write (u) rho%r2
     end if
     close (u)
-    call rename(trim(fn)//'.part', trim(fn))
+    call rename_file(trim(fn)//'.part', fn)
     rho%file = fn
     if (verbose) write (*, '(a,a)') ' constructRho: saved ', trim(fn)
   end subroutine rho_write
@@ -481,7 +482,7 @@ contains
     integer :: u, ios, clock
     fn = ''
     call system_clock(clock)
-    write (tmp, '(a,i0,a,i0)') '/tmp/inductiveN_lookup_', getpid(), '_', clock
+    write (tmp, '(a,i0,a,i0)') '/tmp/gendens_lookup_', process_id(), '_', clock
     call execute_command_line('ls -1 "'//trim(dir)//'/'//trim(stem)//'_"*"'//trim(ext)//'" 2>/dev/null | tail -1 > '//trim(tmp))
     open (newunit=u, file=trim(tmp), status='old', action='read', iostat=ios)
     if (ios == 0) then

@@ -9,11 +9,16 @@
 !> Index of a coupled block: (ic - 1) * np + ip.
 module potential
   use kinds
+  use lapack_interfaces
   use quadrature
   use channels
   implicit none
 
-  real(dp), parameter :: mnuc = 938.918_dp, alpha_fs = 1.0_dp / 137.035999_dp
+  private
+  public :: pot_setup, two_body_report, hb2m, npv, pv, wv, vnn, vcoul, coulomb_on, vscale, cd_like, rcoul, &
+            coul_scale, jpot_required, mtv_va, mtv_vr, mt13_vat, mt13_vas, mt13_vr, mt_mua, mt_mur, og_vpi, og_mu, &
+            og_b, og_vr, og_kr, og_vt, og_kt, og_vs, og_ks, og_vodd, og_kodd, og_vls, og_kls
+  real(dp), parameter :: alpha_fs = 1.0_dp / 137.035999_dp
   real(dp) :: hb2m = hbarc**2 / mnuc
 
   integer :: npv = 0

@@ -1,6 +1,6 @@
 """
 make_mesh.py -- mesh file for make_vnn.py from the mapping radial_mesh of
-inductiveN/testSuite/src/quadrature.f90 (reproduced in smsnn.radial_mesh).
+../faddeev/src/quadrature.f90 (reproduced in smsnn.radial_mesh).
 
   python3 make_mesh.py NP1 NP2 P1 P2 P3 OUTFILE
 

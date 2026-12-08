@@ -3,9 +3,11 @@
 module angmom
   use kinds
   implicit none
+  private
+  public :: cg, ylm, direction
   integer, parameter :: lmax_y = 8
-  real(dp), private :: fac(0:60)
-  logical, private :: ready = .false.
+  real(dp) :: fac(0:60)
+  logical :: ready = .false.
 contains
 
   subroutine angmom_init()

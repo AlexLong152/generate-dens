@@ -382,7 +382,7 @@ The Makefiles and the run scripts read this file.
 | `MANTLE` | checkout of DensityScattering | `DensityScattering` next to this repository |
 | `DENSITIES_ROOT` | folder that holds the downloaded densities, `densities-<nucleus>/` | the folder that contains this repository |
 | `RESULTS_ROOT` | folder that holds the stored results (used by `file_generated.py`) | `~/Dropbox` |
-| `DENS_SAVED` | store of `construct` (`--save`) and of `hobasis/rho2_ind` | `~/.dens-saved` |
+| `DENS_SAVED` | store of `construct` (`--save`) | `~/.dens-saved` |
 | `GENDENS_WFDIR` | wave functions read by `construct` | `run/output` |
 
 The tables of antisymmetric states are kept between runs in `directphi/output/cfp`, `directphi/output/tower` and

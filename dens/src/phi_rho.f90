@@ -10,6 +10,9 @@ module phi_rho
   use angmom
   implicit none
 
+  private
+  public :: wf_read, wf_channels, wf_splines, phi_shell, k1_components, rho1_shell, rho2_shell, wf_t, &
+            pauli_forbidden_pairs
   !> .true.: wf_channels appends the pair states that violate the Pauli principle, (-1)^(l+s+t) = +1, to the pair
   !> channels and to alpha_2.  They are needed when a state that is not antisymmetric in the nucleons of the projected
   !> pair is expanded (successor step applied to U^dagger(12) Psi, ../../srg); for an antisymmetric state their
@@ -279,25 +282,5 @@ contains
       end do
     end do
   end subroutine rho2_shell
-
-  !> Largest imaginary part of a sample of rho_2 elements on one shell (M' = +1/2, M = -1/2); it should vanish.
-  real(dp) function rho2_imag_shell(wf, nang, aw, wsh, th0, thA) result(im2)
-    type(wf_t), intent(in) :: wf
-    integer, intent(in) :: nang
-    real(dp), intent(in) :: aw(nang), wsh
-    complex(dp), intent(in) :: th0(wf%na2, wf%np, nang, 2, 2), thA(wf%na2, wf%np, nang, 2, 2)
-    integer :: n, np, row, col, ia, ip, i, k
-    np = wf%np; n = wf%na2 * np
-    im2 = 0.0_dp
-    do row = 1, n, max(1, n / 40)
-      ia = (row - 1) / np + 1; ip = row - (ia - 1) * np
-      do col = 1, n, max(1, n / 40)
-        i = (col - 1) / np + 1; k = col - (i - 1) * np
-        if (wf%a2mt(ia) /= wf%a2mt(i)) cycle
-        im2 = max(im2, abs(wsh * aimag(sum(aw * (conjg(th0(ia, ip, :, 1, 1)) * thA(i, k, :, 1, 2) &
-                                                 + conjg(th0(ia, ip, :, 2, 1)) * thA(i, k, :, 2, 2))))))
-      end do
-    end do
-  end function rho2_imag_shell
 
 end module phi_rho

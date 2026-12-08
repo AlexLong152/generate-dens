@@ -1,11 +1,11 @@
-!> Densities of the active nucleons from the amplitude Phi_3 of phi3_solve (or OUT_phi.bin of ../inductiveN/nucl_rho),
+!> Densities of the active nucleons from the amplitude Phi_3 of phi3_solve (OUT_phi.bin),
 !> at zero and at non-zero momentum transfer, without the wave function and without Phi_1.
 !>
 !>   phi3_dens INPUT        INPUT: namelist &run (variables below; examples in ../input)
 !>
 !> Always: rho_3 at q = 0 (OUT_rho.bin), its trace, the energy 20 <h_3> and the kinetic energy from it.
 !> qmom = .true.: density of the three active nucleons at momentum transfer q as q-independent moments
-!>                (OUT_rhoq_n3.bin), with rho_from_phi of sstep.f90 and rhoq.f90.
+!>                (OUT_rhoq_n3.bin), with the modules clusterdens and rhoq.
 !>                stream = .true.: the same moments written one outgoing channel after the other (module
 !>                rhoq_stream), for model spaces whose moments do not fit into the memory.
 !> pair = .true.: Phi_2 = S^T Phi_3, where S is the step Phi_2 -> Phi_3 (S^T S = 1, so this is exact; module step3
@@ -19,22 +19,21 @@
 !>                every density is the same; no antisymmetric five-nucleon states are computed.  Printed: norm,
 !>                |S Phi_1 - Phi_2|, <T> from Phi_1.  Files: OUT_phi1.bin (spectator index = product states of
 !>                level 5, in the order of the rows of a level-5 block) and OUT_rhoq_n1.bin.
-!> The files have the layouts of nucl_rho: rho3_export, rho2_from3 and tools/rhoq_to_rd.py read them.
+!> rho3_export, rho2_from3 and tools/rhoq_to_rd.py read these files (layouts: INTERFACE.md, tools/read_rhoq.py).
 program phi3_dens
   use kinds
-  use ho_lib
   use a3basis, only: a3_cache
   use jtower
   use clusterop
   use h3mod
-  use sstep, only: sphi => phiset, rhoset, rho_from_phi, rho_iso, rho_expect, phi_norm
-  use step3, only: phiset, phi_find, vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply
+  use phiamp, only: phiset, phi_find, phi_norm
+  use clusterdens, only: rhoset, rho_from_phi, rho_iso, rho_expect
+  use step3, only: vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply
   use rhoq
   use rhoq_stream
   use pairme, only: hb2m
-  use omp_lib
+  use omp_lib, only: omp_set_num_threads
   implicit none
-  integer, parameter :: i8 = selected_int_kind(18)
   integer :: ma = 6, twoJ = 2, par = 0, twoT = 0, twoMT = 0, ntot = 8, lmaxq = -1, nthreads = 0
   real(dp) :: omega = 24.0_dp, wcoul = 1.0_dp / 3.0_dp
   character(400) :: fpot = '', srg1 = 'none', srg3 = 'none', out = 'out', phi = ''
@@ -46,15 +45,15 @@ program phi3_dens
   type(opset) :: h3, t3, t2
   type(vspace) :: v3
   type(stepctx) :: cx, cx1
-  type(sphi) :: p3, p2, p1
+  type(phiset) :: p3, p2, p1
   type(rhoset) :: rho, rho2
   character(400) :: arg
   real(dp), allocatable :: x3(:), x2(:), y3(:), m(:, :), x1(:), y2(:)
   real(dp) :: bin3, alpha, e0, ekin, tr, x, dev
-  integer(4) :: h2(2), sh(2)
-  integer(4), allocatable :: lab(:, :)
+  integer(int32) :: h2(2), sh(2)
+  integer(int32), allocatable :: lab(:, :)
   integer :: u, nfile, k, ks, nplaced, ic, ib, i, nn, l, nblk
-  integer(8) :: c0, c1, rate
+  integer(int64) :: c0, c1, rate
   call get_command_argument(1, arg)
   open (newunit=u, file=trim(arg), status='old', action='read')
   read (u, nml=run)
@@ -100,7 +99,7 @@ program phi3_dens
     deallocate (m)
   end do
   close (u)
-  call to_sstep(v3%ps, p3)
+  p3 = v3%ps
   write (*, '(a,a)') ' Phi_3 from ', trim(phi)
   write (*, '(a,i8,a,i8,a,i10,a,es9.2)') '    sectors: file', h2(2), ', tower', v3%ps%ns, '; amplitudes', v3%dim, &
     '; norm - 1 =', phi_norm(p3) - 1.0_dp
@@ -125,14 +124,14 @@ program phi3_dens
     if (any(rho%b(ib)%m /= 0.0_dp)) nblk = nblk + 1
   end do
   open (newunit=u, file=trim(out) // '_rho.bin', access='stream', form='unformatted', status='replace', action='write')
-  write (u) int([27182, 1, ma, 3, twoJ, par, twoT, twoMT, ntot, tw%lev(3)%nch, nblk], 4)
+  write (u) int([27182, 1, ma, 3, twoJ, par, twoT, twoMT, ntot, tw%lev(3)%nch, nblk], int32)
   write (u) omega, e0, bin3
   do ic = 1, tw%lev(3)%nch
-    write (u) int([tw%lev(3)%c(ic)%twoJ, tw%lev(3)%c(ic)%par, tw%lev(3)%c(ic)%twoT, tw%lev(3)%c(ic)%d], 4)
+    write (u) int([tw%lev(3)%c(ic)%twoJ, tw%lev(3)%c(ic)%par, tw%lev(3)%c(ic)%twoT, tw%lev(3)%c(ic)%d], int32)
   end do
   do ib = 1, rho%nb
     if (.not. any(rho%b(ib)%m /= 0.0_dp)) cycle
-    write (u) int([rho%b(ib)%cb, rho%b(ib)%ck, rho%b(ib)%twoMTa], 4); write (u) rho%b(ib)%m
+    write (u) int([rho%b(ib)%cb, rho%b(ib)%ck, rho%b(ib)%twoMTa], int32); write (u) rho%b(ib)%m
   end do
   close (u)
   call tick('rho_3 at q = 0, ' // trim(out) // '_rho.bin')
@@ -146,14 +145,14 @@ program phi3_dens
     call s_apply(tw, cx, x2, y3)
     dev = maxval(abs(y3 - x3))
     call vs_unpack(cx%v, x2)
-    call to_sstep(cx%v%ps, p2)
+    p2 = cx%v%ps
     write (*, '(a,i8,a,i10,a,es9.2,a,es9.2)') ' Phi_2 = S^T Phi_3:', p2%ns, ' sectors,', cx%v%dim, ' amplitudes; norm - 1 =', &
       phi_norm(p2) - 1.0_dp, '; largest |S Phi_2 - Phi_3| =', dev
     if (single) then
       allocate (y2(cx%v%dim)); call vs_pack(cx%v, y2)   ! Phi_2 kept for Phi_1
     end if
     deallocate (x3, x2, y3)
-    ! kinetic energy of a pair, hbar omega x^2, in the pair channels of the tower (as in nucl_rho)
+    ! kinetic energy of a pair, hbar omega x^2, in the pair channels of the tower
     allocate (t2%c(tw%lev(2)%nch)); t2%n = 2
     do ic = 1, tw%lev(2)%nch
       associate (c => tw%lev(2)%c(ic))
@@ -173,9 +172,9 @@ program phi3_dens
     x = 0.5_dp * (ma - 1) * rho_expect(rho2, t2)
     write (*, '(a,f12.6,a,es9.2,a)') '    <T> from rho_2:', x, ' MeV (difference to rho_3', x - ekin, ')'
     open (newunit=u, file=trim(out) // '_phi2.bin', access='stream', form='unformatted', status='replace', action='write')
-    write (u) int([p2%n, p2%ns], 4); write (u) int(p2%lab, 4)
+    write (u) int([p2%n, p2%ns], int32); write (u) int(p2%lab, int32)
     do k = 1, p2%ns
-      write (u) int(shape(p2%s(k)%m), 4); write (u) p2%s(k)%m
+      write (u) int(shape(p2%s(k)%m), int32); write (u) p2%s(k)%m
     end do
     close (u)
     call tick('Phi_2')
@@ -201,7 +200,7 @@ contains
   !> Phi_1 = S^T Phi_2 with the product spectator basis of level 5; checks; rho_1 at q = 0 and rho_1(q)
   subroutine phi1()
     real(dp), allocatable :: z2(:)
-    real(dp) :: tk, t1, nrm
+    real(dp) :: tk, nrm
     integer :: k1, k2, nr1, lr
     call ctx_make(tw, twoJ, par, twoT, cx1, 1)
     if (cx1%w%dim /= size(y2)) stop 'phi3_dens: the spaces of Phi_2 differ'
@@ -210,7 +209,7 @@ contains
     call s_apply(tw, cx1, x1, z2)
     dev = maxval(abs(z2 - y2))
     call vs_unpack(cx1%v, x1)
-    call to_sstep(cx1%v%ps, p1)
+    p1 = cx1%v%ps
     nrm = phi_norm(p1)
     write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2 (five spectators in the product basis):', p1%ns, ' sectors,', &
       cx1%v%dim, ' amplitudes; norm - 1 =', nrm - 1.0_dp, '; largest |S Phi_1 - Phi_2|', dev
@@ -226,9 +225,9 @@ contains
     tk = 0.5_dp * (ma - 1) * omega * tk
     write (*, '(a,f12.6,a,es9.2,a)') '    <T> from Phi_1:', tk, ' MeV (difference to rho_3', tk - ekin, ')'
     open (newunit=u, file=trim(out) // '_phi1.bin', access='stream', form='unformatted', status='replace', action='write')
-    write (u) int([p1%n, p1%ns], 4); write (u) int(p1%lab, 4)
+    write (u) int([p1%n, p1%ns], int32); write (u) int(p1%lab, int32)
     do k = 1, p1%ns
-      write (u) int(shape(p1%s(k)%m), 4); write (u) p1%s(k)%m
+      write (u) int(shape(p1%s(k)%m), int32); write (u) p1%s(k)%m
     end do
     close (u)
     deallocate (x1, z2)
@@ -236,16 +235,9 @@ contains
     call qdens(p1)
   end subroutine phi1
 
-  !> The amplitudes in the type of module sstep (same components)
-  subroutine to_sstep(p, q)
-    type(phiset), intent(in) :: p
-    type(sphi), intent(out) :: q
-    q%n = p%n; q%ns = p%ns; q%lab = p%lab; q%key = p%key; q%s = p%s
-  end subroutine to_sstep
-
   !> The moments of Phi_n written channel by channel; scalar form factor from the traces.
   subroutine qstream(p)
-    type(sphi), intent(in) :: p
+    type(phiset), intent(in) :: p
     real(dp) :: bosc, ff(5), gbmax, gbfile
     integer :: nb
     character(8) :: tag
@@ -259,10 +251,10 @@ contains
     call tick('rho_' // tag(8:8) // '(q), ' // trim(out) // trim(tag) // '.bin')
   end subroutine qstream
 
-  !> Moments of the density at momentum transfer q of Phi_n (qdens of nucl_rho): q = 0 against rho(a', a) summed
+  !> Moments of the density at momentum transfer q of Phi_n: q = 0 against rho(a', a) summed
   !> over MT_a, scalar form factor at a few q, file OUT_rhoq_n<n>.bin.
   subroutine qdens(p)
-    type(sphi), intent(in) :: p
+    type(phiset), intent(in) :: p
     type(rqset) :: rq
     type(rhoset) :: rr
     type(opset) :: ri

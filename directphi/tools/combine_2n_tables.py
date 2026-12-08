@@ -1,8 +1,8 @@
-"""Back-transformed two-nucleon density with three-nucleon clusters, as a table of rho2_ind (layout of
-../hobasis/tools/write_2N_h5.py):  rho_back = (A-2) rho_2[U_3] - (A-3) rho_2[U_2]  (as hobasis/rho2_ind 'back3N').
+"""Back-transformed two-nucleon density with three-nucleon clusters, as a table of ../hobasis/rho2_table (layout
+of ../hobasis/tools/write_2N_h5.py):  rho_back = (A-2) rho_2[U_3] - (A-3) rho_2[U_2].
   combine_2n_tables.py A JMAX TABLE_U3 TABLE_U2 OUT
-TABLE_U3: rho2_ind table (load) of the pair density inside the transformed triples (rho2_from3, pair j <= JMAX).
-TABLE_U2: rho2_ind table 'backpairs' of the same kinematics.  Entries with a pair j > JMAX (outgoing or incoming)
+TABLE_U3: table 'stored' of rho2_table for the pair density inside the transformed triples (rho2_from3, pair j <= JMAX).
+TABLE_U2: table 'backpairs' of rho2_table for the same kinematics.  Entries with a pair j > JMAX (outgoing or incoming)
 keep the value of TABLE_U2 (no three-nucleon correction there)."""
 import sys
 import numpy as np

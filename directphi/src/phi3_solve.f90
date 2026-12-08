@@ -2,8 +2,8 @@
 !>
 !>   phi3_solve INPUT        INPUT: namelist &run (variables below; examples in ../input)
 !>
-!> V: arrays Phi_3(a | s, n_r l_r) with a, s antisymmetric states of three nucleons (module step3, layout of
-!> sstep.f90).  S: successor step Phi_3 -> Phi_4 with projection on antisymmetric four-nucleon states.
+!> V: arrays Phi_3(a | s, n_r l_r) with a, s antisymmetric states of three nucleons (modules phiamp, step3).
+!> S: successor step Phi_3 -> Phi_4 with projection on antisymmetric four-nucleon states.
 !> Q = S^T S has the eigenvalues
 !>   Q_k = 1 - k (A - k + 1) / ((n + 1)(A - n)),  k = 0 .. min(n, A - n),  n = 3,
 !> on V (k labels the representations of S_A with two columns, [2^k 1^(A-2k)], that occur in V; Q = (1 - X/(A-n))/(n+1)
@@ -15,20 +15,20 @@
 !> mode = 'dense':   Q and H as matrices (applied to unit vectors): spectrum of Q, multiplicities, P^2 - P,
 !>                   lowest eigenvalues of H on the space Q = 1; also the test S^T = transpose of S.
 !> mode = 'lanczos': Lanczos iteration for P H P started inside the space (vector P r), full reorthogonalisation.
-!> Both: test <y, S x> = <S^T y, x> with random vectors; eigenvector against the Phi_3 file of ../inductiveN (refphi).
+!> Both: test <y, S x> = <S^T y, x> with random vectors; eigenvector against a reference file of Phi_3 (refphi).
 !>
-!> Files: OUT_phi.bin  the eigenvector, layout of OUT_phi.bin of ../inductiveN/src/nucl_rho.f90:
+!> Files: OUT_phi.bin  the eigenvector:
 !>                     int32 nact, ns;  int32 lab(7, ns);  per sector int32 d_a, d_s;  float64 m(d_a, d_s)
 program phi3_solve
   use kinds
   use fastla
-  use ho_lib
   use a3basis, only: a3_cache
   use jtower
   use clusterop
   use h3mod
+  use phiamp, only: phi_find
   use step3
-  use omp_lib
+  use omp_lib, only: omp_set_num_threads
   implicit none
   integer :: ma = 6, twoJ = 2, par = 0, twoT = 0, ntot = 4, nlanc = 300, every = 5, nthreads = 0
   real(dp) :: omega = 24.0_dp, wcoul = 1.0_dp / 3.0_dp, tol = 1.0e-7_dp, eref = 0.0_dp
@@ -47,7 +47,7 @@ program phi3_solve
   real(dp) :: fac, x1, x2, tq0, tq1
   real(dp), allocatable :: x(:), y(:), z(:), phi(:), cx_tmp(:), qk(:)
   real(dp) :: e0
-  integer(8) :: c0, c1, cs, rate
+  integer(int64) :: c0, c1, cs, rate
   call get_command_argument(1, arg)
   open (newunit=u, file=trim(arg), status='old', action='read')
   read (u, nml=run)
@@ -279,9 +279,9 @@ contains
   subroutine lanczos(vec, ev)
     real(dp), intent(out) :: vec(:), ev
     real(dp), allocatable :: bas(:, :), al(:), be(:), tm(:, :), tw_(:), w(:), r(:), cf(:)
-    real(dp) :: res, eold, tq, th, tp
+    real(dp) :: res, eold, th, tp
     integer :: j, i, jconv
-    integer(8) :: t0, t1
+    integer(int64) :: t0, t1
     allocate (bas(nv, nlanc + 1), al(nlanc), be(nlanc), w(nv), r(nv))
     call random_number(r); r = r - 0.5_dp
     call p_apply(r, w)
@@ -352,8 +352,8 @@ contains
   subroutine compare(vec)
     real(dp), intent(in) :: vec(:)
     real(dp), allocatable :: ref(:), m(:, :)
-    integer(4) :: hd(2), dd(2)
-    integer(4), allocatable :: lab(:, :)
+    integer(int32) :: hd(2), dd(2)
+    integer(int32), allocatable :: lab(:, :)
     integer :: uu, i, is, nmiss
     real(dp) :: ov, sg
     allocate (ref(nv)); ref = 0.0_dp; nmiss = 0
@@ -386,9 +386,9 @@ contains
     real(dp), intent(in) :: vec(:)
     integer :: uu, kk
     open (newunit=uu, file=trim(out) // '_phi.bin', access='stream', form='unformatted', status='replace', action='write')
-    write (uu) int([3, cx%v%ps%ns], 4); write (uu) int(cx%v%ps%lab, 4)
+    write (uu) int([3, cx%v%ps%ns], int32); write (uu) int(cx%v%ps%lab, int32)
     do kk = 1, cx%v%ps%ns
-      write (uu) int(shape(cx%v%ps%s(kk)%m), 4); write (uu) vec(cx%v%off(kk) + 1:cx%v%off(kk + 1))
+      write (uu) int(shape(cx%v%ps%s(kk)%m), int32); write (uu) vec(cx%v%off(kk) + 1:cx%v%off(kk + 1))
     end do
     close (uu)
     write (*, '(a,a)') '    wrote ', trim(out) // '_phi.bin'

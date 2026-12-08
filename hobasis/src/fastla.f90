@@ -5,7 +5,7 @@ module fastla
   implicit none
   private
   public :: mm, mmt, tmm, symeig, la_threads
-  integer, parameter :: i8 = selected_int_kind(18)
+  public :: scipy_dgemm_64, scipy_dsyrk_64, scipy_dpotrf_64, scipy_dtrsm_64, scipy_dsyevd_64
   interface
     subroutine scipy_dgemm_64(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
       import :: dp, i8
@@ -13,6 +13,24 @@ module fastla
       integer(i8) :: m, n, k, lda, ldb, ldc
       real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
     end subroutine scipy_dgemm_64
+    subroutine scipy_dsyrk_64(uplo, tr, n, k, alpha, a, lda, beta, c, ldc)
+      import :: dp, i8
+      character :: uplo, tr
+      integer(i8) :: n, k, lda, ldc
+      real(dp) :: alpha, beta, a(lda, *), c(ldc, *)
+    end subroutine scipy_dsyrk_64
+    subroutine scipy_dpotrf_64(uplo, n, a, lda, info)
+      import :: dp, i8
+      character :: uplo
+      integer(i8) :: n, lda, info
+      real(dp) :: a(lda, *)
+    end subroutine scipy_dpotrf_64
+    subroutine scipy_dtrsm_64(side, uplo, ta, diag, m, n, alpha, a, lda, b, ldb)
+      import :: dp, i8
+      character :: side, uplo, ta, diag
+      integer(i8) :: m, n, lda, ldb
+      real(dp) :: alpha, a(lda, *), b(ldb, *)
+    end subroutine scipy_dtrsm_64
     subroutine scipy_dsyevd_64(jobz, uplo, n, a, lda, w, work, lwork, iwork, liwork, info)
       import :: dp, i8
       character :: jobz, uplo
@@ -85,12 +103,11 @@ end module fastla
 !> The BLAS name used by ../srg/src/srg_flow.f90, redirected to the fast library.
 subroutine dgemm(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
   use kinds
+  use fastla, only: scipy_dgemm_64
   implicit none
   character :: ta, tb
   integer :: m, n, k, lda, ldb, ldc
   real(dp) :: alpha, beta, a(lda, *), b(ldb, *), c(ldc, *)
-  integer, parameter :: i8 = selected_int_kind(18)
-  external :: scipy_dgemm_64
   call scipy_dgemm_64(ta, tb, int(m, i8), int(n, i8), int(k, i8), alpha, a, int(lda, i8), b, int(ldb, i8), beta, c, &
                       int(ldc, i8))
 end subroutine dgemm

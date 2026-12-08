@@ -2,7 +2,7 @@
 # nucleons, the step between Phi_n and Phi_(n+1), the solver, the densities at momentum transfer q, the three-nucleon
 # SRG and the export of the natural states.
 # The modules of ../hobasis/src, ../faddeev/src and ../srg/src are compiled from their place and are not changed here.
-FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wno-unused-dummy-argument -Wno-unused-variable
+FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
 # OpenBLAS of the numpy wheel of the interpreter PYTHON (default python3; ../local.env may set it), see ../hobasis/Makefile
 -include ../local.env
 ifeq ($(origin FC),default)
@@ -18,22 +18,27 @@ FAD    = ../faddeev/src
 SRG    = ../srg/src
 HOB    = ../hobasis/src
 B      = build
-BASE   = $(B)/kinds.o $(B)/quadrature.o $(B)/angmom.o $(B)/fastla.o $(B)/ho_lib.o $(B)/pairme.o $(B)/a3basis.o
+BASE   = $(B)/kinds.o $(B)/sysutil.o $(B)/quadrature.o $(B)/angmom.o $(B)/fastla.o $(B)/ho_lib.o $(B)/pairme.o $(B)/a3basis.o
 # tables and h_3; the step with its transpose (solver); the step of the chain and the densities
 TAB    = $(B)/jtower.o $(B)/clusterop.o $(B)/h3mod.o
-OWN    = $(TAB) $(B)/step3.o
-DENS   = $(B)/sstep.o $(B)/rhoq.o
+OWN    = $(TAB) $(B)/phiamp.o $(B)/step3.o
+DENS   = $(B)/phiamp.o $(B)/clusterdens.o $(B)/rhoq.o
 
 all: phi3_solve phi3_dens rho3_export rho2_from3 a3_srg_t
 
 $(B)/kinds.o: $(FAD)/kinds.f90
 	@mkdir -p $(B)
 	$(FC) $(FFLAGS) -J $(B) -c $< -o $@
+$(B)/sysutil.o: $(FAD)/sysutil.f90
+	@mkdir -p $(B)
+	$(FC) $(FFLAGS) -J $(B) -c $< -o $@
+$(B)/lapack_interfaces.o: $(FAD)/lapack_interfaces.f90 $(B)/kinds.o
+	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/quadrature.o: $(FAD)/quadrature.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/angmom.o: $(FAD)/angmom.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/srg_flow.o: $(SRG)/srg_flow.f90 $(B)/kinds.o
+$(B)/srg_flow.o: $(SRG)/srg_flow.f90 $(B)/lapack_interfaces.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/fastla.o: $(HOB)/fastla.f90 $(B)/kinds.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
@@ -41,7 +46,7 @@ $(B)/ho_lib.o: $(HOB)/ho_lib.f90 $(B)/fastla.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/pairme.o: $(HOB)/pairme.f90 $(B)/ho_lib.o $(B)/quadrature.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/a3basis.o: $(HOB)/a3basis.f90 $(B)/pairme.o
+$(B)/a3basis.o: $(HOB)/a3basis.f90 $(B)/pairme.o $(B)/sysutil.o
 	$(FC) $(FFLAGS) $(ROOTDEF) -J $(B) -I $(B) -c $< -o $@
 $(B)/jtower.o: src/jtower.f90 $(BASE)
 	$(FC) $(FFLAGS) $(ROOTDEF) -J $(B) -I $(B) -c $< -o $@
@@ -49,22 +54,24 @@ $(B)/clusterop.o: src/clusterop.f90 $(B)/jtower.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/h3mod.o: src/h3mod.f90 $(B)/clusterop.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/step3.o: src/step3.f90 $(B)/clusterop.o
+$(B)/phiamp.o: src/phiamp.f90 $(B)/clusterop.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/sstep.o: src/sstep.f90 $(B)/clusterop.o
+$(B)/step3.o: src/step3.f90 $(B)/phiamp.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/rhoq.o: src/rhoq.f90 $(B)/sstep.o
+$(B)/clusterdens.o: src/clusterdens.f90 $(B)/phiamp.o
+	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
+$(B)/rhoq.o: src/rhoq.f90 $(B)/clusterdens.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 $(B)/rhoq_stream.o: src/rhoq_stream.f90 $(B)/rhoq.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
-$(B)/srg_dp.o: src/srg_dp.f90 $(B)/kinds.o
+$(B)/srg_dp.o: src/srg_dp.f90 $(B)/fastla.o
 	$(FC) $(FFLAGS) -J $(B) -I $(B) -c $< -o $@
 
 # solver for Phi_3; densities and Phi_2 from Phi_3
 phi3_solve: src/phi3_solve.f90 $(BASE) $(OWN)
 	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(BASE) $(OWN) $(LIBS)
 phi3_dens: src/phi3_dens.f90 $(BASE) $(OWN) $(DENS) $(B)/rhoq_stream.o
-	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(BASE) $(OWN) $(DENS) $(B)/rhoq_stream.o $(LIBS)
+	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(BASE) $(sort $(OWN) $(DENS)) $(B)/rhoq_stream.o $(LIBS)
 # natural states with the SRG transformation undone; pair density inside the triples
 rho3_export: src/rho3_export.f90 $(BASE)
 	$(FC) $(FFLAGS) $(ROOTDEF) -I $(B) -J $(B) -o $@ $< $(BASE) $(LIBS)

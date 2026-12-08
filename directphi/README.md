@@ -28,8 +28,9 @@ made with them.
 |---|---|
 | `src/jtower.f90` | tables of antisymmetric states of 2 … A nucleons (coefficients of fractional parentage) |
 | `src/clusterop.f90`, `src/h3mod.f90` | operators of a cluster carried through the tables; the Hamiltonian h₃ of three nucleons |
-| `src/sstep.f90` | layout of Φ_n, the step Φ_n → Φ_{n+1}, ρ_n at q = 0 |
-| `src/step3.f90` | the step and its transpose, in parallel, with the coefficients kept |
+| `src/phiamp.f90` | the amplitudes Φ_n: type, layout of the sectors, norm |
+| `src/step3.f90` | the step Φ_n → Φ_{n+1} and its transpose, in parallel, with the coefficients kept |
+| `src/clusterdens.f90` | ρ_n at q = 0 |
 | `src/phi3_solve.f90` | the solver for Φ₃ (A = 5, 6, 7; run for ⁶Li) |
 | `src/rhoq.f90`, `src/rhoq_stream.f90` | ρ_n(q) for all q as q-independent moments; the same written one channel after the other |
 | `src/phi3_dens.f90` | ρ₃, ρ₃(q), Φ₂, ρ₂(q), Φ₁ and ρ₁(q) from a Φ₃ file |
@@ -41,9 +42,9 @@ made with them.
 | `run_rho2.sh` | two-nucleon density file at one angle |
 | `IDEA.md`, `INTERFACE.md` | the idea and its algebra; the files for three-nucleon operators |
 
-Also needed: the modules `kinds`, `quadrature`, `angmom` of `../faddeev/src`, `fastla`, `ho_lib`, `pairme`,
+Also needed: the modules `kinds`, `sysutil`, `lapack_interfaces`, `quadrature`, `angmom` of `../faddeev/src`, `fastla`, `ho_lib`, `pairme`,
 `a3basis` of `../hobasis/src` and `srg_flow` of `../srg/src` (compiled from their place), the NN potential in the
-oscillator basis and the programs `a3_tnf` and `rho2_ind` of `../hobasis`.
+oscillator basis and the programs `a3_tnf` and `rho2_table` of `../hobasis`.
 
 ## What the program does
 
@@ -54,7 +55,7 @@ oscillator basis and the programs `a3_tnf` and `rho2_ind` of `../hobasis`.
   N ≤ N_cut. It acts on the active index a; the truncation N_a + N_s + 2n_r + l_r ≤ N_cut is the one of V, so h₃ is cut
   to the model space as on the inductive route.
 - **V and W.** V = sectors of Φ₃ (`phi_alloc` for n = 3), W = sectors of Φ₄ (n = 4). Vectors are flat arrays.
-- **S and Sᵀ.** `src/step3.f90` is the step of `src/sstep.f90` (same coefficients). It is split into units
+- **S and Sᵀ.** `src/step3.f90` is the step Φ_n → Φ_{n+1} (operations: header of the file). It is split into units
   (spectator frame, active block) that run in parallel, largest first; every thread adds into its own copy of the
   output. Sᵀ uses the same coefficients and runs the contraction with the two tables in the opposite direction. The
   coefficients (lists, 6j/9j, rotation, isospin) are computed once and kept (`cache = .true.`, 22 MB at N ≤ 8, 0.58 GB at
@@ -75,12 +76,12 @@ oscillator basis and the programs `a3_tnf` and `rho2_ind` of `../hobasis`.
   step = one h₃ and three Q (six step applications). It stops when the residual estimate is below `tol` (MeV). Then
   it checks the vector (|Qφ − φ|, 20⟨φ|h₃ ⊗ 1|φ⟩, |P H φ − E φ|) and compares it sector by sector with the Φ₃ file
   `refphi`.
-- **Output.** `OUT_phi.bin`, the eigenvector in the layout of `OUT_phi.bin` of `../inductiveN/src/nucl_rho.f90`. It can be
-  read by everything that reads that file.
+- **Output.** `OUT_phi.bin`, the eigenvector (layout: header of `src/phi3_solve.f90`; the same as the Φ₃ file of the
+  inductive route).
 
-`src/step3.f90` copies `phiset`, `pkey`, `phi_find`, `phi_alloc` (public here; private in `sstep`) and the body of
-`step_frames` from `src/sstep.f90`, under a new name. `sstep` itself is used by `phi3_dens` and by the inductive
-route.
+The type of the amplitudes with `phi_find` and `phi_alloc` is the module `phiamp`, used by the solver, by the step and
+by the densities. Until 7 Dec 2026 `step3` held a copy of it and of the step of the module `sstep` of the inductive
+route; `sstep` without the step is now `clusterdens`.
 
 ## How to run
 
@@ -220,8 +221,8 @@ reproduces its stored Φ₃ files to 3e-15.
 
 ## Densities at q ≠ 0 from Φ₃, N ≤ 12 and N ≤ 14 (N_max 10, 12) (`phi3_dens`, `run_rho2.sh`, 5 Dec 2026)
 
-`phi3_dens` reads a Φ₃ file and writes the files that `../inductiveN/nucl_rho` writes after its chain, with the
-modules `sstep` and `rhoq`:
+`phi3_dens` reads a Φ₃ file and writes the files that `../inductiveN/nucl_rho` wrote after its chain, with the
+modules `clusterdens` and `rhoq`:
 
 - `OUT_rho.bin`: ρ₃ at q = 0; printed: trace, E = 20 ⟨h₃⟩ and ⟨T⟩ from it.
 - `OUT_rhoq_n3.bin` (`qmom`): ρ₃(q) for all q as moments.

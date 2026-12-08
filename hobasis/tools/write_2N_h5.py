@@ -1,4 +1,4 @@
-"""Interface to the reaction codes: a two-nucleon density table of rho2_ind (namelist entry table) as an HDF5 file of the
+"""Interface to the reaction codes: a two-nucleon density table of rho2_table (namelist entry table) as an HDF5 file of the
 downloaded form.
 
   python -I write_2N_h5.py TEMPLATE.h5 TABLE.bin OUT.h5 [exact]

@@ -1,11 +1,11 @@
-"""Pair density of nucl_rho (OUT_rhoq_n2.bin, qmom = .true.) at one momentum transfer q -> reduced-density file in
-   the layout of ../hobasis/rho2_ind (ind2n.f90 rd_write / rd_read), readable with rho2_ind 'load'.
+"""Pair density of phi3_dens (OUT_rhoq_n2.bin, qmom = .true.) at one momentum transfer q -> reduced-density file in
+   the layout of ../hobasis (rd_read of src/rdens.f90), read by rho2_table (load).
    rhoq_to_rd.py RHOQ_N2 Q(fm^-1) ENERGY(MeV) ANGLE(deg) Z N OUT [JD [QDIR]]
-   Q: the momentum transfer of the kinematics (rho2_ind: q = 2 (energy/hbarc) sin(angle/2) without a dump; with a
-   dump, the q stored in it).  JD: largest pair j written (default 5, as jdens of rho2_ind).
+   Q: the momentum transfer of the kinematics (the q stored in the dump of the downloaded file).  JD: largest pair j
+   written (default 5).
    QDIR: +1 (default) or -1. -1 reverses the direction of q, i.e. multiplies each block by (-1)^L
    (Y_L(-q^) = (-1)^L Y_L(q^)). The downloaded 6Li two-body files (NCSM) take q opposite to the 3He/4He files,
-   which rho2_ind follows: use -1 for 6Li. Found from the entries with l12 + l12' odd (all s12' != s12),
+   which rho2_table follows: use -1 for 6Li. Found from the entries with l12 + l12' odd (all s12' != s12),
    sign -0.975 without it, +0.975 with it; no other entry changes.
    Isospin: iso = (2 T_s, 2T, 2T) with T_s the isospin of the A-2 spectators and T that of the nucleus."""
 import sys
@@ -37,7 +37,7 @@ def states(ch):                       # (n, l, s) of a level-2 channel of jtower
     return out
 
 
-def rows(j, s, par):                  # order of rho2_ind: l ascending, then n
+def rows(j, s, par):                  # order of the module rdens: l ascending, then n
     return [(n, l) for l in range(abs(j - s), j + s + 1) if l % 2 == par for n in range(0, (nq - l) // 2 + 1)]
 
 
@@ -51,7 +51,7 @@ for key in sorted(r["blocks"]):
     if jp > jd or j > jd: continue
     m = evaluate(r, key, q) * (qdir ** L)
     sb, sk = states(chb), states(chk)
-    # a channel (J, par, T) of level 2 is one class (j, s, par, t) of rho2_ind: s fixed by J, par, T
+    # a channel (J, par, T) of level 2 is one class (j, s, par, t) of the module rdens: s fixed by J, par, T
     sp, s = sb[0][2], sk[0][2]
     assert all(x[2] == sp for x in sb) and all(x[2] == s for x in sk)
     ib = {(n, l): i for i, (n, l, _) in enumerate(sb)}; ik = {(n, l): i for i, (n, l, _) in enumerate(sk)}
@@ -59,7 +59,7 @@ for key in sorted(r["blocks"]):
     x = np.array([[m[ib[a], ik[c]] for c in rk] for a in rb])
     blocks.append(((jp, sp, chb[1], chb[2] // 2, j, s, chk[1], chk[2] // 2, K, L, k, iso.index((ts, r["twoT"], r["twoT"])) + 1), x))
     lmx = max(lmx, L)
-lmx = max(lmx, 2 * jd + r["twoJ"])          # as lmaxq of rho2_ind
+lmx = max(lmx, 2 * jd + r["twoJ"])          # largest multipole L
 with open(fout, "wb") as f:
     np.array([2, Z, N, r["twoJ"], r["twoMT"], jd, nq, len(blocks), len(iso), lmx], "<i4").tofile(f)
     np.array([energy, angle, q, r["b"]], "<f8").tofile(f)
