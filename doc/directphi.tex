@@ -4,6 +4,7 @@
 \usepackage{microtype}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{amsmath,amssymb,mathtools}
+\usepackage{amsthm}
 \usepackage{empheq}
 \usepackage{braket}
 \usepackage{siunitx}
@@ -14,6 +15,8 @@
 \usepackage[backend=biber,style=numeric-comp,sorting=none,maxbibnames=99]{biblatex}
 \usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
 \usepackage[capitalise]{cleveref}
+\newtheorem{lemma}{Lemma}
+\renewcommand{\qedsymbol}{$\blacksquare$}
 
 \addbibresource{directphi.bib}
 \sisetup{range-phrase={\text{--}},range-units=single,exponent-product=\times,group-minimum-digits=4}
@@ -39,6 +42,7 @@
 \newcommand{\cS}{\mathcal{S}}
 \newcommand{\cA}{\mathcal{A}}
 \newcommand{\cK}{\mathcal{K}}
+\newcommand{\cT}{\mathcal{T}}
 \newcommand{\Ord}{\mathcal{O}}
 \newcommand{\GB}{\,\mathrm{GB}}
 % sum over the discrete and integral over the continuous parts of a label
@@ -71,18 +75,18 @@ the $A$ nucleons, its basis and its Hamiltonian are not constructed.
 
 For $\nuc{6}{Li}$ with $n=3$, in the oscillator basis with at most $\Nmax$ quanta above the lowest configuration,
 the result is that of the calculation through the six-nucleon wave function: for $\Nmax=6$ and 8 the energy,
-$\Phi_3$, $\rho_2(\vq)$ and $\rho_3(\vq)$, and for $\Nmax=8$ also $\rho_1(\vq)$, agree to \num{3e-10} of the
+$\Phi_3$, $\rho_2(\vq)$ and $\rho_3(\vq)$, and for $\Nmax=8$ also $\rho_1(\vq)$, agree to \num{4e-10} of the
 largest element or better. At $\Nmax=8$ the direct solution takes \qty{41}{\s} and $1.8\GB$ of memory, against
-\qty{19.5}{\minute} and $54\GB$ through the wave function, a factor of about 30 in both. The calculation through
+\qty{21}{\minute} and $52\GB$ through the wave function for the same calculation, a factor of about 30 in both. The calculation through
 the wave function has not been taken beyond $\Nmax=8$. The direct solution has been carried out for $\Nmax=10$
 and 12; at $\Nmax=12$ the ground state takes \qty{26}{\minute} and $26.5\GB$, and $\rho_3(\vq)$ a further
 \qty{10}{\minute}.
 
-Only $\Phi_3$ is solved for and stored. $\Phi_2$ and $\Phi_1$ follow from it, and $\rho_3(\vq)$, $\rho_2(\vq)$ and
+Only $\Phi_3$ is solved for. $\Phi_2$ and $\Phi_1$ follow from it, and $\rho_3(\vq)$, $\rho_2(\vq)$ and
 $\rho_1(\vq)$ from the three amplitudes. The two-nucleon densities for Compton scattering at \qty{60}{\MeV} have
 been produced for $\Nmax=10$ and 12.
 
-For fixed $n$ and $A$ the cost grows with $\Nmax$ as
+For fixed $n$ and $A\le2n$, as for $\nuc{6}{Li}$ with $n=3$, the cost grows with $\Nmax$ as
 \begin{empheq}[box=\fbox]{equation}
 \begin{aligned}
 \text{RAM}&=\Ord\bigl(\Nmax^{\max(6n-4,\;3A-5)}\bigr),&
@@ -103,20 +107,21 @@ growth is slower: from $\Nmax=10$ to 12 the RAM grows by a factor 4.6 and the fi
 \caption{$\nuc{6}{Li}$, $n=3$: largest RAM of the calculation, wall time (tables, Lanczos iteration,
 $\rho_3(\vq)$ and natural states; 12--16 threads) and final storage ($\Phi_3$, natural states, $\rho_3(\vq)$
 between natural states for all $\vq$). The values are for $\vq\neq0$ with all multipoles, the case of the
-scattering angle $\theta=\ang{180}$. $1\GB=10^9$ bytes. $\Nmax=10$ and 12 are measured, $\Nmax=14$ is
-extrapolated from the dimensions of the runs with the powers of \cref{sec:steps}.}
+scattering angle $\theta=\ang{180}$. $1\GB=10^9$ bytes. $\Nmax=10$ and 12 are measured. $\Nmax=14$ is
+an estimate from the growth of the measured values from $\Nmax=10$ to 12, which is slower than the powers of
+\cref{sec:steps}.}
 \label{tab:summary}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
- & $\Nmax=10$ & $\Nmax=12$ & $\Nmax=14$\\
+ ${}^6\mathrm{Li}$ compute&  $\Nmax=10$ & $\Nmax=12$ & $\Nmax=14$\\
 \midrule
 maximum RAM (GB) & 5.8\textsuperscript{a} & 26.5 & $\approx100$\\
-time & \qty{4.3}{\minute} & \qty{36}{\minute} & $\approx\qty{3.5}{\hour}$\\
+time & \qty{5.4}{\minute} & \qty{36}{\minute} & $\approx\qty{3.5}{\hour}$\\
 final storage (GB) & 2.6 & 10.7 & $\approx40$\\
 \bottomrule
 \multicolumn{4}{@{}p{9.5cm}@{}}{\footnotesize\textsuperscript{a} Solver. The run for $\rho_3(\vq)$ kept all
-channels in memory, \qty{29.5}{GB}; written one channel after the other, as for $\Nmax=12$, it needs less than the
-solver (estimate 2--4~GB).}
+channels in memory, \qty{29.5}{GB}; written one channel after the other, as for $\Nmax=12$, it needs
+\qty{3.0}{GB}.}
 \end{tabular}
 \end{table}
 
@@ -126,16 +131,19 @@ condition that $\Phi_n$ belongs to an antisymmetric state of the $A$ nucleons is
 where $\cS$ is the step that turns one spectator into an active nucleon (\cref{eq:crit}). The ground state is
 then the lowest eigenvector of a matrix that acts on $\Phi_n$ (\cref{eq:H}). This matrix needs the antisymmetric
 states of $n+1$ and of $A-n$ nucleons, and none of $A$ nucleons. For $\nuc{6}{Li}$ the eigenvalue problem is solved for
-$n=3$, and $\Phi_2=\cS^\dagger\Phi_3$ and $\Phi_1=\cS^\dagger\Phi_2$ follow with one application of a step each
-(\cref{eq:down}).
+$n=3$. With $\cS_n$ the step from $n$ to $n+1$ active nucleons, $\Phi_2=\cS_2^\dagger\Phi_3$ and
+$\Phi_1=\cS_1^\dagger\Phi_2$ follow with one application each
+(\cref{eq:down}; $\Phi_1$ in the form $\widetilde\Phi_1$ of \cref{eq:phi1}).
 
 \Cref{sec:def} gives the notation, \cref{sec:amp} the amplitude, its density and its calculation, and
 \cref{sec:ho} the implementation, its cost and the checks.
 
 \section{Notation}
 \label{sec:def}
-Starred equations, such as \cref{eq:rhon}$^{\star}$, have no source in the literature that could be cited. They
-are derived in \cref{app:conv}. Boxed equations are definitions.
+Starred equations, such as \cref{eq:rhon}$^{\star}$, have no source that could be cited in this generality and
+are derived here: \cref{eq:twopi,eq:rhon} in \cref{app:conv} (\cref{eq:twopi} is in print for $n\le3$,
+\cref{app:twopi}), and \cref{eq:hn,eq:qm} with \cref{lem:hn,lem:qm}. Boxed equations are definitions, including the
+conditions that define the basis states (\cref{eq:alset}); \cref{eq:order} is boxed as the main result.
 
 We assume the formalism as presented in ref.~\cite{longdiss}. The kernels $O_n$ and the densities $\rho_1$,
 $\rho_2$ are those of Grie{\ss}hammer, McGovern, Nogga and Phillips~\cite{hammer2020} (GMNP), with the kernel
@@ -163,8 +171,9 @@ relative to the centre of mass of nucleons $1,\dots,j-1$ (GMNP~(2.1)--(2.3)). Fo
 \nu_i\coloneqq(m^s_i,m^t_i),\qquad x_i\coloneqq(\vk_i,\nu_i),
 \label{eq:nu}
 \end{empheq}
-with $m^t=+\half$ for the proton. A sum over $x$ is a sum over the two projections and an integral over the
-momentum, written with one symbol:
+where $m^s_i=\pm\half$ and $m^t_i=\pm\half$ are the projections of its spin and of its isospin, with $m^t=+\half$
+for the proton. A sum over $x$ is a sum over the two projections and an integral over the momentum, written with
+one symbol:
 \begin{empheq}[box=\defbox]{equation}
 \SumInt_{x}f(x)\coloneqq\sum_{m^s=\pm\frac12}\;\sum_{m^t=\pm\frac12}\int\dd^3k\;f(\vk,m^s,m^t).
 \label{eq:sumint}
@@ -190,7 +199,7 @@ $\SumInt_\al=\sum_{\al_n}\int\prod_{j=2}^{n}\dd p_j\,p_j^2$.
 
 \subsection{Densities and kernels}
 \label{sec:conv}
-$\ket{M}$ is the state of the nucleus with the projection $M$. The $n$-nucleon transition density is
+$\ket{M}$ is the state of the nucleus with the spin projection $M$ (\cref{sec:phidef}). The $n$-nucleon transition density is
 {\startag\begin{empheq}[box=\defbox]{equation}
 \rho^{M'M}_n(\alp,\al;\vq)=
 \bra{M'}\Bigl[\ket{\alp}\bra{\al}\;e^{i\frac{A-n}{A}\vq\cdot\vec r}\Bigr]\ket{M},
@@ -198,7 +207,7 @@ $\ket{M}$ is the state of the nucleus with the projection $M$. The $n$-nucleon t
 \end{empheq}}%
 where $\vec r$ is the position of the centre of mass of the active nucleons relative to that of the spectators.
 The exponential is absent for $n=A$. For $n=1,2$ and the partial waves of GMNP these are the densities of GMNP at
-$K=0$, for general $A$. The trace at $\vq=0$ is one,
+$K=0$ (in GMNP~(2.9), the multipolarity in the momentum of the active nucleon), for general $A$. The trace at $\vq=0$ is one,
 \begin{equation}
 \SumInt_\al\rho^{M'M}_n(\al,\al;0)=\delta_{M'M}.
 \label{eq:normn}
@@ -209,6 +218,7 @@ The scattering amplitude is (ref.~\cite{hammer4He}, eq.~(2.5))
 \mathcal M^{M'}_{M}(\vk,\vq)=\sum_{n=1}^{A}\binom{A}{n}\braket{M'|O_{n}|M}.
 \label{eq:amp}
 \end{equation}
+$\vk$ is the momentum of the incident probe and $\vq$ the momentum transferred to the nucleus.
 $O_n$ is the kernel for one set of $n$ active nucleons, including all permutations of these nucleons; their
 antisymmetry is contained in the density. It is the amplitude given by the non-relativistic Feynman rules with
 the factor $(2\pi)^3\delta^{(3)}$ of momentum conservation removed~\cite{hammer4He}. Between nucleon states
@@ -224,7 +234,7 @@ kernel that depends on the momenta of the active nucleons only through their rel
 \label{eq:convn}
 \end{equation}
 with $O_n(\alp,\al;\vq)$ the kernel between the states $\ket{\alp}$ and $\ket{\al}$. For $n=1,2$ and the partial
-waves of GMNP this is eq.~(2.1) of ref.~\cite{hammer4He}. As a check of the prefactors, the kernel
+waves of GMNP these are eqs.~(2.1) and~(2.3) of ref.~\cite{hammer4He}. As a check of the prefactors, the kernel
 $(2\pi)^{3(n-1)}\,\delta_{\alp\al}$ at $\vq=0$ contributes $\binom{A}{n}\,\delta_{M'M}$ to \cref{eq:amp}, which is
 the number of sets.
 
@@ -237,15 +247,15 @@ determines it, and \cref{sec:down} the amplitudes with fewer active nucleons.
 
 \subsection{Definition}
 \label{sec:phidef}
-Let $\psi_M(x_1,\dots,x_A)$ be the wave function of the state $\ket{M}$, antisymmetric and of unit norm. The
-nucleus is at rest: $\psi_M$ depends on the momenta only through the $A-1$ Jacobi momenta of \cref{eq:pj}, and the
+The nucleus is in its ground state. Its angular momentum $J$, isospin $T$ and isospin projection $M_T$ are fixed
+and are not written. $M=-J,\dots,J$ is the spin projection of the nucleus, the projection of its angular
+momentum: $\ket{M}$ is short for $\ket{JM,\,TM_T}$. $M$ names the state; its wave function
+$\psi_M(x_1,\dots,x_A)$ is antisymmetric and of unit norm. The nucleus is at rest: $\psi_M$ depends on the momenta only through the $A-1$ Jacobi momenta of \cref{eq:pj}, and the
 integrals over the labels are integrals over these (\cref{eq:appwf}).
 
-Let $\be$ run over a complete orthonormal set of antisymmetric states of the $N=A-n$ spectators, with the wave
-functions $\braket{y_1\dots y_N|\be}$. Any states may be used, but in practice we use antisymmetric oscillator
-states of the spectators, with an oscillator state for their motion relative to the active nucleons
-(\cref{eq:phiho}). The states $\be$ include the motion of the spectators relative to the active nucleons. The
-amplitude to find the active nucleons in the state $\al$ and the spectators in the state $\be$ is
+Let $\be$ run over a complete orthonormal set of antisymmetric states of the $N=A-n$ spectators, including their
+motion relative to the active nucleons, with the wave functions $\braket{y_1\dots y_N|\be}$. The amplitude to find
+the active nucleons in the state $\al$ and the spectators in the state $\be$ is
 \begin{empheq}[box=\defbox]{equation}
 \begin{aligned}
 \Phi^M_n(\al\,|\,\be)&\coloneqq\braket{\al;\be|M}\\
@@ -254,9 +264,16 @@ amplitude to find the active nucleons in the state $\al$ and the spectators in t
 \end{aligned}
 \label{eq:phi}
 \end{empheq}
-where $x_i=(\vk_i,\nu_i)$ and $y_i=(\vk_{n+i},\nu_{n+i})$ with $\nu_i=(m^s_i,m^t_i)$, as in \cref{eq:nu}, are the
-labels of active nucleon~$i$ and of spectator~$i$. The nucleons to the left of the bar are active, and those to
-the right are spectators.
+where $x_i=(\vk_i,\nu_i)$ with $i=1,\dots,n$ are the labels of active nucleon~$i$, and
+$y_i=(\vk_{n+i},\nu_{n+i})$ with $i=1,\dots,N$ those of spectator~$i$, which is nucleon $n+i$; the last one is
+nucleon $n+N=A$. $\nu_i=(m^s_i,m^t_i)$ holds the two discrete labels of nucleon $i$, the projections
+$m^s_i=\pm\half$ of its spin and $m^t_i=\pm\half$ of its isospin (\cref{eq:nu}). The nucleons to the left of the bar
+are active, and those to the right are spectators.
+
+Any complete orthonormal sets of antisymmetric states may be used for $\al$ and $\be$. In practice we use the
+antisymmetric Jacobi oscillator states of \cref{sec:hostates}: for $\al$ those of the $n$ active nucleons, and for
+$\be=(s,n_rl_r)$ such a state $s$ of the $N$ spectators with the oscillator state $(n_rl_r)$ of the motion of the
+active nucleons relative to them (\cref{eq:phiho}).
 
 $\Phi_n$ is the state of the nucleus in the basis $\ket{\al;\be}$. It is linear in the state and does not depend
 on the probe or on $\vq$. For $n=A$ there are no spectators, and $\Phi_A(\al)$ is the wave function.
@@ -277,7 +294,7 @@ spectators, where $\vP$ is the total momentum of the nucleus.
 \subsection{From \texorpdfstring{$\Phi_n$}{Phi\_n} to \texorpdfstring{$\rho_n$}{rho\_n}}
 \label{sec:sq}
 The operator in \cref{eq:rhon} is a product: $\ket{\alp}\bra{\al}$ acts on the internal state of the active
-nucleons, and the exponential on everything else, that is, on the states $\be$.
+nucleons, and the exponential on the states $\be$.
 
 \paragraph{Step 1: completeness of the spectator states.} $\SumInt_\be\ket{\be}\bra{\be}=1$ is inserted on both
 sides of the exponential, with the label $\be'$ on the left:
@@ -320,17 +337,25 @@ all probes.
 \subsection{Calculation of \texorpdfstring{$\Phi_n$}{Phi\_n}}
 \label{sec:direct}
 In the usual route the wave function is calculated in the antisymmetric states of $A$
-nucleons~\cite{navratil2000,liebig2016}, and $\Phi_n$ is obtained from it. Here $\Phi_n$ is calculated directly,
-as the lowest eigenvector of a matrix in the basis $\ket{\al;\be}$.
+nucleons~\cite{navratil2000,liebig2016}, and $\Phi_n$ is obtained from it. Here the Schr\"odinger equation of the
+nucleus, $H_A\psi=E\psi$ for antisymmetric $\psi$, with $H_A$ the Hamiltonian of the internal motion, is rewritten
+as an eigenvalue problem for $\Phi_n$ in the basis $\ket{\al;\be}$ (\cref{eq:H}), and $\psi$ is never calculated.
+For $\nuc{6}{Li}$ the usual route needs space $\propto\Nmax^{24}$ and time $\propto\Nmax^{36}$, and the direct
+solution with $n=3$ space $\propto\Nmax^{14}$ and time $\propto\Nmax^{20}$ (\cref{sec:steps}).
 
-This basis contains more than the states of the nucleus. With general coefficients $\Phi(\al\,|\,\be)$,
+The basis $\ket{\al;\be}$ contains more than the states of the nucleus. With general coefficients $\Phi(\al\,|\,\be)$,
 \cref{eq:S2} gives a function $\psi$ of the labels of all $A$ nucleons, of the same norm, that is antisymmetric
 in the active nucleons and in the spectators, but in general not under the exchange of an active nucleon with a
 spectator. $\Phi$ is the amplitude of a state of the nucleus if and only if $\psi$ is antisymmetric in all
 nucleons.
 
-Steps~1--5 are for general $n$. With three-nucleon interactions the amplitude that is solved for is $\Phi_3$, and
-those with fewer active nucleons follow from it (\cref{sec:down}).
+The eigenvalue problem therefore needs two matrices that act on $\Phi$: the projector on the amplitudes of the
+states of the nucleus, and the Hamiltonian. Steps~1--3 give the projector: step~1 defines an operation $\cS$ on
+$\Phi$ that antisymmetrises $\psi$ in the active nucleons and one spectator, step~2 makes the condition
+$Q\,\Phi=\Phi$ from it, and step~3 the projector on its solutions. Step~4 gives the Hamiltonian and the energy as
+a function of $\Phi_n$, and step~5 the eigenvalue problem. The results of steps~1--4 are stated as lemmas. Their
+proofs end with $\blacksquare$ and can be skipped at a first reading. The steps are for general $n$. With three-nucleon interactions the
+amplitude that is solved for is $\Phi_3$, and those with fewer active nucleons follow from it (\cref{sec:down}).
 
 \paragraph{Step 1: one spectator becomes active.} Let $x$ be the labels of one spectator, $\ga$ an antisymmetric
 state of the other $N-1$ spectators, and $\al_{n+1}$ an antisymmetric state of $n+1$ nucleons, from a set with the
@@ -345,8 +370,11 @@ properties of \cref{eq:alset}. Two amplitudes relate them to $\al$ and $\be$:
 $\braket{x;\ga|\be}$ is the amplitude to find, in the spectator state $\be$, one nucleon at $x$ and the other
 $N-1$ in the state $\ga$. $\braket{\al_{n+1}|\al;x}$ is the conjugate of the same amplitude for the state
 $\al_{n+1}$, with $n$ of its nucleons in the state $\al$ and the last one at $x$. Both depend on the basis states
-only, and not on the nucleus, the interaction or the kinematics.
-Their product, summed over $x$, is the overlap $\braket{\al_{n+1};\ga|\al;\be}$ of the bases with $n+1$ and with
+only, and not on the nucleus, the interaction or the kinematics. They are called the tables of $N$ and of $n+1$
+nucleons below. As in \cref{eq:phi}, the integrals are over Jacobi momenta: the momentum of $x$ is relative to the
+$n$ active nucleons in \cref{eq:tabA} and relative to the other spectators in \cref{eq:tabS}. A sum over $x$ of a
+product of the two therefore includes the change between these two sets of momenta, which is written out for the
+oscillator basis in \cref{sec:hostates}. Their product, summed over $x$, is the overlap $\braket{\al_{n+1};\ga|\al;\be}$ of the bases with $n+1$ and with
 $n$ active nucleons,
 \begin{empheq}[box=\defbox]{equation}
 \cS(\al_{n+1},\ga;\al,\be)\coloneqq\SumInt_x\braket{\al_{n+1}|\al;x}\;\braket{x;\ga|\be}.
@@ -357,54 +385,195 @@ Applied to coefficients $\Phi(\al\,|\,\be)$, it gives coefficients with $n+1$ ac
 (\cS\,\Phi)(\al_{n+1}\,|\,\ga)=\SumInt_\al\SumInt_\be\cS(\al_{n+1},\ga;\al,\be)\;\Phi(\al\,|\,\be).
 \label{eq:Sact}
 \end{equation}
-On the function $\psi$ the factor $\braket{x;\ga|\be}$ only expands the spectator state in the states
-$(x;\ga)$: the function and its norm are unchanged. The factor $\braket{\al_{n+1}|\al;x}$ keeps the part of the
-function that is antisymmetric in the $n+1$ nucleons $x_1,\dots,x_n,x$. On a function that is antisymmetric in
-the first $n$ this is the antisymmetriser
+Where the number of active nucleons has to be shown, the step from $n$ to $n+1$ of them is written $\cS_n$.
+\begin{lemma}
+\label{lem:S}
+Let $\psi$ be the function that \cref{eq:S2} gives from coefficients $\Phi(\al\,|\,\be)$. Then $\cS\,\Phi$ holds
+the coefficients of the function $\cA_{n+1}\psi$, where $\cA_{n+1}$ is the antisymmetriser of the nucleons
+$1,\dots,n+1$. On functions that are antisymmetric in the nucleons $1,\dots,n$, such as $\psi$, it is
 \begin{equation}
 \cA_{n+1}=\frac{1}{n+1}\Bigl(1-\sum_{i=1}^{n}P_{i,n+1}\Bigr),
 \label{eq:antisym}
 \end{equation}
-where $P_{ij}$ exchanges nucleons $i$ and $j$. $\cS\,\Phi$ therefore holds the coefficients of the function
-$\cA_{n+1}\psi$.
+where $P_{ij}$ exchanges nucleons $i$ and $j$.
+\end{lemma}
+\begin{proof}
+$\braket{x;\ga|\be}$ only expands the spectator state in the states $(x;\ga)$, and the change of Jacobi momenta
+is a change of variables: the function and its norm are unchanged. $\braket{\al_{n+1}|\al;x}$ keeps the part of
+the function that is antisymmetric in the $n+1$ nucleons $x_1,\dots,x_n,x$ and removes the rest. The operator
+that does this is the antisymmetriser, the average of all permutations of these nucleons with their signs. Each
+of them is a permutation of the first $n$ nucleons, followed by nothing or by the exchange of one of them with
+nucleon $n+1$. $\psi$ is antisymmetric in the first $n$, so that the $n+1$ terms of \cref{eq:antisym} remain.
+\end{proof}
+The calculation applies $\cS$ as the product of the two tables. \Cref{eq:antisym} is not applied to $\psi$, which
+is never formed; it is used to calculate the tables (\cref{sec:hostates}). The lemma gives the two properties that
+the next steps need: on $\psi$, $\cS$ acts as a projector (step~2), and it consists of exchanges of nucleons,
+which give the eigenvalues of step~3.
 
-\paragraph{Step 2: the condition for a state of the nucleus.} $\cA_{n+1}$ is a projector, so
-$\lVert\cS\,\Phi\rVert\le\lVert\Phi\rVert$. The two norms are equal if and only if $\psi$ is already
-antisymmetric in the first $n+1$ nucleons. Nucleon $n+1$ is one of the spectators, in which $\psi$ is
-antisymmetric as well, so $\psi$ is then antisymmetric in all nucleons. With
+\paragraph{Step 2: the condition for a state of the nucleus.} A general $\psi$ lacks the antisymmetry under the
+exchange of an active nucleon with a spectator, and $\cS$ tests it: by \cref{lem:S}, $\cS\,\Phi$ is shorter than
+$\Phi$ unless $\psi$ is already antisymmetric in the first $n+1$ nucleons. $\cS\,\Phi$ has $n+1$ active nucleons
+and cannot be compared with $\Phi$ itself, but its norm is a quadratic form in $\Phi$:
+$\lVert\cS\,\Phi\rVert^2=\braket{\Phi|\cS^\dagger\cS|\Phi}$. The matrix
 \begin{empheq}[box=\defbox]{equation}
-Q\coloneqq\cS^\dagger\cS,
+Q\coloneqq\cS^\dagger\cS
 \label{eq:Qdef}
 \end{empheq}
-a Hermitian matrix with eigenvalues between 0 and 1, this is
+maps amplitudes with $n$ active nucleons to such amplitudes: $\cS$ makes one spectator active, and $\cS^\dagger$
+makes one active nucleon a spectator again (\cref{sec:down}).
+\begin{lemma}
+\label{lem:crit}
+$Q$ is Hermitian with eigenvalues between 0 and 1, and
 \begin{equation}
 Q\,\Phi=\Phi\quad\Longleftrightarrow\quad\Phi\text{ is the amplitude of a state of the nucleus.}
 \label{eq:crit}
 \end{equation}
+\end{lemma}
+\begin{proof}
+$\cA_{n+1}$ is a projector, and a projector shortens every function that it changes. By \cref{lem:S},
+$\lVert\cS\,\Phi\rVert\le\lVert\Phi\rVert$, and the two norms are equal if and only if $\cA_{n+1}\psi=\psi$. With
+$\lVert\cS\,\Phi\rVert^2=\braket{\Phi|Q|\Phi}$, the eigenvalues of $Q$ lie between 0 and 1, and
+$\braket{\Phi|Q|\Phi}=\braket{\Phi|\Phi}$ holds only for the eigenvectors with the eigenvalue 1. Hence
+$Q\,\Phi=\Phi$ if and only if $\psi$ is antisymmetric in the first $n+1$ nucleons. One spectator is enough:
+$\psi$ is antisymmetric in the spectators, of which nucleon $n+1$ is one, so that it is then antisymmetric in all
+nucleons.
+\end{proof}
+The antisymmetry between active nucleons and spectators enters the calculation only through $Q$, which the solver
+applies in every iteration.
 
-\paragraph{Step 3: the projector.} The eigenvalues of $Q$ are
+\paragraph{Step 3: the projector.} The solver needs the projector on the solutions of $Q\,\Phi=\Phi$ as an
+operation on a vector. A polynomial in $Q$ is such an operation, and it is this projector if it is 1 at the
+eigenvalue 1 of $Q$ and 0 at every other eigenvalue. The values that the eigenvalues can take are known:
+\begin{lemma}
+\label{lem:qm}
+For $1\le n<A$, every eigenvalue of $Q$ is one of
 {\startag\begin{equation}
 q_m=1-\frac{m(A-m+1)}{(n+1)(A-n)}=\frac{(n+1-m)(A-n-m)}{(n+1)(A-n)},\qquad m=0,\dots,\min(n,A-n).
 \label{eq:qm}
 \end{equation}}%
-$q_0=1$ belongs to the states of the nucleus. The eigenvalues are known, so that the projector on the states of
-the nucleus is a polynomial in $Q$:
+$q_0=1$ belongs to the states of the nucleus, and the projector on them is
 \begin{equation}
 P=\prod_{m=1}^{\min(n,A-n)}\frac{Q-q_m}{1-q_m}.
 \label{eq:P}
 \end{equation}
+\end{lemma}
+\begin{proof}
+$Q$ is a function of one operator, the sum of the exchanges of an active with a spectator nucleon,
+\begin{empheq}[box=\defbox]{equation}
+X\coloneqq\sum_{i\le n<j}P_{ij},
+\label{eq:Xdef}
+\end{empheq}
+and the eigenvalues of $X$ follow from the addition of spins $\half$.
 
-\paragraph{Step 4: the energy.} The Hamiltonian of the internal motion, with two- and three-nucleon interactions
-$V_{ij}$ and $V_{ijk}$, is the sum over the $\binom{A}{n}$ sets of $n\ge3$ nucleons of one operator. For the set
-$1,\dots,n$ it is
+\emph{$Q$ as a function of $X$.} Let $\psi$ be a function that is antisymmetric in the active nucleons $1,\dots,n$ and in the $N=A-n$
+spectators. On it $\cS$ is the antisymmetriser $\cA_{n+1}$ (\cref{lem:S}). The adjoint keeps the part
+of a function that is antisymmetric in all spectators, which is the antisymmetriser $\cA_{\rm s}$ of the nucleons
+$n+1,\dots,A$. With \cref{eq:antisym},
+\begin{equation}
+Q\,\psi=\cA_{\rm s}\,\cA_{n+1}\,\psi
+=\frac{1}{n+1}\Bigl(\psi-\sum_{i=1}^{n}\cA_{\rm s}\,P_{i,n+1}\,\psi\Bigr).
+\label{eq:Qpsi}
+\end{equation}
+$\cA_{\rm s}=\frac{1}{N!}\sum_\sigma\operatorname{sgn}(\sigma)\,\sigma$, where $\sigma$ runs over the permutations
+of the spectators. For these $\sigma\,P_{i,n+1}=P_{i,\sigma(n+1)}\,\sigma$ and
+$\sigma\,\psi=\operatorname{sgn}(\sigma)\,\psi$, so that
+\begin{equation}
+\cA_{\rm s}\,P_{i,n+1}\,\psi=\frac{1}{N!}\sum_\sigma P_{i,\sigma(n+1)}\,\psi
+=\frac{1}{N}\sum_{j=n+1}^{A}P_{ij}\,\psi:
+\label{eq:Qavg}
+\end{equation}
+$\sigma(n+1)$ is each of the $N$ spectators for $(N-1)!$ of the permutations. The sum of \cref{eq:Qavg} over
+$i$ is $X\psi/N$, and \cref{eq:Qpsi} becomes
+\begin{equation}
+Q=\frac{1}{n+1}\Bigl(1-\frac{X}{A-n}\Bigr)=\frac{A-n-X}{(n+1)(A-n)}.
+\label{eq:Q}
+\end{equation}
+The new active nucleon is any of the $A-n$ spectators with equal weight. $X$ commutes with the permutations of
+the active nucleons and with those of the spectators, so $X\psi$ is again antisymmetric in both.
+
+\emph{The eigenvalues of $X$.} Every nucleon is given a further label with two values, active ($\uparrow$) and
+spectator ($\downarrow$). Let $\vec\kappa_i$ be the spin-$\half$ operator on the label of nucleon $i$, and
+$\vec{\cK}=\sum_i\vec\kappa_i$, with the eigenvalues $\cK(\cK+1)$ of $\vec{\cK}^{\,2}$. Let $\Psi$ be a function of
+the labels $x_i$ and of the new labels of $A$ nucleons that is antisymmetric under the exchange of all labels of
+two nucleons, with $n$ nucleons active, $\cK_z=n-\frac{A}{2}$. Its component with the first $n$ nucleons active,
+\begin{equation}
+\psi(x_1,\dots,x_A)=\binom{A}{n}^{1/2}\,
+\Psi(x_1,\dots,x_A;\uparrow_1\!\cdots\uparrow_n\,\downarrow_{n+1}\!\cdots\downarrow_A),
+\label{eq:Psi}
+\end{equation}
+is antisymmetric in the active nucleons and in the spectators and has the norm of $\Psi$. The other components
+follow from it by permutations, so the functions $\Psi$ and the functions $\psi$ correspond one to
+one.
+
+$P_{ij}$ exchanges the labels $x_i$ and $x_j$, and $P^\kappa_{ij}$ the new labels. On
+$\Psi$ their product is $-1$, so that $P_{ij}=-P^\kappa_{ij}$, and for two spins $\half$
+$P^\kappa_{ij}=\half+2\,\vec\kappa_i\cdot\vec\kappa_j$. With
+$\sum_{i<j}2\,\vec\kappa_i\cdot\vec\kappa_j=\vec{\cK}^{\,2}-\tfrac34A$,
+\begin{equation}
+\sum_{i<j}P_{ij}=-\frac{A(A-4)}{4}-\vec{\cK}^{\,2}.
+\label{eq:Ksum}
+\end{equation}
+In the component \cref{eq:Psi} the exchanges of two active nucleons and of two spectators each give $-1$, and
+the others are $X$:
+\begin{equation}
+\sum_{i<j}P_{ij}=-\frac{n(n-1)}{2}-\frac{(A-n)(A-n-1)}{2}+X
+\qquad\Longrightarrow\qquad
+X=\frac{A}{2}+\cK_z^2-\vec{\cK}^{\,2}.
+\label{eq:XK}
+\end{equation}
+
+$A$ spins $\half$ couple to $\cK=\frac{A}{2}-m$ with $m=0,1,\dots$, and
+$\cK\ge\lvert\cK_z\rvert$ limits $m$ to $\min(n,A-n)$. \Cref{eq:XK} with $\cK_z=n-\frac{A}{2}$ gives the
+eigenvalues of $X$,
+\begin{equation}
+x_m=\frac{A}{2}+\Bigl(n-\frac{A}{2}\Bigr)^2-\Bigl(\frac{A}{2}-m\Bigr)\Bigl(\frac{A}{2}-m+1\Bigr)=-n(A-n)+m(A-m+1).
+\label{eq:X}
+\end{equation}
+With \cref{eq:Q}, $q_m=(A-n-x_m)/((n+1)(A-n))$ is \cref{eq:qm}. For $m=0$, $\cK=\frac{A}{2}$: $\Psi$ is symmetric
+in the new labels and therefore antisymmetric in the labels $x_i$ alone, a state of the nucleus; each of the
+$n(A-n)$ exchanges then gives $-1$. Not every $q_m$ need occur in a given space. \Cref{eq:P} is 1 at $q_0$ and 0 at every
+other $q_m$, and is therefore the projector whichever of them occur.
+\end{proof}
+
+\paragraph{Step 4: the energy.} The Hamiltonian acts on all $A$ nucleons, and $\Phi_n$ resolves the state of the
+active nucleons only. The Hamiltonian is, however, a sum of terms that act on at most three nucleons each, so that
+an operator on $n$ nucleons is enough:
+\begin{lemma}
+\label{lem:hn}
+Let the Hamiltonian of the internal motion consist of the kinetic energy and of two- and three-nucleon
+interactions, $H_A=\cT+\sum_{i<j}V_{ij}+\sum_{i<j<k}V_{ijk}$, where $\cT$ is the kinetic energy without that of the
+centre of mass, and let the nucleons have equal masses $m_N$. For $n\ge3$, $H_A$ is the sum over the
+$\binom{A}{n}$ sets of $n$ nucleons of one operator, which for the set $1,\dots,n$ is
 {\startag\begin{equation}
-h_n=\frac{n}{A}\binom{A-2}{n-2}^{-1}T_n+\binom{A-2}{n-2}^{-1}\sum_{i<j\le n}V_{ij}
+h_n=\frac{n}{A}\binom{A-2}{n-2}^{-1}\cT_n+\binom{A-2}{n-2}^{-1}\sum_{i<j\le n}V_{ij}
 +\binom{A-3}{n-3}^{-1}\sum_{i<j<k\le n}V_{ijk},
 \label{eq:hn}
 \end{equation}}%
-where $T_n$ is the kinetic energy of the internal motion of the $n$ nucleons. The state of the nucleus is
-antisymmetric, so that every set has the same expectation value, and $h_n$ acts on the internal state of the
-active nucleons only. With its matrix $h_n(\alp,\al)=\braket{\alp|h_n|\al}$,
+where $\cT_n$ is the kinetic energy of the internal motion of the $n$ nucleons. If the interactions do not depend
+on the total momentum of their two or three nucleons, $h_n$ acts on the internal state of the $n$ nucleons only.
+\end{lemma}
+\begin{proof}
+The kinetic energy is a sum over pairs,
+\begin{equation}
+\cT=\sum_{i=1}^{A}\frac{\vk_i^{\,2}}{2m_N}-\frac{\vP^{\,2}}{2Am_N}=\frac{2}{A}\sum_{i<j}t_{ij},\qquad
+t_{ij}=\frac{(\vk_i-\vk_j)^2}{4m_N},
+\label{eq:Tpairs}
+\end{equation}
+with $t_{ij}$ the kinetic energy of the relative motion of the pair. In the same way
+$\cT_n=\frac{2}{n}\sum t_{ij}$ over the pairs of the set. A pair belongs to $\binom{A-2}{n-2}$ sets and a triple to
+$\binom{A-3}{n-3}$, so that the sums over all sets $\Sigma$ are
+\begin{gather*}
+\sum_{\Sigma}\cT_n=\frac{2}{n}\binom{A-2}{n-2}\sum_{i<j}t_{ij}=\frac{A}{n}\binom{A-2}{n-2}\,\cT,\\
+\sum_{\Sigma}\,\sum_{i<j\in\Sigma}V_{ij}=\binom{A-2}{n-2}\sum_{i<j}V_{ij},\qquad
+\sum_{\Sigma}\,\sum_{i<j<k\in\Sigma}V_{ijk}=\binom{A-3}{n-3}\sum_{i<j<k}V_{ijk}.
+\end{gather*}
+Division by the three factors gives \cref{eq:hn}. A triple belongs to no set of two nucleons, which is why
+$n\ge3$ with three-nucleon interactions. $\cT_n$ contains only relative momenta of the set, and so do the
+interactions by assumption.
+\end{proof}
+The state of
+the nucleus is antisymmetric, so that every set has the same expectation value, and $h_n$ acts on the internal
+state of the active nucleons only. With its matrix $h_n(\alp,\al)=\braket{\alp|h_n|\al}$,
 \begin{equation}
 E=\binom{A}{n}\SumInt_{\alp}\SumInt_{\al}\SumInt_{\be}\cc{\Phi_n(\alp\,|\,\be)}\;h_n(\alp,\al)\;\Phi_n(\al\,|\,\be)
 \eqqcolon\binom{A}{n}\braket{\Phi_n|h_n\otimes1|\Phi_n}.
@@ -413,19 +582,21 @@ E=\binom{A}{n}\SumInt_{\alp}\SumInt_{\al}\SumInt_{\be}\cc{\Phi_n(\alp\,|\,\be)}\
 By \cref{eq:square} at $\vq=0$ this is $\binom{A}{n}\SumInt_{\alp}\SumInt_{\al}h_n(\alp,\al)\,\rho^{MM}_n(\alp,\al;0)$:
 the energy is linear in the density.
 
-\paragraph{Step 5: the eigenvalue problem.} The matrix of the eigenvalue problem is
+\paragraph{Step 5: the eigenvalue problem.} The projector of step~3 and the operator of step~4 give the matrix of
+the eigenvalue problem,
 \begin{empheq}[box=\defbox]{equation}
 H\coloneqq\binom{A}{n}\,P\,(h_n\otimes1)\,P,\qquad H\,\Phi_n=E\,\Phi_n.
 \label{eq:H}
 \end{empheq}
-Between states of the nucleus it has the matrix elements of the Hamiltonian of the nucleus (\cref{eq:energy}),
-and on everything orthogonal to them it is zero. The ground state of a bound nucleus is therefore the
-eigenvector of $H$ with the lowest eigenvalue, which is $E$. This eigenvector is the amplitude $\Phi_n$.
+Between states of the nucleus $H$ has the matrix elements of $H_A$ (\cref{eq:energy}), and on everything
+orthogonal to them it is zero. Its eigenvectors with $E\neq0$ are therefore the solutions of $H_A\psi=E\psi$ with
+antisymmetric $\psi$, written as $\Phi_n$. The ground state of a bound nucleus is the one with the lowest
+eigenvalue.
 
 \paragraph{Three active nucleons.} For $n=3$, with $V_{NN}=V_{12}+V_{13}+V_{23}$ (including the Coulomb
 interaction) and $V_{3N}=V_{123}$, \cref{eq:hn} is
 \begin{equation}
-h_3=\frac{3}{A(A-2)}\,T_3+\frac{1}{A-2}\,V_{NN}+V_{3N}.
+h_3=\frac{3}{A(A-2)}\,\cT_3+\frac{1}{A-2}\,V_{NN}+V_{3N}.
 \label{eq:h3}
 \end{equation}
 For $\nuc{6}{Li}$, \cref{eq:qm} gives $q_m=1,\half,\tfrac16,0$, and
@@ -434,87 +605,128 @@ P=\tfrac15\,Q\,(1-2Q)(1-6Q),\qquad H=20\,P\,(h_3\otimes1)\,P.
 \label{eq:li6}
 \end{equation}
 The lowest eigenvector is found by Lanczos iteration, which uses only the products of $h_3$, $\cS$ and
-$\cS^\dagger$ with a vector $\Phi$. These need $h_3$ in the antisymmetric states of three nucleons and the two amplitudes
-of \cref{eq:tabA,eq:tabS}, for four active nucleons and for the three spectators. Antisymmetric states of five or
+$\cS^\dagger$ with a vector $\Phi$. The iteration starts from a vector with $P\,\Phi=\Phi$ and stays in this
+space, so that each iteration applies $h_3$ once and $P$ once. These products need $h_3$ in the antisymmetric states of three nucleons and the tables
+of four and of three nucleons (\cref{eq:tabA,eq:tabS}). Antisymmetric states of five or
 six nucleons, the states of the nucleus and a Hamiltonian between them do not occur. This is the origin of the
 lower powers of \cref{eq:order}.
 
-\Cref{eq:crit,eq:qm,eq:P} hold for all $n$ and $A$. The code is written for $n=3$ and $3\le A\le 7$, and the
+The basis states have a fixed isospin $T$. The charge dependence of the forces, the Coulomb interaction included,
+is therefore averaged over the pairs. Between states with $T=0$, as in $\nuc{4}{He}$ and $\nuc{6}{Li}$, the average
+has the matrix elements of the full forces; the admixture of other isospins to the ground state is neglected.
+
+\Cref{eq:crit,eq:qm,eq:P} hold for all $1\le n<A$. The code is written for $n=3$ and $3\le A\le 7$, and the
 calculations are for $\nuc{4}{He}$ and $\nuc{6}{Li}$. For $A=4$ the eigenvalues of $Q$ are $1$ and $0$, so that
 $P=Q$. For $A=3$ there is no spectator: $P=1$, $H=h_3$ is the Hamiltonian, and $\Phi_3$ is the wave function. The
 spectrum of $Q$ was confirmed numerically (\cref{sec:checks}).
-Refs.~\cite{gattobigio2010a,gattobigio2010b,deflorian2012} use the same principle in a basis without any
-symmetry, with a multiple of $\sum_{i<j}P_{ij}$ added to the Hamiltonian.
+Refs.~\cite{gattobigio2010a,gattobigio2010b,deflorian2012} go further and use a basis without any symmetry; in
+ref.~\cite{deflorian2012} a multiple of $\sum_{i<j}P_{ij}$ is added to the Hamiltonian, so that its lowest state is
+antisymmetric.
 
 \subsection{\texorpdfstring{$\Phi_2$}{Phi\_2} and \texorpdfstring{$\Phi_1$}{Phi\_1} from
 \texorpdfstring{$\Phi_3$}{Phi\_3}}
 \label{sec:down}
-The amplitudes with fewer active nucleons are obtained from $\Phi_3$ by turning one active nucleon into a
-spectator at a time. No further eigenvalue problem is solved.
+$\Phi_3$ holds the whole state of the nucleus (\cref{eq:S2}). The amplitudes with fewer active nucleons are the
+same state in another basis, and are obtained from $\Phi_3$ by moving one active nucleon to the spectators at a
+time. No further eigenvalue problem is solved.
 
-\paragraph{Step 1: one active nucleon fewer.} Let $\cS_{n-1}$ be the step of \cref{eq:calS} from $n-1$ to $n$
-active nucleons. $\cS_{n-1}\Phi_{n-1}$ holds the coefficients of the function $\cA_n\psi_M$ (step~1 of \cref{sec:direct}).
-The wave function is antisymmetric in all nucleons, $\cA_n\psi_M=\psi_M$, so that
+\paragraph{Step 1: one nucleon changes sides.} $\Phi_n(\al_n\,|\,\ga)$ and $\Phi_{n-1}(\al_{n-1}\,|\,\be)$ differ
+only in the role of nucleon $n$, with the labels $x$: it is active in $\Phi_n$ and a spectator in $\Phi_{n-1}$.
+Between the two stands the amplitude in which nucleon $n$ belongs to neither group,
+\begin{empheq}[box=\defbox]{equation}
+\begin{aligned}
+\widetilde\Phi_{n-1}(\al_{n-1}\,|\,x;\ga)\coloneqq\SumInt_{x_1\dots x_{n-1}}\;\SumInt_{y_1\dots y_{A-n}}{}&
+\braket{\al_{n-1}|x_1\dots x_{n-1}}\,\braket{\ga|y_1\dots y_{A-n}}\\
+&\times\psi_M(x_1,\dots,x_{n-1},x,y_1,\dots,y_{A-n}).
+\end{aligned}
+\label{eq:mid}
+\end{empheq}
+It is the wave function with the first $n-1$ nucleons in the state $\al_{n-1}$, nucleon $n$ at $x$ and the last
+$A-n$ in the state $\ga$, and has unit norm. Each of the two amplitudes is related to it by one change of basis:
+\begin{itemize}[nosep]
+\item \emph{The active nucleons.} With $\psi_M$ expanded in the states of $\Phi_n$ (\cref{eq:S2}), the sums over
+$x_1,\dots,x_{n-1}$ in \cref{eq:mid} give the conjugate of the amplitude of \cref{eq:tabA} for $n$ nucleons:
 \begin{equation}
-\Phi_n=\cS_{n-1}\,\Phi_{n-1}.
-\label{eq:succ}
+\widetilde\Phi_{n-1}(\al_{n-1}\,|\,x;\ga)=\SumInt_{\al_n}\cc{\braket{\al_n|\al_{n-1};x}}\;\Phi_n(\al_n\,|\,\ga).
+\label{eq:half}
 \end{equation}
-$\Phi_{n-1}$ is the amplitude of a state of the nucleus, so that $\cS_{n-1}^\dagger\cS_{n-1}\Phi_{n-1}=\Phi_{n-1}$
-(\cref{eq:crit}). $\cS_{n-1}^\dagger$ applied to \cref{eq:succ} therefore gives
+The state $\al_n$ of the active nucleons is expanded in the states $(\al_{n-1};x)$.
+\item \emph{The spectators.} In \cref{eq:phi} for $\Phi_{n-1}$ the spectators are nucleon $n$ and the last $A-n$
+nucleons. Their state $\be$ is expanded in the states $(x;\ga)$ with the amplitude of \cref{eq:tabS}:
 \begin{equation}
-\Phi_{n-1}=\cS_{n-1}^\dagger\,\Phi_n,\qquad
-\Phi_{n-1}(\al_{n-1}\,|\,\be)=\SumInt_{\al_n}\SumInt_{\ga}\cc{\cS_{n-1}(\al_n,\ga;\al_{n-1},\be)}\;\Phi_n(\al_n\,|\,\ga).
+\Phi_{n-1}(\al_{n-1}\,|\,\be)=\SumInt_x\SumInt_\ga\cc{\braket{x;\ga|\be}}\;\widetilde\Phi_{n-1}(\al_{n-1}\,|\,x;\ga).
+\label{eq:collect}
+\end{equation}
+Nucleon $n$ and the spectators $\ga$ are collected in the antisymmetric states $\be$ of $A-n+1$ nucleons.
+\end{itemize}
+The two together are
+\begin{equation}
+\Phi_{n-1}(\al_{n-1}\,|\,\be)=\SumInt_{\al_n}\SumInt_{\ga}\SumInt_x\cc{\braket{\al_n|\al_{n-1};x}}\;
+\cc{\braket{x;\ga|\be}}\;\Phi_n(\al_n\,|\,\ga).
 \label{eq:down}
 \end{equation}
-Read from right to left: the nucleus has $n$ active nucleons in $\al_n$ and the spectators in $\ga$; $\al_n$ has
-$n-1$ nucleons in $\al_{n-1}$ and one at $x$; this nucleon and the spectators $\ga$ are in $\be$. $\Phi_{n-1}$ has
-unit norm.
+The wave function is antisymmetric in all nucleons, so that no part of it is lost in either expansion, and
+$\Phi_{n-1}$ has unit norm.
 
-\paragraph{Step 2: $\Phi_2$.} \Cref{eq:down} with $n=3$ is
+The two factors of \cref{eq:down} are those of the step from $n-1$ to $n$ active nucleons (\cref{eq:calS} with
+$n-1$ in the place of $n$, including the change of Jacobi momenta in the sum over $x$),
+$\cS_{n-1}(\al_n,\ga;\al_{n-1},\be)=\SumInt_x\braket{\al_n|\al_{n-1};x}\,\braket{x;\ga|\be}$. \Cref{eq:down} is
+therefore the adjoint of the step with which the eigenvalue problem adds an active nucleon:
+\begin{equation}
+\Phi_{n-1}=\cS_{n-1}^\dagger\,\Phi_n,\qquad\Phi_n=\cS_{n-1}\,\Phi_{n-1}.
+\label{eq:succ}
+\end{equation}
+The second holds because $\cS_{n-1}\Phi_{n-1}$ holds the coefficients of $\cA_n\psi_M=\psi_M$
+(\cref{lem:S}). The two agree with $\cS_{n-1}^\dagger\cS_{n-1}\Phi_{n-1}=\Phi_{n-1}$ (\cref{eq:crit}).
+
+\Cref{eq:half} needs the table of $n$ nucleons, and \cref{eq:collect} the table of $A-n+1$ nucleons, which
+holds their antisymmetric states.
+
+\paragraph{Step 2: $\Phi_2$.} \Cref{eq:down} with $n=3$ is $\Phi_2=\cS_2^\dagger\,\Phi_3$:
 \begin{equation}
 \Phi_2(\al_2\,|\,\be)=\SumInt_{\al_3}\SumInt_{\ga}\SumInt_x\cc{\braket{\al_3|\al_2;x}}\;\cc{\braket{x;\ga|\be}}\;
 \Phi_3(\al_3\,|\,\ga),
 \label{eq:phi2}
 \end{equation}
-where $\be$ is a state of the four spectators of $\Phi_2$ and $\ga$ one of the three spectators of $\Phi_3$. The
-two amplitudes are those of three and of four nucleons, which the solution for $\Phi_3$ has already used with the
-roles of active nucleons and spectators exchanged.
+where $\ga$ is a state of the $A-3$ spectators of $\Phi_3$ and $\be$ one of the $A-2$ spectators of $\Phi_2$. It
+needs the tables of three and of $A-2$ nucleons. For $A\le6$ these have at most four nucleons, and the solution
+for $\Phi_3$ has calculated them already. For $\nuc{6}{Li}$ they are the tables of three and of four nucleons, with
+the roles exchanged: in the eigenvalue problem the three were the spectators and the four the active nucleons
+after the step. A table depends on the number of nucleons only, not on their role.
 
-\paragraph{Step 3: $\Phi_1$.} \Cref{eq:down} with $n=2$ contains $\braket{x;\ga|\be}$ for the five spectators
-$\be$ of $\Phi_1$, and with it the antisymmetric states of five nucleons. They are avoided by applying only the
-first factor:
-\begin{empheq}[box=\defbox]{equation}
-\widetilde\Phi_1(\al_1\,|\,x;\ga)\coloneqq\SumInt_{\al_2}\cc{\braket{\al_2|\al_1;x}}\;\Phi_2(\al_2\,|\,\ga).
-\label{eq:phi1}
-\end{empheq}
-This is \cref{eq:down} with $\braket{x;\ga|\be}$ replaced by the unit matrix. The spectators of $\widetilde\Phi_1$
-are in the product state $(x;\ga)$: one nucleon at $x$ and four in the antisymmetric state $\ga$. The factor
-$\cc{\braket{\al_2|\al_1;x}}$ only expands the state of the two active nucleons in the states $(\al_1;x)$, so
-$\widetilde\Phi_1$ is the wave function $\psi_M$ in the labels $\al_1$, $x$ and $\ga$, with unit norm. The
-expansion of the spectator states $\be$ in the states $(x;\ga)$ (\cref{eq:tabS}) relates it to the amplitude of
-\cref{eq:phi}:
+\paragraph{Step 3: $\Phi_1$.} For $n=2$, \cref{eq:half} needs the table of two nucleons and \cref{eq:collect}
+that of the $A-1$ spectators of $\Phi_1$. For $A\le5$ these are at most four nucleons, and
+$\Phi_1=\cS_1^\dagger\,\Phi_2$ is calculated as $\Phi_2$ was. For $\nuc{6}{Li}$ the spectators of $\Phi_1$ are
+five nucleons. Nothing else in the calculation needs their antisymmetric states, and their table alone has a size
+$\propto\Nmax^{20}$ and takes a time $\propto\Nmax^{29}$, against $\Nmax^{14}$ and $\Nmax^{20}$ for the whole
+calculation (\cref{sec:steps}). The calculation therefore stops at the amplitude of \cref{eq:half},
 \begin{equation}
-\widetilde\Phi_1(\al_1\,|\,x;\ga)=\SumInt_\be\braket{x;\ga|\be}\;\Phi_1(\al_1\,|\,\be),\qquad
-\Phi_1(\al_1\,|\,\be)=\SumInt_x\SumInt_\ga\cc{\braket{x;\ga|\be}}\;\widetilde\Phi_1(\al_1\,|\,x;\ga).
-\label{eq:phi1rel}
+\widetilde\Phi_1(\al_1\,|\,x;\ga)=\SumInt_{\al_2}\cc{\braket{\al_2|\al_1;x}}\;\Phi_2(\al_2\,|\,\ga),
+\label{eq:phi1}
 \end{equation}
-The density does not need $\Phi_1$ itself. The second of \cref{eq:phi1rel} is inserted on both sides of
-\cref{eq:square}. The sums over $\be$ and $\be'$ then give the projector $\SumInt_\be\ket{\be}\bra{\be}$ on the
-antisymmetric states of the spectators on both sides of the exponential. The exponential depends on the
-spectators only through the position of their centre of mass. It therefore commutes with this projector, which
-leaves $\widetilde\Phi_1$ unchanged. Hence
+with $\ga$ an antisymmetric state of four nucleons. Its spectators are in the product states $(x;\ga)$: one
+nucleon at $x$ and four in the state $\ga$, not antisymmetrised with one another. $\Phi_1$ itself would follow by
+\cref{eq:collect}.
+
+The density does not need $\Phi_1$. Step~1 of \cref{sec:sq} needs only that the states $\be$ are
+orthonormal and complete for the state of the spectators in $\psi_M$. The product states $(x;\ga)$ are orthonormal
+and complete for all functions that are antisymmetric in the four nucleons of $\ga$, and $\psi_M$ is one of them.
+\Cref{eq:insert,eq:square} therefore hold with $(x;\ga)$ in the place of $\be$ and $\widetilde\Phi_1$ in the place
+of $\Phi_1$:
 \begin{equation}
 \rho^{M'M}_1(\alp,\al;\vq)=\SumInt_{x'\ga'}\SumInt_{x\ga}\cc{\widetilde\Phi^{M'}_1(\alp\,|\,x';\ga')}\;
-\braket{x';\ga'|e^{i\frac{A-1}{A}\vq\cdot\vec r}|x;\ga}\;\widetilde\Phi^{M}_1(\al\,|\,x;\ga),
+\braket{x';\ga'|e^{i\frac{A-1}{A}\vq\cdot\vec r}|x;\ga}\;\widetilde\Phi^{M}_1(\al\,|\,x;\ga).
 \label{eq:rho1}
 \end{equation}
-which is \cref{eq:square} with the product states in the place of $\be$.
+The same holds for $\widetilde\Phi_2$ and $\rho_2$. Where the table of the spectators exists, as for $\Phi_2$, the
+antisymmetric states $\be$ are used, because they are fewer than the product states.
 
 \paragraph{Step 4: the densities.} $\rho_3(\vq)$ and $\rho_2(\vq)$ follow from $\Phi_3$ and $\Phi_2$ by
 \cref{eq:square}, and $\rho_1(\vq)$ from $\widetilde\Phi_1$ by \cref{eq:rho1}. Only $\Phi_3$ has to be stored:
-$\Phi_2$, $\widetilde\Phi_1$ and every density are calculated from it without the Hamiltonian. Each of
-\cref{eq:phi2,eq:phi1} is one application of a step, whereas every Lanczos iteration for $\Phi_3$ applies $Q$
-three times, and with it $\cS$ and $\cS^\dagger$ three times each.
+$\Phi_2$, $\widetilde\Phi_1$ and every density are calculated from it without the Hamiltonian.
+\Cref{eq:phi2} is one application of $\cS_2^\dagger$ and \cref{eq:phi1} one of the first factor of
+$\cS_1^\dagger$, whereas every Lanczos iteration for $\Phi_3$ of $\nuc{6}{Li}$ applies $Q=\cS_3^\dagger\cS_3$
+three times (\cref{eq:li6}; $\min(3,A-3)$ times for general $A$).
 
 \section{Implementation}
 \label{sec:ho}
@@ -548,19 +760,21 @@ $\braket{\al_{n+1}|\al;x}$ for $j=n+1$, and $\braket{x;\ga|\be}$ for the $j=A-n$
 In $\Phi_n$ the active nucleons are in an antisymmetric state $\al$ (angular momentum $J_n$, isospin $T_n$,
 $\Nq_\al$ quanta), the $A-n$ spectators in an antisymmetric state $s$ ($J_s$, $T_s$, $\Nq_s$), and the motion of
 the active nucleons relative to the spectators in the oscillator state $(n_rl_r)$:
-\begin{equation}
+\begin{empheq}[box=\defbox]{equation}
 \Phi_n(\al\,|\,s,n_rl_r)\coloneqq\braket{\bigl[s,\,(l_rJ_n)G\bigr]JM,\;(T_sT_n)\,TM_T\,|\,M},
 \label{eq:phiho}
-\end{equation}
+\end{empheq}
 with $\Nq_\al+\Nq_s+2n_r+l_r\le\Nmax+\Nq_0$. $l_r$ and $J_n$ are coupled to $G$, $J_s$ and $G$ to the angular
-momentum $J$ of the nucleus, and the isospins to $T$; $G$ is part of the label. This is \cref{eq:phi} with
-$\be=(s,n_rl_r)$ and the angular momenta coupled. $\Phi_n$ is real and does not depend on $M$ and $M_T$.
+momentum $J$ of the nucleus, and the isospins to $T$; $G$ is part of the label. The projections $M$ and $M_T$ in
+the bra are those of the nucleus, so the $M$ of the bra is the label of the ket. This is \cref{eq:phi} with
+$\be=(s,n_rl_r)$ and the angular momenta coupled. $\Phi_n$ is real and does not depend on $M$, nor on $M_T$ for the charge-averaged forces (\cref{sec:direct}).
 
 In the table of the spectators the momentum of $x$ is relative to the other spectators $\ga$, and in the table of
 $n+1$ nucleons it is relative to the active nucleons. Between the two factors of \cref{eq:calS}, $\cS$ therefore
 contains a change of Jacobi coordinates, a rotation of two Jacobi momenta by the angle $\chi$ with
 $\cos\chi=\sqrt{n\,(A-n-1)/((n+1)(A-n))}$, and the recoupling of the angular momenta and isospins that goes with
-it. $\cS$ is a real matrix, so $\cS^\dagger=\cS^T$. For $\widetilde\Phi_1$ (\cref{eq:phi1}) the spectator index is
+it. $\cS$ is a real matrix, so $\cS^\dagger=\cS^T$. For $\widetilde\Phi_1$ (\cref{eq:phi1}) the same change of
+Jacobi coordinates is made, and the spectator index is
 the product state $[\ga\times x]\,J_sT_s$ of \cref{eq:cfp} itself, with $\ga$ an antisymmetric state of four
 nucleons, so the antisymmetric states of five nucleons are not calculated.
 
@@ -572,7 +786,7 @@ $L$ gives the reduced densities
 \begin{aligned}
 R^{KLk}_{T_s}(\alp,\al;q)=\sum_{s}\;\sum_{n_r'l_r'G'}\;\sum_{n_rl_rG}{}&
 \Phi_n(\alp\,|\,s,n_r'l_r')\;\Phi_n(\al\,|\,s,n_rl_r)\;\;w^{KLk}\\
-&\times\int_0^\infty\!\dd x\,x^2\,R_{n_r'l_r'}(x)\,j_L(ux)\,R_{n_rl_r}(x),
+&\times\int_0^\infty\!\dd\xi\,\xi^2\,R_{n_r'l_r'}(\xi)\,j_L(u\xi)\,R_{n_rl_r}(\xi),
 \end{aligned}
 \label{eq:Rklk}
 \end{equation}
@@ -580,44 +794,53 @@ where $K$ is the rank in the angular momenta $J_n'$, $J_n$ of the active nucleon
 the rank $k\le2J$ in the angular momentum of the nucleus, $w^{KLk}$ is a product of a $6j$ and a $9j$ symbol with
 the reduced matrix element of $Y_L$, $R_{nl}$ are the oscillator functions, and
 \begin{equation}
-u=q\,b\,\sqrt{\frac{A-n}{nA}},\qquad Y=\frac{u^2}{4},\qquad
-R^{KLk}_{T_s}(\alp,\al;q)=e^{-Y}\,u^{L}\sum_{p}Y^{p}\;C^{KLk}_{T_s,p}(\alp,\al).
+u=q\,b\,\sqrt{\frac{A-n}{nA}},\qquad z=\frac{u^2}{4},\qquad
+R^{KLk}_{T_s}(\alp,\al;q)=e^{-z}\,u^{L}\sum_{p}z^{p}\;C^{KLk}_{T_s,p}(\alp,\al).
 \label{eq:moments}
 \end{equation}
-The radial integral is $e^{-Y}u^L$ times a polynomial in $Y$, with $L\le2\,(\Nmax+\Nq_0)$; at $\vq=0$ only $L=0$
+The radial integral is $e^{-z}u^L$ times a polynomial in $z$, with $L\le2\,(\Nmax+\Nq_0)$; at $\vq=0$ only $L=0$
 and $p=0$ remain. The matrices $C_p$ do not depend on $\vq$. They are what is calculated and stored, and a
 density at one $\vq$ is evaluated from them: the entry $\rho^{M'M}_n$ between the states $\alp M_n'$ and
-$\al M_n$ is the sum over $K$, $L$, $k$ and $T_s$ of $R^{KLk}_{T_s}$ with $Y_{L\mu}(\hat q)$, the Clebsch--Gordan
+$\al M_n$, with $M_n$ the projection of $J_n$, is the sum over $K$, $L$, $k$ and $T_s$ of $R^{KLk}_{T_s}$ with $Y_{L\mu}(\hat q)$, the Clebsch--Gordan
 coefficients of the three ranks, and two isospin Clebsch--Gordan coefficients $(T_sT_n)T$. The spectators are
-unchanged, so $M_{T,n}'=M_{T,n}$.
+unchanged, so the isospin projection of the active nucleons is the same in both states.
 
-The density is stored between its natural states, the eigenvectors of $\rho_n(0)$ in every channel ($J_n$,
-$T_n$, parity); those with a weight above $10^{-12}$ are kept. The kernel is needed between the same states. The
+$\rho_3$ is stored between its natural states, the eigenvectors of $\rho_3(0)$ in every channel ($J_3$,
+$T_3$, parity); those with a weight above $10^{-12}$ are kept, and the kernel is needed between the same states.
+$\rho_2$ and $\rho_1$ are small and are stored as the matrices $C_p$ in the oscillator basis. The
 entries of $\rho_n$ at the momenta and partial waves of GMNP follow with the oscillator functions of the states
 $\al$.
 
+The forces are evolved by the SRG (\cref{sec:checks}), and $\Phi_n$ and the densities above belong to the evolved
+Hamiltonian. In the stored natural states of $\rho_3$ and in the two-nucleon density files the transformation is
+undone for clusters of up to three nucleons.
+
 \subsection{Cost}
 \label{sec:steps}
-A set of $j$ nucleons has $3j-3$ internal degrees of freedom, so that the number
-of its states with at most $\Nq$ quanta grows as $\Nq^{3j-3}$, and as $\Nq^{3j-6}$ for fixed angular momentum,
-isospin and number of quanta.
+A set of $j$ nucleons has $3j-3$ internal degrees of freedom, so that the number of its states with at most $\Nq$
+quanta grows as $\Nq^{3j-3}$. The blocks of fixed angular momentum, isospin and number of quanta are largest for
+angular momenta of the order of $\Nq$, where they grow as $\Nq^{3j-6}$. The number of states of one fixed angular
+momentum and isospin with at most $\Nq$ quanta grows with the same power. The powers of $\Nq$ are those of $\Nmax$.
 \begin{itemize}[nosep]
-\item The table of $j$ nucleons relates the states of $j$ and of $j-1$ nucleons for each of these $\propto\Nq^2$
-sets of quantum numbers: size $\propto\Nq^{6j-10}$, and time $\propto\Nq^{9j-16}$ for the diagonalisation of the
-antisymmetriser. For $j=n+1$ these are $\Nq^{6n-4}$ and $\Nq^{9n-7}$. For $A-n>n+1$ the table of the spectators
+\item The table of $j$ nucleons relates the states of $j$ and of $j-1$ nucleons in each of the $\propto\Nq^2$
+blocks: size $\propto\Nq^{6j-10}$, and time $\propto\Nq^{9j-16}$ for the antisymmetric states of the blocks, the
+eigenvectors of the antisymmetriser with the eigenvalue one. For $j=n+1$ these are $\Nq^{6n-4}$ and $\Nq^{9n-7}$. For $A-n>n+1$ the table of the spectators
 is the largest, and $n$ is replaced by $A-n-1$.
 \item $\Phi_n$ has $\binom{A}{n}$ times as many components as the nucleus has states, $\propto\Nq^{3A-6}$. The
 coefficients of the change of Jacobi coordinates in $\cS$, a number $\propto\Nq$ for every component, give the memory
 $\propto\Nq^{3A-5}$.
 \item $\rho_n(\vq)$ has of the order of the square of the number of states of $n$ nucleons, $\propto\Nq^{6n-6}$
-entries, and the sum over the spectator states in \cref{eq:Rklk} the power $3A+3n-8$.
+entries, and the sum over the spectator states in \cref{eq:Rklk} takes a time $\propto\Nq^{3A+3n-8}$.
 \item The usual route needs the tables of all $j\le A$ and the Hamiltonian of the nucleus, a matrix of dimension
 $\propto\Nq^{3A-6}$: space $\propto\Nq^{6A-12}$, and time $\propto\Nq^{9A-18}$ when it is built with matrix
 products.
 \end{itemize}
+\Cref{eq:order} collects these powers for $A\le2n$. For larger $A$ the size of $\Phi_n$, $\propto\Nq^{3A-6}$, and
+the table of the spectators add to them.
+
 For $\nuc{6}{Li}$ the largest RAM is that of the solver (\cref{tab:summary}). During the run the tables and the
 matrices $C_p$ of $\rho_3(\vq)$ in the oscillator basis take $34\GB$ of disk at $\Nmax=10$ and $152\GB$ at
-$\Nmax=12$; the extrapolation gives about $580\GB$ for $\Nmax=14$.
+$\Nmax=12$; the same growth, continued, gives \qtyrange{550}{700}{GB} for $\Nmax=14$.
 
 \subsection{Checks for \texorpdfstring{$\nuc{6}{Li}$}{6Li}}
 \label{sec:checks}
@@ -626,14 +849,14 @@ $\lambda=\qty{1.88}{\per\fm}$ with induced three-nucleon terms, $\hbar\omega=\qt
 \begin{itemize}[nosep]
 \item Spectrum of $Q$ (dense matrices, $\Nmax\le4$): $1,\half,\tfrac16,0$ to \num{4e-15}; $P^2=P$; the number of
 eigenvalues 1 equals the number of states of $\nuc{6}{Li}$ (3, 48, 435 for $\Nmax=0,2,4$).
-\item Against the calculation with the six-nucleon basis ($\Nmax=6$, 8): $E$, $\Phi_3$ and the coefficients of
-$\rho_2(\vq)$ and $\rho_3(\vq)$ agree to \num{3e-10} of the largest element or better; the two-nucleon density at
-\qty{60}{\MeV}, \ang{125} to \num{8e-12}.
+\item Against the calculation through the six-nucleon wave function ($\Nmax=6$, 8): $E$, $\Phi_3$ and the
+coefficients of $\rho_2(\vq)$ and $\rho_3(\vq)$ agree to \num{4e-10} of the largest element or better; the
+two-nucleon density file at \qty{60}{\MeV}, \ang{125} ($\Nmax=8$) to \num{8e-12}.
 \item $\Nmax=12$: $\lvert Q\Phi_3-\Phi_3\rvert=\num{3.6e-15}$, residual \qty{3.1e-8}{\MeV}, norm of
-$\cS^T\Phi_3$ equal to one to \num{8e-14}.
+$\cS_2^T\Phi_3$ equal to one to \num{8e-14}.
 \item Fewer active nucleons ($\Nmax=8$): $\Phi_2$ has unit norm to \num{6e-15}, and
-$\lvert\cS\,\Phi_2-\Phi_3\rvert\le\num{7e-16}$. The coefficients of $\rho_1(\vq)$ from $\widetilde\Phi_1$ agree with
-those of the calculation with the six-nucleon basis to \num{9e-12}, and the kinetic energy from $\widetilde\Phi_1$
+$\lvert\cS_2\,\Phi_2-\Phi_3\rvert\le\num{7e-16}$. The coefficients of $\rho_1(\vq)$ from $\widetilde\Phi_1$ agree with
+those of the calculation through the six-nucleon wave function to \num{9e-12}, and the kinetic energy from $\widetilde\Phi_1$
 with that from $\rho_3$ to \qty{2e-13}{\MeV}.
 \item Other nuclei (dense matrices): for $\nuc{5}{He}$ ($\Nmax=2$, 4) and $\nuc{7}{Li}$ ($\Nmax=0$) the spectrum
 of $Q$ is that of \cref{eq:qm} to \num{5e-15}, and the number of eigenvalues 1 equals the number of states of the
@@ -654,9 +877,9 @@ observable, no measured value.}
 
 \appendix
 
-\section{Derivation of the starred equations}
+\section{Derivation of the kernel normalisation and of the density}
 \label{app:conv}
-\Cref{eq:twopi,eq:rhon,eq:hn,eq:qm} are derived from the premises below. Equations that follow from the
+\Cref{eq:twopi,eq:rhon} are derived from the premises below. Equations that follow from the
 starred ones are not used as premises.
 
 \subsection{Premises}
@@ -678,8 +901,6 @@ momentum.
 the basis states are complete and orthonormal.
 \item In \cref{app:rhon} the kernel depends on the momenta of its nucleons only through their relative momenta
 (not needed for $n=A$).
-\item In \cref{app:hn} the Hamiltonian consists of the kinetic energy and of two- and three-nucleon
-interactions.
 \end{enumerate}
 The published one- and two-nucleon formulas are used only as checks.
 
@@ -801,108 +1022,8 @@ antisymmetric, so that antisymmetric states suffice. For the partial waves of GM
 kernel is GMNP~(2.20) (eq.~(7) of ref.~\cite{golak2010}).
 
 At $\vq=0$ the sum of \cref{eq:rhon} over the complete set is $\braket{M'|M}=\delta_{M'M}$, which is
-\cref{eq:normn}. For $n=1,2$, \cref{eq:amp,eq:convn} are eqs.~(2.5) and~(2.1) of ref.~\cite{hammer4He}, including
+\cref{eq:normn}. For $n=1,2$, \cref{eq:amp} is eq.~(2.5) and \cref{eq:convn} eqs.~(2.1) and~(2.3) of ref.~\cite{hammer4He}, including
 the factors $A$, $\binom{A}{2}$ and $(2\pi)^{-3}$.
-
-\subsection{The Hamiltonian as a sum over sets}
-\label{app:hn}
-With premise~6 the Hamiltonian of the internal motion is
-$T+\sum_{i<j}V_{ij}+\sum_{i<j<k}V_{ijk}$, where $T$ is the kinetic energy without that of the centre of mass. For
-equal masses
-\begin{equation}
-T=\sum_{i=1}^{A}\frac{\vk_i^{\,2}}{2m_N}-\frac{\vP^{\,2}}{2Am_N}=\frac{2}{A}\sum_{i<j}t_{ij},\qquad
-t_{ij}=\frac{(\vk_i-\vk_j)^2}{4m_N},
-\label{eq:appT}
-\end{equation}
-with $t_{ij}$ the kinetic energy of the relative motion of the pair. In the same way the kinetic energy of the
-internal motion of a set of $n$ nucleons is $T_n=\frac{2}{n}\sum t_{ij}$ over the pairs of the set. A pair
-belongs to $\binom{A-2}{n-2}$ sets and a triple to $\binom{A-3}{n-3}$, so that the sums over all sets are
-\begin{gather*}
-\sum_{\Sigma}T_n=\frac{2}{n}\binom{A-2}{n-2}\sum_{i<j}t_{ij}=\frac{A}{n}\binom{A-2}{n-2}\,T,\\
-\sum_{\Sigma}\,\sum_{i<j\in\Sigma}V_{ij}=\binom{A-2}{n-2}\sum_{i<j}V_{ij},\qquad
-\sum_{\Sigma}\,\sum_{i<j<k\in\Sigma}V_{ijk}=\binom{A-3}{n-3}\sum_{i<j<k}V_{ijk}.
-\end{gather*}
-Division by the three factors gives \cref{eq:hn}. A triple belongs to no set of two nucleons, which is why
-$n\ge3$ with three-nucleon interactions.
-
-\subsection{\texorpdfstring{$Q$}{Q} and the exchanges}
-\label{app:Q}
-\Cref{eq:qm} is derived in two parts: $Q$ is a function of one operator (this subsection), and the eigenvalues
-of that operator are known (\cref{app:X}). The operator is the sum of the exchanges of an active with a spectator
-nucleon,
-\begin{empheq}[box=\defbox]{equation}
-X\coloneqq\sum_{i\le n<j}P_{ij}.
-\label{eq:Xdef}
-\end{empheq}
-Let $\psi$ be a function that is antisymmetric in the active nucleons $1,\dots,n$ and in the $N=A-n$
-spectators, as in \cref{sec:direct}. On it $\cS$ is the antisymmetriser $\cA_{n+1}$. The adjoint keeps the part
-of a function that is antisymmetric in all spectators, which is the antisymmetriser $\cA_{\rm s}$ of the nucleons
-$n+1,\dots,A$. With \cref{eq:antisym},
-\begin{equation}
-Q\,\psi=\cA_{\rm s}\,\cA_{n+1}\,\psi
-=\frac{1}{n+1}\Bigl(\psi-\sum_{i=1}^{n}\cA_{\rm s}\,P_{i,n+1}\,\psi\Bigr).
-\label{eq:appQ1}
-\end{equation}
-$\cA_{\rm s}=\frac{1}{N!}\sum_\sigma\operatorname{sgn}(\sigma)\,\sigma$, where $\sigma$ runs over the permutations
-of the spectators. For these $\sigma\,P_{i,n+1}=P_{i,\sigma(n+1)}\,\sigma$ and
-$\sigma\,\psi=\operatorname{sgn}(\sigma)\,\psi$, so that
-\begin{equation}
-\cA_{\rm s}\,P_{i,n+1}\,\psi=\frac{1}{N!}\sum_\sigma P_{i,\sigma(n+1)}\,\psi
-=\frac{1}{N}\sum_{j=n+1}^{A}P_{ij}\,\psi:
-\label{eq:appQ2}
-\end{equation}
-$\sigma(n+1)$ is each of the $N$ spectators for $(N-1)!$ of the permutations. The sum of \cref{eq:appQ2} over
-$i$ is $X\psi/N$, and \cref{eq:appQ1} becomes
-\begin{equation}
-Q=\frac{1}{n+1}\Bigl(1-\frac{X}{A-n}\Bigr)=\frac{A-n-X}{(n+1)(A-n)}.
-\label{eq:Q}
-\end{equation}
-The new active nucleon is any of the $A-n$ spectators with equal weight. $X$ commutes with the permutations of
-the active nucleons and with those of the spectators, so $X\psi$ is again antisymmetric in both.
-
-\subsection{The eigenvalues of \texorpdfstring{$X$}{X}}
-\label{app:X}
-\paragraph{A further label.} Every nucleon is given a further label with two values, active ($\uparrow$) and
-spectator ($\downarrow$). Let $\vec\kappa_i$ be the spin-$\half$ operator on the label of nucleon $i$, and
-$\vec{\cK}=\sum_i\vec\kappa_i$, with the eigenvalues $\cK(\cK+1)$ of $\vec{\cK}^{\,2}$. Let $\Psi$ be a function of
-the labels $x_i$ and of the new labels of $A$ nucleons that is antisymmetric under the exchange of all labels of
-two nucleons, with $n$ nucleons active, $\cK_z=n-\frac{A}{2}$. Its component with the first $n$ nucleons active,
-\begin{equation}
-\psi(x_1,\dots,x_A)=\binom{A}{n}^{1/2}\,
-\Psi(x_1,\dots,x_A;\uparrow_1\!\cdots\uparrow_n\,\downarrow_{n+1}\!\cdots\downarrow_A),
-\label{eq:appPsi}
-\end{equation}
-is antisymmetric in the active nucleons and in the spectators and has the norm of $\Psi$. The other components
-follow from it by permutations, so the functions $\Psi$ and the functions $\psi$ of \cref{app:Q} correspond one to
-one.
-
-\paragraph{The exchanges.} $P_{ij}$ exchanges the labels $x_i$ and $x_j$, and $P^\kappa_{ij}$ the new labels. On
-$\Psi$ their product is $-1$, so that $P_{ij}=-P^\kappa_{ij}$, and for two spins $\half$
-$P^\kappa_{ij}=\half+2\,\vec\kappa_i\cdot\vec\kappa_j$. With
-$\sum_{i<j}2\,\vec\kappa_i\cdot\vec\kappa_j=\vec{\cK}^{\,2}-\tfrac34A$,
-\begin{equation}
-\sum_{i<j}P_{ij}=-\frac{A(A-4)}{4}-\vec{\cK}^{\,2}.
-\label{eq:appC}
-\end{equation}
-In the component \cref{eq:appPsi} the exchanges of two active nucleons and of two spectators each give $-1$, and
-the others are $X$:
-\begin{equation}
-\sum_{i<j}P_{ij}=-\frac{n(n-1)}{2}-\frac{(A-n)(A-n-1)}{2}+X
-\qquad\Longrightarrow\qquad
-X=\frac{A}{2}+\cK_z^2-\vec{\cK}^{\,2}.
-\label{eq:appXK}
-\end{equation}
-
-\paragraph{The eigenvalues.} $A$ spins $\half$ couple to $\cK=\frac{A}{2}-m$ with $m=0,1,\dots$, and
-$\cK\ge\lvert\cK_z\rvert$ limits $m$ to $\min(n,A-n)$. \Cref{eq:appXK} with $\cK_z=n-\frac{A}{2}$ gives the
-eigenvalues of $X$,
-\begin{equation}
-x_m=\frac{A}{2}+\Bigl(n-\frac{A}{2}\Bigr)^2-\Bigl(\frac{A}{2}-m\Bigr)\Bigl(\frac{A}{2}-m+1\Bigr)=-n(A-n)+m(A-m+1).
-\label{eq:X}
-\end{equation}
-With \cref{eq:Q}, $q_m=(A-n-x_m)/((n+1)(A-n))$ is \cref{eq:qm}. For $m=0$, $\cK=\frac{A}{2}$: $\Psi$ is symmetric
-in the new labels and therefore antisymmetric in the labels $x_i$ alone, a state of the nucleus. Each of the
-$n(A-n)$ exchanges then gives $-1$.
 
 \printbibliography
 \end{document}
