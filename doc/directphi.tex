@@ -617,7 +617,24 @@ the eigenvalue problem,
 H\coloneqq\binom{A}{n}\,\cP\,(h_n\otimes1)\,\cP,\qquad H\,\Phi_n=E\,\Phi_n.
 \label{eq:H}
 \end{empheq}
-Its eigenvalues $E$ are those of the Schr\"odinger equation:
+$\cP=\cP^\dagger=\cP^2$ is a projector, not a change of basis, and $H$ does not have the spectrum of $h_n\otimes1$:
+\begin{itemize}[nosep]
+\item $h_n\otimes1$ does not act on the spectators. Their energy and their interaction with the active nucleons
+enter through $\cP$, with which it does not commute in general.
+\item For any operator $o_n$ that, like $h_n$, acts on the internal state of $n$ nucleons and is symmetric in them,
+$\binom{A}{n}\,\cP\,(o_n\otimes1)\,\cP$ is its sum over all sets, between the states of the nucleus. The map is
+linear and positive, but not multiplicative: $\cP\,(o_n^2\otimes1)\,\cP\ge\bigl[\cP\,(o_n\otimes1)\,\cP\bigr]^2$.
+\item $E\ge\binom{A}{n}\,e_{\min}$, with $e_{\min}$ the lowest eigenvalue of $h_n$~\cite{hall1967}: the minimum of
+\cref{eq:energy} over all positive $\rho_n$ of unit trace. $\cP\,\Phi=\Phi$ replaces the further conditions on the
+densities of antisymmetric states~\cite{coleman1963}.
+\item $\cP$ is the antisymmetriser of all $A$ nucleons in the basis $\ket{\al;\be}$, the norm kernel of the
+resonating-group method~\cite{wheeler1937}; it vanishes on the states forbidden by the Pauli
+principle~\cite{saito1969}.
+\item $\cP=UU^\dagger$ and $U^\dagger U=1$, with the amplitudes of the states of the nucleus as the columns of $U$.
+$\binom{A}{n}\,U^\dagger(h_n\otimes1)\,U$ is $H_A$ between these states, and $H$ is the same matrix in the basis
+$\ket{\al;\be}$. The usual route calculates $U$; here $UU^\dagger$ suffices (\cref{eq:P}).
+\end{itemize}
+The eigenvalues $E$ of $H$ are those of the Schr\"odinger equation:
 \begin{lemma}
 \label{lem:E}
 Let $H_A$ and $h_n$ be as in \cref{lem:hn}, with $h_n$ acting on the internal state of the active nucleons.
