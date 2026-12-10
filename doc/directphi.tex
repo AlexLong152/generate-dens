@@ -43,6 +43,7 @@
 \newcommand{\cA}{\mathcal{A}}
 \newcommand{\cK}{\mathcal{K}}
 \newcommand{\cT}{\mathcal{T}}
+\newcommand{\cP}{\mathcal{P}}
 \newcommand{\Ord}{\mathcal{O}}
 \newcommand{\GB}{\,\mathrm{GB}}
 % sum over the discrete and integral over the continuous parts of a label
@@ -453,7 +454,7 @@ q_m=1-\frac{m(A-m+1)}{(n+1)(A-n)}=\frac{(n+1-m)(A-n-m)}{(n+1)(A-n)},\qquad m=0,\
 \end{equation}}%
 $q_0=1$ belongs to the states of the nucleus, and the projector on them is
 \begin{equation}
-P=\prod_{m=1}^{\min(n,A-n)}\frac{Q-q_m}{1-q_m}.
+\cP=\prod_{m=1}^{\min(n,A-n)}\frac{Q-q_m}{1-q_m}.
 \label{eq:P}
 \end{equation}
 \end{lemma}
@@ -585,7 +586,7 @@ the energy is linear in the density.
 \paragraph{Step 5: the eigenvalue problem.} The projector of step~3 and the operator of step~4 give the matrix of
 the eigenvalue problem,
 \begin{empheq}[box=\defbox]{equation}
-H\coloneqq\binom{A}{n}\,P\,(h_n\otimes1)\,P,\qquad H\,\Phi_n=E\,\Phi_n.
+H\coloneqq\binom{A}{n}\,\cP\,(h_n\otimes1)\,\cP,\qquad H\,\Phi_n=E\,\Phi_n.
 \label{eq:H}
 \end{empheq}
 Between states of the nucleus $H$ has the matrix elements of $H_A$ (\cref{eq:energy}), and on everything
@@ -601,12 +602,12 @@ h_3=\frac{3}{A(A-2)}\,\cT_3+\frac{1}{A-2}\,V_{NN}+V_{3N}.
 \end{equation}
 For $\nuc{6}{Li}$, \cref{eq:qm} gives $q_m=1,\half,\tfrac16,0$, and
 \begin{equation}
-P=\tfrac15\,Q\,(1-2Q)(1-6Q),\qquad H=20\,P\,(h_3\otimes1)\,P.
+\cP=\tfrac15\,Q\,(1-2Q)(1-6Q),\qquad H=20\,\cP\,(h_3\otimes1)\,\cP.
 \label{eq:li6}
 \end{equation}
 The lowest eigenvector is found by Lanczos iteration, which uses only the products of $h_3$, $\cS$ and
-$\cS^\dagger$ with a vector $\Phi$. The iteration starts from a vector with $P\,\Phi=\Phi$ and stays in this
-space, so that each iteration applies $h_3$ once and $P$ once. These products need $h_3$ in the antisymmetric states of three nucleons and the tables
+$\cS^\dagger$ with a vector $\Phi$. The iteration starts from a vector with $\cP\,\Phi=\Phi$ and stays in this
+space, so that each iteration applies $h_3$ once and $\cP$ once. These products need $h_3$ in the antisymmetric states of three nucleons and the tables
 of four and of three nucleons (\cref{eq:tabA,eq:tabS}). Antisymmetric states of five or
 six nucleons, the states of the nucleus and a Hamiltonian between them do not occur. This is the origin of the
 lower powers of \cref{eq:order}.
@@ -617,7 +618,7 @@ has the matrix elements of the full forces; the admixture of other isospins to t
 
 \Cref{eq:crit,eq:qm,eq:P} hold for all $1\le n<A$. The code is written for $n=3$ and $3\le A\le 7$, and the
 calculations are for $\nuc{4}{He}$ and $\nuc{6}{Li}$. For $A=4$ the eigenvalues of $Q$ are $1$ and $0$, so that
-$P=Q$. For $A=3$ there is no spectator: $P=1$, $H=h_3$ is the Hamiltonian, and $\Phi_3$ is the wave function. The
+$\cP=Q$. For $A=3$ there is no spectator: $\cP=1$, $H=h_3$ is the Hamiltonian, and $\Phi_3$ is the wave function. The
 spectrum of $Q$ was confirmed numerically (\cref{sec:checks}).
 Refs.~\cite{gattobigio2010a,gattobigio2010b,deflorian2012} go further and use a basis without any symmetry; in
 ref.~\cite{deflorian2012} a multiple of $\sum_{i<j}P_{ij}$ is added to the Hamiltonian, so that its lowest state is
@@ -847,7 +848,7 @@ $\Nmax=12$; the same growth, continued, gives \qtyrange{550}{700}{GB} for $\Nmax
 Interaction: chiral SMS N$^4$LO$^+$ with the three-nucleon interaction at N$^2$LO, $\Lambda=\qty{450}{\MeV}$, SRG
 $\lambda=\qty{1.88}{\per\fm}$ with induced three-nucleon terms, $\hbar\omega=\qty{24}{\MeV}$.
 \begin{itemize}[nosep]
-\item Spectrum of $Q$ (dense matrices, $\Nmax\le4$): $1,\half,\tfrac16,0$ to \num{4e-15}; $P^2=P$; the number of
+\item Spectrum of $Q$ (dense matrices, $\Nmax\le4$): $1,\half,\tfrac16,0$ to \num{4e-15}; $\cP^2=\cP$; the number of
 eigenvalues 1 equals the number of states of $\nuc{6}{Li}$ (3, 48, 435 for $\Nmax=0,2,4$).
 \item Against the calculation through the six-nucleon wave function ($\Nmax=6$, 8): $E$, $\Phi_3$ and the
 coefficients of $\rho_2(\vq)$ and $\rho_3(\vq)$ agree to \num{4e-10} of the largest element or better; the
