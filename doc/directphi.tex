@@ -343,7 +343,8 @@ all probes.
 In the usual route the wave function is calculated in the antisymmetric states of $A$
 nucleons~\cite{navratil2000,liebig2016}, and $\Phi_n$ is obtained from it. Here the Schr\"odinger equation of the
 nucleus, $H_A\psi=E\psi$ for antisymmetric $\psi$, with $H_A$ the Hamiltonian of the internal motion, is rewritten
-as an eigenvalue problem for $\Phi_n$ in the basis $\ket{\al;\be}$ (\cref{eq:H}), and $\psi$ is never calculated.
+as an eigenvalue problem for $\Phi_n$ in the basis $\ket{\al;\be}$ (\cref{eq:H}) with the same eigenvalues $E$
+(\cref{lem:E}), and $\psi$ is never calculated.
 For $\nuc{6}{Li}$ the usual route needs space $\propto\Nmax^{24}$ and time $\propto\Nmax^{36}$, and the direct
 solution with $n=3$ space $\propto\Nmax^{14}$ and time $\propto\Nmax^{20}$ (\cref{sec:steps}).
 
@@ -357,7 +358,7 @@ The eigenvalue problem therefore needs two matrices that act on $\Phi$: the proj
 states of the nucleus, and the Hamiltonian. Steps~1--3 give the projector: step~1 defines an operation $\cS$ on
 $\Phi$ that antisymmetrises $\psi$ in the active nucleons and one spectator, step~2 makes the condition
 $Q\,\Phi=\Phi$ from it, and step~3 the projector on its solutions. Step~4 gives the Hamiltonian and the energy as
-a function of $\Phi_n$, and step~5 the eigenvalue problem. The results of steps~1--4 are stated as lemmas. Their
+a function of $\Phi_n$, and step~5 the eigenvalue problem. The results of the steps are stated as lemmas. Their
 proofs end with $\blacksquare$ and can be skipped at a first reading. The steps are for general $n$. With three-nucleon interactions the
 amplitude that is solved for is $\Phi_3$, and those with fewer active nucleons follow from it (\cref{sec:down}).
 
@@ -616,10 +617,44 @@ the eigenvalue problem,
 H\coloneqq\binom{A}{n}\,\cP\,(h_n\otimes1)\,\cP,\qquad H\,\Phi_n=E\,\Phi_n.
 \label{eq:H}
 \end{empheq}
-Between states of the nucleus $H$ has the matrix elements of $H_A$ (\cref{eq:energy}), and on everything
-orthogonal to them it is zero. Its eigenvectors with $E\neq0$ are therefore the solutions of $H_A\psi=E\psi$ with
-antisymmetric $\psi$, written as $\Phi_n$. The ground state of a bound nucleus is the one with the lowest
-eigenvalue.
+Its eigenvalues $E$ are those of the Schr\"odinger equation:
+\begin{lemma}
+\label{lem:E}
+Let $H_A$ and $h_n$ be as in \cref{lem:hn}, with $h_n$ acting on the internal state of the active nucleons.
+\begin{enumerate}[nosep,label=\textup{(\alph*)}]
+\item If $\psi$ is antisymmetric and $H_A\psi=E\psi$, then its amplitude satisfies $H\,\Phi_n=E\,\Phi_n$ with the
+same $E$.
+\item If $H\,\Phi=E\,\Phi$ with $E\neq0$, then $\Phi$ is the amplitude of an antisymmetric $\psi$ with
+$H_A\psi=E\psi$.
+\item $H\,\Phi=0$ for every $\Phi$ with $\cP\,\Phi=0$.
+\end{enumerate}
+The eigenvalues of $H$ are therefore those of $H_A$ on the antisymmetric states, with the same multiplicities,
+and in addition zero.
+\end{lemma}
+\begin{proof}
+Let $\psi'$ and $\psi$ be antisymmetric, with the amplitudes $\Phi'$ and $\Phi$; then $\cP\,\Phi'=\Phi'$ and
+$\cP\,\Phi=\Phi$ (\cref{lem:crit,lem:qm}). By \cref{lem:hn}, $H_A$ is the sum over the $\binom{A}{n}$ sets of $n$
+nucleons of the operator $h_n$ of the set. A permutation $\pi$ that takes the nucleons $1,\dots,n$ to those of
+another set takes $h_n$ to the operator of that set, $\pi\,h_n\,\pi^{-1}$, and changes $\psi'$ and $\psi$ by the
+same sign. Every set therefore contributes the same:
+\begin{equation*}
+\braket{\psi'|H_A|\psi}=\binom{A}{n}\braket{\psi'|h_n|\psi}=\binom{A}{n}\braket{\Phi'|h_n\otimes1|\Phi}
+=\braket{\Phi'|H|\Phi}.
+\end{equation*}
+The second step is \cref{eq:S2} with $h_n$ acting on the states $\al$ only, and the third uses
+$\cP\,\Phi'=\Phi'$ and $\cP\,\Phi=\Phi$. For $\psi'=\psi$ this is \cref{eq:energy}. $H_A$ is symmetric under
+permutations, so that $H_A\psi$ is antisymmetric, and $H\,\Phi=\cP\,H\,\Phi$ is the amplitude of an antisymmetric
+function. The two have the same scalar product with every antisymmetric $\psi'$, and \cref{eq:S2} conserves
+scalar products. Hence
+\begin{equation*}
+H\,\Phi\ \text{ is the amplitude of }\ H_A\psi .
+\end{equation*}
+This gives (a). For (b), $\Phi=H\,\Phi/E=\cP\,\Phi$, so that $\Phi$ is the amplitude of an antisymmetric $\psi$,
+and the amplitude $E\,\Phi$ of $H_A\psi$ is that of $E\,\psi$. (c) holds because $H$ has $\cP$ as its last
+factor.
+\end{proof}
+$H$ is $H_A$ between the states of the nucleus, written in the basis $\ket{\al;\be}$. The ground state of a bound
+nucleus has $E<0$ and is the eigenvector with the lowest eigenvalue.
 
 \paragraph{Three active nucleons.} For $n=3$, with $V_{NN}=V_{12}+V_{13}+V_{23}$ (including the Coulomb
 interaction) and $V_{3N}=V_{123}$, \cref{eq:hn} is
@@ -888,7 +923,8 @@ $\Nq_0$ is the number of quanta of the lowest configuration ($A-4$ in the $p$ sh
 
 An orthogonal transformation of the mass-scaled Jacobi momenta, and with it every permutation of the nucleons,
 conserves $\Nq$ and is a finite orthogonal matrix for each $\Nq$. The model space is therefore invariant under
-permutations: \cref{eq:crit,eq:qm,eq:P} hold exactly in it, and changes of Jacobi coordinates are exact.
+permutations: \cref{eq:crit,eq:qm,eq:P} hold exactly in it, \cref{lem:E} holds with $H_A$ the Hamiltonian between
+the states of the model space, and changes of Jacobi coordinates are exact.
 The antisymmetric states of $j$ nucleons are constructed from those of $j-1$:
 \begin{equation}
 \ket{s}=\sum_{\ga,\,x}B^{s}_{\ga x}\;\ket{[\ga\times x]\,J_sT_s},\qquad \Nq_s=\Nq_\ga+2n_x+l_x,
