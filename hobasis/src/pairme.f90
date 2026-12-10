@@ -1,7 +1,7 @@
 !> Operators of one nucleon pair in the oscillator basis of its relative momentum p = (k1 - k2)/2:
 !> phi_nl(p) = b12^(3/2) R_nl(p b12), b12^2 = 2 hbar^2/(m omega).  Matrix elements in MeV (or dimensionless).
 module pairme
-  use kinds, only: int32, dp, hbarc, mnuc
+  use kinds, only: int32, dp, hbarc, mnuc, alpha_em
   use quadrature, only: gauleg, radial_mesh
   use ho_lib, only: ho_radial, phase
   implicit none
@@ -9,7 +9,6 @@ module pairme
   public :: pairop, pair_get, pair_kinetic, pair_oscillator, pair_coulomb, pair_from_file, pair_from_ufile, hb2m, &
             pair_isospin
   real(dp), parameter :: hb2m = hbarc**2 / mnuc
-  real(dp), parameter :: alpha_em = 1.0_dp / 137.03599_dp
 
   !> v(n', n, il', il, s, j): <n' l' | O^(j s) | n l>, l = j - 2 + il (il = 1, 2, 3); s = 0: il = 2 only.
   !> Only pair states allowed by the Pauli principle are meant: t follows from (-1)^(l+s+t) = -1.
@@ -19,6 +18,7 @@ module pairme
   end type pairop
 contains
 
+  !> Allocates a pair operator for 2 n + l <= nq and j <= jmax and sets it to zero.
   subroutine pair_alloc(op, nq, jmax)
     type(pairop), intent(out) :: op
     integer, intent(in) :: nq, jmax
@@ -27,6 +27,7 @@ contains
     op%v = 0.0_dp
   end subroutine pair_alloc
 
+  !> Matrix element <np (lp s) j|O|n (l s) j>; zero outside the stored range.
   pure real(dp) function pair_get(op, j, s, lp, np, l, n) result(x)
     type(pairop), intent(in) :: op
     integer, intent(in) :: j, s, lp, np, l, n
@@ -35,6 +36,7 @@ contains
     x = op%v(np, n, lp - j + 2, l - j + 2, s, j)
   end function pair_get
 
+  !> Isospin of the antisymmetric pair state: l + s + t is odd.
   pure integer function pair_isospin(l, s) result(t)
     integer, intent(in) :: l, s
     t = mod(l + s + 1, 2)
@@ -149,6 +151,9 @@ contains
     call project(fn, mesh, omega, nq, [0.0_dp, 1.0_dp, 0.0_dp], .true., op)
   end subroutine pair_from_ufile
 
+  !> Projects the blocks of a potential file (isu = .false.) or of a transformation file (isu = .true.: U - 1) from
+  !> the momentum mesh onto the oscillator functions, 2 n + l <= nq; wt = weights of the charge states mt = -1, 0, 1
+  !> of t = 1.
   subroutine project(fn, mesh, omega, nq, wt, isu, op)
     character(*), intent(in) :: fn
     real(dp), intent(in) :: mesh(5), omega, wt(-1:1)
@@ -206,7 +211,8 @@ contains
                 op%v(np, n, l(ic) - j + 2, l(jc) - j + 2, s, j) = op%v(np, n, l(ic) - j + 2, l(jc) - j + 2, s, j) &
                   + f * sum(phi(:, np, l(ic)) * tmp(:, n))
               end do
-              if (isu .and. ic == jc) op%v(n, n, l(ic) - j + 2, l(jc) - j + 2, s, j) = op%v(n, n, l(ic) - j + 2, l(jc) - j + 2, s, j) + f
+              if (isu .and. ic == jc) op%v(n, n, l(ic) - j + 2, l(jc) - j + 2, s, j) = &
+                op%v(n, n, l(ic) - j + 2, l(jc) - j + 2, s, j) + f
             end do
             deallocate (blk, tmp)
           end do

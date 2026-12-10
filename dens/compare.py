@@ -10,6 +10,7 @@ import numpy as np
 
 
 def read_dens(fn):
+    """Reads a density file of this folder (output/*.bin): kinematics, mesh, channels, densities."""
     with open(fn, 'rb') as f:
         twoMT, npp, na2, nc2, jdens, has2 = np.fromfile(f, '<i4', 6)
         om, th = np.fromfile(f, '<f8', 2); qv = np.fromfile(f, '<f8', 3)
@@ -27,6 +28,7 @@ def read_dens(fn):
 
 
 def read1N(fn):
+    """Reads a downloaded one-nucleon density file (namelists book1Ndim and book1Ndata)."""
     import f90nml
     nml = f90nml.read(fn)
     n = nml['book1ndim']['maxrho1bindex']
@@ -44,6 +46,7 @@ def compare_1N(d, fn, verbose=True):
     r1, r1k = d['r1'], d['r1k']
     idx = lambda two: (1 - two) // 2
     def ours(ms, mt, M, msp, Mp, kap, K, swap):
+        """Our one-nucleon density for the quantum numbers of an entry of the file; swap exchanges the two states."""
         a = (msp, ms, Mp, M) if not swap else (ms, msp, M, Mp)
         if K == 0: return r1[idx(a[0]), idx(a[1]), idx(mt), idx(a[2]), idx(a[3])]
         return r1k[kap + 1, idx(a[0]), idx(a[1]), idx(mt), idx(a[2]), idx(a[3])]
@@ -82,6 +85,7 @@ def compare_1N(d, fn, verbose=True):
 
 
 def compare_2N(d, fn):
+    """Compares our two-nucleon density d with the downloaded HDF5 file fn and prints the deviations."""
     import hdf5plugin, h5py  # noqa: F401  (hdf5plugin registers the ZFP filter when it is imported)
     with h5py.File(fn, 'r') as hf:
         g = hf[[k for k in hf.keys() if k.startswith('RHO')][0]]

@@ -27,7 +27,7 @@ program srg_nn
   real(dp) :: ortho, simil, spec, vmax0, vmaxs
 
   if (command_argument_count() < 4) then
-    write (*, '(a)') 'usage: srg_nn POTFILE LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]'; stop 1
+    write (*, '(a)') 'usage: srg_nn POTFILE LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]'; error stop 1
   end if
   call get_command_argument(1, potfile)
   call get_command_argument(2, arg); read (arg, *) lambda
@@ -63,9 +63,11 @@ program srg_nn
   end do
   close (u)
   write (*, '(a,a)') ' potential file: ', trim(potfile)
-  write (*, '(a,i0,a,f9.4,a,i0,a,f8.4,a,es12.5,a,es8.1)') ' mesh points ', npts, ', largest momentum ', p(npts), ' fm^-1, blocks ', nb, &
+  write (*, '(a,i0,a,f9.4,a,i0,a,f8.4,a,es12.5,a,es8.1)') ' mesh points ', npts, ', largest momentum ', p(npts), &
+    ' fm^-1, blocks ', nb, &
     ';  lambda = ', lambda, ' fm^-1, s = ', sfin, ' fm^4, tolerance ', tol
-  write (*, '(a)') '   j s t mt  l1 l2   steps  rejected    |U U^T - 1|   |U H0 U^T - Hs|  max |dE| (fm^-2)   max|V0|    max|Vs| (MeV fm^3)   lowest E0, Es (MeV)'
+  write (*, '(a)') '   j s t mt  l1 l2   steps  rejected    |U U^T - 1|   |U H0 U^T - Hs|  max |dE| (fm^-2)   max|V0| &
+    &   max|Vs| (MeV fm^3)   lowest E0, Es (MeV)'
 
   t0 = omp_get_wtime()
   !$omp parallel do schedule(dynamic) default(shared) &
@@ -125,7 +127,8 @@ program srg_nn
     vmaxs = maxval(abs(vall(1:n, 1:n, ib)))
     uall(1:n, 1:n, ib) = um
     !$omp critical
-    write (*, '(1x,4i3,2i4,2i8,3es16.3,2f11.4,6x,2f13.6)') hdr(1:4, ib), hdr(6:7, ib), nstep(ib), nrej(ib), ortho, simil, spec, vmax0, vmaxs, &
+    write (*, '(1x,4i3,2i4,2i8,3es16.3,2f11.4,6x,2f13.6)') hdr(1:4, ib), hdr(6:7, ib), nstep(ib), nrej(ib), ortho, &
+      simil, spec, vmax0, vmaxs, &
       hb2m * e0(1), hb2m * es(1)
     !$omp end critical
     deallocate (v, um, t, h0, hs, e0, es, r, chk)

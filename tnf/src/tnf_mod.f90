@@ -46,9 +46,11 @@ module tnf_mod
     integer :: ideg = 7
     logical :: checkmode = .false.     !< .true.: sum over both M, no selection rule imposed by hand
     integer :: nrpan = 4, nspan = 4
-    real(dp) :: redge(0:12) = [0.0_dp, 3.0_dp, 6.0_dp, 12.0_dp, 20.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
+    real(dp) :: redge(0:12) = [0.0_dp, 3.0_dp, 6.0_dp, 12.0_dp, 20.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+      0.0_dp, 0.0_dp, 0.0_dp]
     integer :: nrpts(12) = [48, 40, 48, 32, 0, 0, 0, 0, 0, 0, 0, 0]
-    real(dp) :: sedge(0:12) = [0.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 14.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp]
+    real(dp) :: sedge(0:12) = [0.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 14.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
+      0.0_dp, 0.0_dp, 0.0_dp]
     integer :: nspts(12) = [36, 32, 44, 28, 0, 0, 0, 0, 0, 0, 0, 0]
     logical :: verbose = .false.
     logical :: unreg = .false.         !< for tests only: tnf_radial returns the unregularised functions (x > 0)
@@ -525,6 +527,7 @@ contains
     if (opt%verbose) call tnf_info(6)
 
   contains
+    !> Index of the isospin class (t, tt); a class that is not yet in the list is appended.
     subroutine add_class(t, tt, icls)
       integer, intent(in) :: t, tt
       integer, intent(out) :: icls
@@ -539,6 +542,7 @@ contains
     end subroutine add_class
   end subroutine tnf_init
 
+  !> Releases all tables of the module.
   subroutine tnf_free()
     if (allocated(pm)) deallocate (pm, wpm, qm, wqm)
     if (allocated(chi)) deallocate (chi, cho, clsi, clso, phi_ph, pho_ph)
@@ -553,6 +557,7 @@ contains
     ready = .false.
   end subroutine tnf_free
 
+  !> Prints the parameters, the meshes and the options of the force to unit u.
   subroutine tnf_info(u)
     integer, intent(in) :: u
     write (u, '(a,f9.3,a,f9.5,a)') ' tnf: Lambda =', lam * hc, ' MeV =', lam, ' fm^-1'

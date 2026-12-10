@@ -101,7 +101,8 @@ contains
     wf%ch2c = 0
     do k = 1, wf%nch
       do i = 1, wf%nc2
-        if (wf%c2l(i) == wf%cl(k) .and. wf%c2s(i) == wf%cs(k) .and. wf%c2j(i) == wf%cj(k) .and. wf%c2t(i) == wf%ct(k)) wf%ch2c(k) = i
+        if (wf%c2l(i) == wf%cl(k) .and. wf%c2s(i) == wf%cs(k) .and. wf%c2j(i) == wf%cj(k) &
+          .and. wf%c2t(i) == wf%ct(k)) wf%ch2c(k) = i
       end do
     end do
     do pass = 1, 2
@@ -217,7 +218,8 @@ contains
     do iM = 1, 2
       do ia = 1, wf%na2
         do ip = 1, wf%np
-          nrm(iM) = nrm(iM) + wsh * wf%wpg(ip) * wf%pg(ip)**2 * sum(aw * (abs(th0(ia, ip, :, 1, iM))**2 + abs(th0(ia, ip, :, 2, iM))**2))
+          nrm(iM) = nrm(iM) + wsh * wf%wpg(ip) * wf%pg(ip)**2 &
+            * sum(aw * (abs(th0(ia, ip, :, 1, iM))**2 + abs(th0(ia, ip, :, 2, iM))**2))
         end do
       end do
       do iMp = 1, 2
@@ -235,7 +237,7 @@ contains
                 end do
               end do
               if (diag2) tr2(wf%a2mt(ia) / 2, iMp, iM) = tr2(wf%a2mt(ia) / 2, iMp, iM) + wsh * wf%wpg(ip) * wf%pg(ip)**2 &
-                                                         * real(sum(aw * conjg(th0(ia, ip, :, ims, iMp)) * thA(ia, ip, :, ims, iM)), dp)
+                * real(sum(aw * conjg(th0(ia, ip, :, ims, iMp)) * thA(ia, ip, :, ims, iM)), dp)
             end do
           end do
         end do

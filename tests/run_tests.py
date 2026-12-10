@@ -11,10 +11,13 @@ numbers of its log (or of its output file) with a reference:
   literature  a published value; the tolerance is the accuracy of the meshes of the test (faddeev/README.md)
   identity    a relation that holds by construction (<H> = E, two routes to one matrix)
   exact       the analytic value for nucleons bound by an oscillator force (tests 'osc...')
+  rule        a property of the sources, which the test 'sources' reads instead of running a program: no construct
+              of fixed-form Fortran, no line over 132 columns, a comment for every procedure and function
 
 The exit status is the number of failed comparisons.  VALIDATION.md has the comparisons with the downloaded
 densities, which need those files."""
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -50,6 +53,7 @@ def number(text, pattern, which=0, form=FLOAT):
 
 
 def faddeev(name, namelist, threads):
+    """Runs the Faddeev solver with these namelist entries and returns its output."""
     nml = os.path.join(OUT, name + '.nml')
     with open(nml, 'w') as f:
         f.write("&input %s, prefix = '%s' /\n" % (namelist, os.path.join(OUT, name)))
@@ -94,6 +98,7 @@ def test_rsc(threads):
 
 
 def read_matrix(path):
+    """Reads a square matrix stored as its dimension (int32) and its elements (float64)."""
     with open(path, 'rb') as f:
         d = int(np.fromfile(f, np.int32, 1)[0])
         return np.fromfile(f, np.float64, d * d).reshape(d, d)
@@ -205,11 +210,71 @@ def test_osc6(threads):
             ('<T> from rho_3 (MeV)', number(t, r'<T> from rho_3:'), 4.75 * OMEGA, 1e-6, 'exact')] + consistency(t)
 
 
+OLD_FORTRAN = {      # construct of older Fortran -> regular expression for a statement in lower case, without strings
+    'goto': r'\bgo *to\b', 'common block': r'^\s*common\b', 'equivalence': r'^\s*equivalence\b',
+    'statement label': r'^\s*\d+\s+\w', 'implicit typing': r'^\s*implicit +(?!none)', 'data statement': r'^\s*data +\w',
+    'entry, pause, assign': r'^\s*(entry|pause|assign)\b', 'include': r'^\s*include\b', 'external': r'\bexternal\b',
+    'real*8 or double precision': r'\b(real|integer|complex|logical|character)\*\d|\bdouble +(precision|complex)\b',
+    'kind as a literal number': r'\b(real|integer|complex)\s*\(\s*(kind\s*=\s*)?\d\s*\)|\d_[48]\b',
+    'exponent d0': r'\d\.?\d*d[+-]?\d', '.eq. operators': r'\.(eq|ne|lt|le|gt|ge)\.',
+    'unit number 5 or 6': r'\b(write|read|flush)\s*\(\s*[56]\s*[,)]', 'stop after an error': r'(?<!error )\bstop +\d'}
+PROCEDURE = re.compile(r'^\s*((pure|impure|elemental|recursive|module)\s+)*'
+                       r'(subroutine|((integer|real|logical|complex|character|type)\s*(\([^)]*\))?\s*)?function)\s+\w+')
+
+
+def tracked(*patterns):
+    """the tracked files that match the patterns"""
+    out = subprocess.run(['git', '-C', ROOT, 'ls-files', *patterns], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError('git ls-files failed: the test reads the tracked sources')
+    return [os.path.join(ROOT, f) for f in out.stdout.split()]
+
+
+def test_sources(threads):
+    """Sources: free-form Fortran without constructs of older Fortran, lines of at most 132 columns, comments"""
+    old, long_lines, bare, found = 0, 0, 0, []
+    for path in tracked('*.f90'):
+        lines = open(path).read().split('\n')
+        level = 0                                        # > 0 inside an interface block, whose procedures are declarations
+        for i, line in enumerate(lines):
+            code = re.sub(r"'[^']*'|\"[^\"]*\"", "''", line).split('!')[0].lower()
+            long_lines += len(line) > 132
+            for name, pattern in OLD_FORTRAN.items():
+                if re.search(pattern, code):
+                    old += 1
+                    found.append('%s:%d %s' % (os.path.relpath(path, ROOT), i + 1, name))
+            level += bool(re.match(r'\s*(abstract\s+)?interface\b', code)) - bool(re.match(r'\s*end\s+interface\b', code))
+            if level == 0 and PROCEDURE.match(code):
+                last = i                                 # last line of the statement
+                while lines[last].split('!')[0].rstrip().endswith('&'):
+                    last += 1
+                if not (lines[i - 1].lstrip().startswith('!') or '!' in line or lines[last + 1].lstrip().startswith('!')):
+                    bare += 1
+                    found.append('%s:%d no comment' % (os.path.relpath(path, ROOT), i + 1))
+    for path in tracked('*.py'):
+        if os.sep + 'port' + os.sep in path:             # nn/port is the code of its authors, kept unchanged
+            continue
+        src = open(path).read()
+        lines = src.split('\n')
+        for node in ast.walk(ast.parse(src)):
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and not node.name.startswith('__'):
+                near = lines[node.lineno - 2].strip().startswith('#') or '#' in lines[node.lineno - 1] \
+                    or lines[node.body[0].lineno - 2].strip().startswith('#')
+                if not (ast.get_docstring(node) or near):
+                    bare += 1
+                    found.append('%s:%d no docstring' % (os.path.relpath(path, ROOT), node.lineno))
+    with open(os.path.join(OUT, 'sources.log'), 'w') as f:
+        f.write('\n'.join(found) + '\n')
+    return [('statements of older Fortran', old, 0, 0, 'rule'), ('lines over 132 columns', long_lines, 0, 0, 'rule'),
+            ('procedures without a comment', bare, 0, 0, 'rule')]
+
+
 TESTS = {'mt13': test_mt13, 'mtv': test_mtv, 'rsc': test_rsc, 'tnf': test_tnf,
-         'osc3': test_osc3, 'osc4': test_osc4, 'osc6': test_osc6}
+         'osc3': test_osc3, 'osc4': test_osc4, 'osc6': test_osc6, 'sources': test_sources}
 
 
 def main():
+    """Runs the tests chosen on the command line (default: all) and reports the failures."""
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--threads', type=int, default=min(os.cpu_count() or 1, 8))
     ap.add_argument('--only', nargs='+', choices=sorted(TESTS), help='tests to run (default: all)')

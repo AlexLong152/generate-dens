@@ -24,6 +24,7 @@
 !> depend on q and its moments are not written.
 !> rho3_export, rho2_from3 and tools/rhoq_to_rd.py read these files (layouts: INTERFACE.md, tools/read_rhoq.py).
 program phi3_dens
+  use, intrinsic :: iso_fortran_env, only: output_unit
   use kinds, only: int32, int64, dp, pi
   use a3basis, only: a3_set_cache
   use jtower, only: tower, tower_build, tower_set_dir
@@ -198,11 +199,12 @@ program phi3_dens
   call tick('total')
 contains
 
+  !> Prints the wall time since the start under the label what.
   subroutine tick(what)
     character(*), intent(in) :: what
     call system_clock(c1)
     write (*, '(a,a,a,f9.1,a)') ' [', what, '] wall', real(c1 - c0, dp) / rate, ' s'
-    flush (6)
+    flush (output_unit)
   end subroutine tick
 
   !> Phi_1 = S^T Phi_2 (A = 6: with the product spectator basis of level 5); checks; rho_1 at q = 0 and rho_1(q)

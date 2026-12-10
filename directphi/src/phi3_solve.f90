@@ -24,6 +24,7 @@
 !> Files: OUT_phi.bin  the eigenvector:
 !>                     int32 nact, ns;  int32 lab(7, ns);  per sector int32 d_a, d_s;  float64 m(d_a, d_s)
 program phi3_solve
+  use, intrinsic :: iso_fortran_env, only: output_unit
   use kinds, only: int32, int64, dp, i8
   use fastla, only: mm, tmm, symeig
   use a3basis, only: a3_set_cache
@@ -153,12 +154,13 @@ contains
     end if
   end subroutine step_tests
 
+  !> Prints the wall time since the start and the memory (now and peak) under the label name.
   subroutine stage(name)
     character(*), intent(in) :: name
     call system_clock(c1)
     write (*, '(a,a,a,f9.1,a,f8.3,a,f8.3,a)') ' [', name, '] wall', real(c1 - c0, dp) / rate, ' s; memory now', &
       vmem('VmRSS:') / 1048576.0_dp, ' GB, peak', vmem('VmHWM:') / 1048576.0_dp, ' GB'
-    flush (6)
+    flush (output_unit)
   end subroutine stage
 
   !> kB from /proc/self/status
@@ -206,6 +208,9 @@ contains
     xout = a
   end subroutine p_apply
 
+  !> mode = 'dense': matrices of S, Q = S^T S and H by columns; checks of symmetry; the projector P as a polynomial in
+  !> Q; spectrum of Q against the expected eigenvalues and multiplicities; lowest eigenvalues of H on the space Q = 1.
+  !> Three nucleons: the spectrum of h3.
   subroutine dense()
     real(dp), allocatable :: qm(:, :), hm(:, :), sm(:, :), stm(:, :), w(:), pv(:, :), he(:, :), we(:), pm(:, :), e(:), f(:), &
                              q2(:, :), q3(:, :), tmp(:, :)
@@ -299,6 +304,7 @@ contains
     call write_phi(phi)
   end subroutine dense
 
+  !> Unit matrix of dimension n.
   function eye(n) result(a)
     integer, intent(in) :: n
     real(dp) :: a(n, n)
@@ -309,6 +315,7 @@ contains
     end do
   end function eye
 
+  !> Trace of the matrix a.
   real(dp) function trace(a) result(t)
     real(dp), intent(in) :: a(:, :)
     integer :: i
@@ -350,7 +357,7 @@ contains
         res = abs(be(j) * tm(j, 1))
         write (*, '(a,i5,a,f16.10,a,es9.2,a,es9.2,a,f8.1,a,f8.1,a)') '    iteration', j, ': E =', tw_(1), ' MeV, residual', res, &
           ', change', tw_(1) - eold, ' (H', th, ' s, P', tp, ' s)'
-        flush (6)
+        flush (output_unit)
         eold = tw_(1)
         if (res < tol .or. be(j) < 1.0e-12_dp .or. j == nlanc) then
           jconv = j; exit
@@ -376,6 +383,7 @@ contains
     call stage('checks of the vector')
   end subroutine lanczos
 
+  !> Eigenvalues w and eigenvectors tm of the tridiagonal Lanczos matrix after j steps (diagonal al, off-diagonal be).
   subroutine tri_eig(j, al, be, tm, w)
     integer, intent(in) :: j
     real(dp), intent(in) :: al(:), be(:)
@@ -425,6 +433,7 @@ contains
     write (*, '(a,es9.2,a,es9.2)') '    largest |phi - sign ref|', maxval(abs(vec - sg * ref)), ', largest |ref|', maxval(abs(ref))
   end subroutine compare
 
+  !> Writes Phi_3 to OUT_phi.bin: number of sectors and their labels, then shape and amplitudes of each sector.
   subroutine write_phi(vec)
     real(dp), intent(in) :: vec(:)
     integer :: uu, kk

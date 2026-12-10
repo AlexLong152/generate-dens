@@ -14,6 +14,7 @@ module interp
   integer, parameter :: interp_default = 6
 contains
 
+  !> Number of mesh points of the interpolation stencil: 6 or 8 for the modes 6 and 8, otherwise 4.
   pure integer function stencil_size(mode) result(ns)
     integer, intent(in) :: mode
     ns = 4

@@ -314,6 +314,33 @@ potential file, T = 3/2, Coulomb force, the dummy three-nucleon force, all inter
 - Compiled with `-fcheck=all`, the programs ran the inputs above (without `srg_nn`, ρ₂ of ³He and N_max = 6) and the
   tests without a run-time error.
 
+## Form of the sources (8 Dec 2026)
+
+The Fortran sources had no GOTO, COMMON block, EQUIVALENCE, statement label, implicit typing, `real*8`, DATA
+statement or fixed-form file, and every argument had its `intent`. Assumed-size arrays occur only in the interfaces
+to BLAS and LAPACK, which define them so, and in the one procedure outside a module, the `dgemm` of
+`hobasis/src/fastla.f90` that passes the BLAS name on to the library with 64-bit integers. Three things were brought in line: 59 of the 255
+procedures and 62 Python functions had no comment and got one; 73 lines were longer than the 132 columns of the
+standard (the Makefiles lifted the limit) and were split; 19 exits after an error message were `stop 1` and are
+`error stop 1`, and the six `flush (6)` name the unit (`output_unit`). The Makefiles now compile with `-std=f2018`,
+which admits no extension of the language, and the test `sources` of `tests/run_tests.py` reads the sources for
+these rules. The files that receive the path of the repository from the preprocessor keep the line limit lifted
+(`ROOTDEF`). `construct/` still compiles `clebsch.F` and `LebedevLaikov.f` of DensityScattering, which are
+fixed-form Fortran with GOTO and COMMON; they are not part of this repository.
+
+That this changed no number was checked on the program as the compiler understands it (`-fdump-tree-original`,
+line numbers taken out), for the 56 compilations of the build:
+
+- sources before against after, same flags: identical but for the 19 calls `_gfortran_stop_numeric (1, 0)`, now
+  `_gfortran_error_stop_numeric (1, 0)`;
+- sources after, with `-std=f2018` against without: identical but for the word of options that each of the 11 main
+  programs passes to the run-time library.
+
+Both builds were then run on the same inputs (`vnn_avg`, `srg_nn`, `a3_srg_t` for one small channel, Φ and the
+two-nucleon density file of ⁴He at N_max = 8, Φ and ρ₁ of ³H; one thread, `srg_nn` 16): the 21 binary files are
+identical byte for byte, the 4 HDF5 files in every dataset, and the 31 logs and namelists but for times, paths and
+the order of the lines that `srg_nn` prints from its threads.
+
 ## Radial integrals in the three-nucleon term of the ⁶Li density files (8 Dec 2026)
 
 The routine `radpoly` of `directphi/src/rhoq.f90` lost accuracy for many oscillator quanta: its sums cancel (error
@@ -379,6 +406,6 @@ of the ³He and ³H files (`QDIR=1` of `directphi/run_rho2.sh`); the ⁶Li files
 | `hobasis/` | oscillator-basis modules and the programs `a3_tnf`, `vnn_avg`, `rho2_table` (until 7 Dec 2026 part of `rho2_ind`) of the ⁴He and ⁶Li chain. Removed programs: ⁴He in the Jacobi oscillator basis with NN and 3N forces evolved to λ = 1.88 fm⁻¹ (three-nucleon evolution per channel in the oscillator basis), no induced four-nucleon force; one-nucleon density (form factor and spin-orbit function) transformed back with clusters of up to three nucleons and compared with the 83 downloaded ⁴He files: evolved 3.0e-4, transformed back against bare 2.5e-4 of the largest entry (bare files divided by their norm 0.99915; 8.8e-4 as they are); E = −28.256 MeV against −28.310 MeV (`README.md` there) |
 | `directphi/` | ⁴He and ⁶Li solved for Φ₃ (3 ≤ A ≤ 7), the standard route: tables of antisymmetric states of up to four nucleons, Lanczos solver, ρ₃(q), Φ₂, ρ₂(q), natural states with the three-nucleon SRG transformation undone. ħω = 24 MeV: ⁶Li E = −27.1563, −28.2550, −28.8506, −29.1988 MeV for N_max = 6, 8, 10, 12; equal to `inductiveN/` at N_max 6 and 8 (energy to all digits printed, Φ₃ and densities to 3e-10). ⁴He E = −28.1054 MeV at N_max = 14; equal to the removed ⁴He programs (energy to all digits printed, densities to 2e-10) (`README.md`, `INTERFACE.md` there) |
 | removed: `inductiveN/` (description: `inductiveApproach/`) | General A through the wave function: antisymmetric Jacobi oscillator bases for any number of nucleons, successor chain Φ₁ → Φ₂ → Φ₃ with antisymmetric spectator clusters, densities of one, two and three nucleons. ⁶Li (J = 1⁺, T = 0), N_max = 6, ħω = 32 MeV: E = −25.4814 MeV, 2647 states, ρ₃ = 432 natural states (29 MB); run 27 s after 8 min of tables. ⁴He energy equal to `hobasis/` to all digits (`README.md` there) |
-| `tests/` | `run_tests.py`: bound states of the built-in potentials against published values, force matrix by two routes, Φ₃, Φ₂, Φ₁ of three, four and six nucleons with an oscillator force against the exact energies and form factors; no input files needed |
+| `tests/` | `run_tests.py`: bound states of the built-in potentials against published values, force matrix by two routes, Φ₃, Φ₂, Φ₁ of three, four and six nucleons with an oscillator force against the exact energies and form factors; the form of the sources (`sources`); no input files needed |
 | `phi/` | `phi_io.py`: file of Φ_3 (HDF5) from a wave function, readers of Φ_3 and of the earlier Φ_2 = Φ_1 files (`README.md` there) |
 | `construct/` | Fortran `constructPhi(energy, angle, Z, N, Phi [, save])` and `constructRho(energy, angle, Z, N, Phi, n, rho [, save])`, driver `construct` (`--inductive`: Φ_2 by the successor step, "gen. inductive"; default "gen. classic"); store in `~/.dens-saved` only with `save`; Lebedev–Laikov directions, `CG` and radial map of the kernel code; ³H at 60 MeV, 180°: ρ_1 to 2.1e-5, ρ_2 to 6.1e-5 of the largest value; ³He at 132 MeV, 60°: 2.8e-5, 1.2e-4 (`README.md` there) |

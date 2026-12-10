@@ -15,6 +15,7 @@ def read_wf(fn):
                 l3=lam, twoj3=twoI, twoT=twoT, psi=psi)
 
 def read_phi3(fn):
+    """Reads a Phi file (HDF5): all datasets and attributes in one dictionary."""
     import h5py
     with h5py.File(fn, 'r') as hf:
         d = {k: hf[k][()] for k in hf.keys()}; d.update({k: v for k, v in hf.attrs.items()})

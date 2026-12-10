@@ -69,6 +69,7 @@ module step3
   end type stepctx
 contains
 
+  !> Space of the amplitudes with na active nucleons and (J, parity, T): its sectors and their offsets in one vector.
   subroutine vs_make(tw, na, twoJ, par, twoT, vs)
     type(tower), intent(in) :: tw
     integer, intent(in) :: na, twoJ, par, twoT
@@ -82,6 +83,7 @@ contains
     vs%dim = vs%off(vs%ps%ns + 1)
   end subroutine vs_make
 
+  !> Copies the vector x into the sectors of vs.
   subroutine vs_unpack(vs, x)
     type(vspace), intent(inout) :: vs
     real(dp), intent(in) :: x(:)
@@ -93,6 +95,7 @@ contains
     !$omp end parallel do
   end subroutine vs_unpack
 
+  !> Copies the sectors of vs into the vector x.
   subroutine vs_pack(vs, x)
     type(vspace), intent(in) :: vs
     real(dp), intent(out) :: x(:)
@@ -618,7 +621,8 @@ contains
             associate (ba => tw%lev(na + 1)%c(pi_(2, kp))%b(pi_(3, kp)))
               io = pi_(1, kp)
               buf(boff(io) + 1:boff(io + 1)) = buf(boff(io) + 1:boff(io + 1)) &
-                + reshape(matmul(transpose(ba%B(ba%goff(pi_(4, kp)) + 1:ba%goff(pi_(4, kp)) + da, :)), yy), [boff(io + 1) - boff(io)])
+                + reshape(matmul(transpose(ba%B(ba%goff(pi_(4, kp)) + 1:ba%goff(pi_(4, kp)) + da, :)), yy), &
+                [boff(io + 1) - boff(io)])
             end associate
           end do
         else

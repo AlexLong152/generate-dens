@@ -9,6 +9,7 @@ import numpy as np
 
 
 def read_states(fn):
+    """Reads the states file of rho3_export: oscillator parameters and, per channel, the states in the jj basis."""
     f = open(fn, "rb")
     magic, version, kind, nchan = np.fromfile(f, "<i4", 4)
     assert magic == 31415 and kind == 1
@@ -25,6 +26,7 @@ def read_states(fn):
 
 
 def read_rho(fn):
+    """Reads a file of rho_3: header, channels and blocks."""
     f = open(fn, "rb")
     magic, version, A, nact, twoJ, par, twoT, twoMT, ntot, nchan, nblk = np.fromfile(f, "<i4", 11)
     assert magic == 27182

@@ -1,6 +1,6 @@
 # Jacobi oscillator basis (modules shared with ../directphi), the three-nucleon force in it, the charge average of the
 # NN potential and the two-nucleon density with the SRG transformation undone (see README.md)
-FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
+FFLAGS = -O2 -march=native -fopenmp -std=f2018 -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
 # fast BLAS/LAPACK: the OpenBLAS library shipped with the numpy wheel (64-bit integers, symbols scipy_*_64_) of the
 # interpreter PYTHON (default python3; ../local.env may set it), or OBDIR/OBLIB given directly
 -include ../local.env
@@ -11,7 +11,9 @@ PYTHON ?= python3
 OBDIR  ?= $(shell $(PYTHON) -c "import numpy, os; print(os.path.dirname(numpy.__file__) + '.libs')")
 OBLIB  ?= $(firstword $(wildcard $(OBDIR)/libscipy_openblas64_*.so))
 # top folder of the repository, the default place of the tables kept between runs (preprocessor symbol GENDENS_ROOT)
-ROOTDEF = -cpp -DGENDENS_ROOT="'$(realpath ..)'"
+# The preprocessor puts the path of the repository into a source line, which may then exceed the 132 columns of the
+# standard: the limit is lifted for the files compiled with ROOTDEF only.
+ROOTDEF = -cpp -ffree-line-length-none -DGENDENS_ROOT="'$(realpath ..)'"
 LIBS   = $(OBLIB) -Wl,-rpath,$(OBDIR)
 FAD    = ../faddeev/src
 B      = build

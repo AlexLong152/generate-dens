@@ -12,7 +12,7 @@ ifeq ($(origin FC),default)
 FC = gfortran
 endif
 MANTLE ?= ../../DensityScattering
-FFLAGS  = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
+FFLAGS  = -O2 -march=native -fopenmp -std=f2018 -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
 XFLAGS  = -O2 -march=native -fopenmp -cpp -w -ffixed-line-length-0
 LIB     = build/kinds.o build/sysutil.o build/precision.o build/clebsch.o build/LebedevLaikov.o build/quadrature.o build/angmom.o build/sphere_quad.o build/angmom_mantle.o build/phi_rho.o build/successor.o
 

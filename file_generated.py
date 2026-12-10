@@ -60,6 +60,7 @@ NDIR = {"onebody": "1Ndensities", "twobody": "2Ndensities", "threebody": "3Ndens
 
 
 def sha256(path):
+    """sha256 of a file."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1 << 24), b""):
@@ -151,6 +152,7 @@ def put(src, destdir, name, manifest, note, sha=None, source=None):
 
 
 def main():
+    """Command line: density, raw, phi, result (syntax in the docstring of the module)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("density")

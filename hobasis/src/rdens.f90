@@ -90,6 +90,8 @@ contains
     if (c%nl >= 2 .and. c%ls(2) == l) il = 2
   end function pil
 
+  !> Empty reduced density of the nucleus (A, J, M_T) for the oscillator length b, the momentum transfer q, the pair
+  !> basis pb and multipoles up to lmx.
   subroutine rd_init(rd, A, twoJ, twoMT, b, q, pb, lmx)
     type(rdens_t), intent(out) :: rd
     integer, intent(in) :: A, twoJ, twoMT, lmx
@@ -167,6 +169,8 @@ contains
     end do
   end subroutine rd_pairu
 
+  !> Reads a two-nucleon density in the oscillator basis of the pair with the kinematics of its header (file of
+  !> ../directphi/rho2_from3 or tools/rhoq_to_rd.py).
   subroutine rd_read(fn, rd, Z, N, energy, angle)
     character(*), intent(in) :: fn
     type(rdens_t), intent(out) :: rd
@@ -246,7 +250,8 @@ contains
     twotc = rd%iso(1, iso); twoTp = rd%iso(2, iso); twoT = rd%iso(3, iso)
     f = 0.0_dp
     if (abs(rd%twoMT - 2 * mt) > twotc) return
-    f = cgc(twotc, rd%twoMT - 2 * mt, 2 * tp, 2 * mt, twoTp, rd%twoMT) * cgc(twotc, rd%twoMT - 2 * mt, 2 * t, 2 * mt, twoT, rd%twoMT)
+    f = cgc(twotc, rd%twoMT - 2 * mt, 2 * tp, 2 * mt, twoTp, rd%twoMT) &
+      * cgc(twotc, rd%twoMT - 2 * mt, 2 * t, 2 * mt, twoT, rd%twoMT)
   end function isof
 
   !> trace over the pair states of the K = L = k = 0 part: sum over (alpha m mt, M) of rho^{MM}(alpha, alpha) at q = 0 / (2J+1)
@@ -262,7 +267,8 @@ contains
         do mt = -t, t
           f = f + isof(rd, bb%iso, t, t, mt)
         end do
-        ! sum over m, M of geom at L = 0: (2j+1)(2J+1) * [1/j^] * 4 pi Y_00 * [1/J^] ... evaluated numerically by the caller if needed
+        ! sum over m, M of geom at L = 0: (2j+1)(2J+1) * [1/j^] * 4 pi Y_00 * [1/J^] ... evaluated numerically by the
+        !   caller if needed
         do i = 1, size(bb%m, 1)
           tr = tr + f * bb%m(i, i) * sqrt(fpi) * sqrt(2.0_dp * rd%pb%c(bb%pc)%j + 1.0_dp) / sqrt(rd%twoJ + 1.0_dp)
         end do

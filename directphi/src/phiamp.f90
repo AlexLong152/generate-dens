@@ -26,12 +26,14 @@ module phiamp
   end type phiset
 contains
 
+  !> Sort key of a sector: its seven labels packed into one integer.
   pure integer(i8) function pkey(cs, nsq, nr, lr, twog, ca, naq) result(k)
     integer, intent(in) :: cs, nsq, nr, lr, twog, ca, naq
     k = cs
     k = k * 64 + nsq; k = k * 64 + nr; k = k * 64 + lr; k = k * 512 + twog; k = k * 4096 + ca; k = k * 64 + naq
   end function pkey
 
+  !> Index of the sector with these labels in ps (binary search in the sorted keys); 0 if there is none.
   pure integer function phi_find(ps, cs, nsq, nr, lr, twog, ca, naq) result(i)
     type(phiset), intent(in) :: ps
     integer, intent(in) :: cs, nsq, nr, lr, twog, ca, naq

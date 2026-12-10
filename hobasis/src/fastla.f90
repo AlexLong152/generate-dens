@@ -50,6 +50,7 @@ module fastla
   end interface
 contains
 
+  !> Sets the number of threads of the linear-algebra library.
   subroutine la_threads(n)
     integer, intent(in) :: n
     call scipy_openblas_set_num_threads_64(int(n, i8))

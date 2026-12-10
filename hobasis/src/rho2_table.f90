@@ -64,6 +64,8 @@ program rho2_table
   end if
 contains
 
+  !> Reads the dump of a downloaded density file (tools/dump_2N.py): kinematics, channels, index, momenta and the
+  !> density, which is divided by fnorm.
   subroutine read_dump(fn)
     character(*), intent(in) :: fn
     integer(int32) :: h(3)
@@ -107,15 +109,18 @@ contains
       do a1 = 1, nchf
         ii = fidx(a1, a2)
         if (ii == 0) cycle
-        if (.not. (qn(5, a1) == qn(5, a2) .and. qn(3, a1) <= r%pb%jd .and. qn(3, a2) <= r%pb%jd .and. mod(qn(1, a1) + qn(2, a1) + qn(4, a1), 2) == 1 &
+        if (.not. (qn(5, a1) == qn(5, a2) .and. qn(3, a1) <= r%pb%jd .and. qn(3, a2) <= r%pb%jd &
+          .and. mod(qn(1, a1) + qn(2, a1) + qn(4, a1), 2) == 1 &
                    .and. mod(qn(1, a2) + qn(2, a2) + qn(4, a2), 2) == 1)) cycle
-        pcp = r%pb%idx(qn(3, a1), qn(2, a1), mod(qn(1, a1), 2), qn(4, a1)); pc = r%pb%idx(qn(3, a2), qn(2, a2), mod(qn(1, a2), 2), qn(4, a2))
+        pcp = r%pb%idx(qn(3, a1), qn(2, a1), mod(qn(1, a1), 2), qn(4, a1))
+        pc = r%pb%idx(qn(3, a2), qn(2, a2), mod(qn(1, a2), 2), qn(4, a2))
         ilp = pil(r%pb%c(pcp), qn(1, a1)); il = pil(r%pb%c(pc), qn(1, a2))
         do k = 1, nl(pcp, pc)
           ib = lst(k, pcp, pc)
           f = isof(r, r%blk(ib)%iso, qn(4, a1), qn(4, a2), qn(5, a1))
           if (f == 0.0_dp) cycle
-          gg = geom(r%twoJ, qn(7, a1), qn(7, a2), qn(3, a1), qn(6, a1), qn(3, a2), qn(6, a2), r%blk(ib)%K, r%blk(ib)%L, r%blk(ib)%kk, cth, ph)
+          gg = geom(r%twoJ, qn(7, a1), qn(7, a2), qn(3, a1), qn(6, a1), qn(3, a2), qn(6, a2), r%blk(ib)%K, &
+            r%blk(ib)%L, r%blk(ib)%kk, cth, ph)
           if (gg == (0.0_dp, 0.0_dp)) cycle
           tab(:, :, ii) = tab(:, :, ii) + real(gg, dp) * f * r%blk(ib)%mp(:, :, ilp, il)
         end do
@@ -129,7 +134,8 @@ contains
           if (fidx(a1, a2) /= 0 .and. (qn(6, a1) /= qn(6, a2) .or. qn(7, a1) /= qn(7, a2))) tab(:, :, fidx(a1, a2)) = 0.0_dp
         end do; end do
       end if
-      fn = trim(table)//'_'//trim(adjustl(se))//'MeV_'//trim(adjustl(sa))//'deg_'//label//trim(merge('_m0', '   ', pass == 2))//'.bin'
+      fn = trim(table)//'_'//trim(adjustl(se))//'MeV_'//trim(adjustl(sa))//'deg_'//label &
+        //trim(merge('_m0', '   ', pass == 2))//'.bin'
       open (newunit=ut, file=trim(fn), access='stream', form='unformatted', status='replace')
       write (ut) int(nchf, int32), int(npg, int32), int(nidx, int32), omv, thv, qvf, thqf
       write (ut) qn, fidx, pg, wpg, tab
@@ -171,23 +177,30 @@ contains
       case (3); cth = 1.0_dp; ph = 0.0_dp
       case (4); cth = -1.0_dp; ph = 0.0_dp
       end select
-      gmax = 0.0_dp; dmax = 0.0_dp; ssq = 0.0_dp; trf = 0.0_dp; tro = 0.0_dp; wim = 0.0_dp; nused = 0; dloc = -1.0_dp; loc = 0; vloc = 0.0_dp; dw = 0.0_dp; gw = 0.0_dp; dwloc = -1.0_dp; locw = 0; vwloc = 0.0_dp; dsame = 0.0_dp; dwsame = 0.0_dp; odiff = 0.0_dp; fdiff = 0.0_dp; d2 = 0.0_dp
-      !$omp parallel do private(a1, a2, ii, ours, pcp, pc, ilp, il, k, ib, gg, f, i, d, ml, dww) reduction(max:gmax, dmax, wim, dw, gw, dsame, dwsame, odiff, fdiff, d2) reduction(+:ssq, trf, tro, nused) schedule(dynamic, 8)
+      gmax = 0.0_dp; dmax = 0.0_dp; ssq = 0.0_dp; trf = 0.0_dp; tro = 0.0_dp; wim = 0.0_dp; nused = 0; dloc = -1.0_dp
+      loc = 0; vloc = 0.0_dp; dw = 0.0_dp; gw = 0.0_dp; dwloc = -1.0_dp; locw = 0; vwloc = 0.0_dp; dsame = 0.0_dp
+      dwsame = 0.0_dp; odiff = 0.0_dp; fdiff = 0.0_dp; d2 = 0.0_dp
+      !$omp parallel do private(a1, a2, ii, ours, pcp, pc, ilp, il, k, ib, gg, f, i, d, ml, dww) &
+      !$omp   reduction(max:gmax, dmax, wim, dw, gw, dsame, dwsame, odiff, fdiff, d2) &
+      !$omp   reduction(+:ssq, trf, tro, nused) schedule(dynamic, 8)
       do a2 = 1, nchf
         allocate (ours(npg, npg))
         do a1 = 1, nchf
           ii = fidx(a1, a2)
           if (ii == 0) cycle
           ours = 0.0_dp
-          if (qn(5, a1) == qn(5, a2) .and. qn(3, a1) <= r%pb%jd .and. qn(3, a2) <= r%pb%jd .and. mod(qn(1, a1) + qn(2, a1) + qn(4, a1), 2) == 1 &
+          if (qn(5, a1) == qn(5, a2) .and. qn(3, a1) <= r%pb%jd .and. qn(3, a2) <= r%pb%jd &
+            .and. mod(qn(1, a1) + qn(2, a1) + qn(4, a1), 2) == 1 &
               .and. mod(qn(1, a2) + qn(2, a2) + qn(4, a2), 2) == 1) then
-            pcp = r%pb%idx(qn(3, a1), qn(2, a1), mod(qn(1, a1), 2), qn(4, a1)); pc = r%pb%idx(qn(3, a2), qn(2, a2), mod(qn(1, a2), 2), qn(4, a2))
+            pcp = r%pb%idx(qn(3, a1), qn(2, a1), mod(qn(1, a1), 2), qn(4, a1))
+            pc = r%pb%idx(qn(3, a2), qn(2, a2), mod(qn(1, a2), 2), qn(4, a2))
             ilp = pil(r%pb%c(pcp), qn(1, a1)); il = pil(r%pb%c(pc), qn(1, a2))
             do k = 1, nl(pcp, pc)
               ib = lst(k, pcp, pc)
               f = isof(r, r%blk(ib)%iso, qn(4, a1), qn(4, a2), qn(5, a1))
               if (f == 0.0_dp) cycle
-              gg = geom(r%twoJ, qn(7, a1), qn(7, a2), qn(3, a1), qn(6, a1), qn(3, a2), qn(6, a2), r%blk(ib)%K, r%blk(ib)%L, r%blk(ib)%kk, cth, ph)
+              gg = geom(r%twoJ, qn(7, a1), qn(7, a2), qn(3, a1), qn(6, a1), qn(3, a2), qn(6, a2), r%blk(ib)%K, &
+                r%blk(ib)%L, r%blk(ib)%kk, cth, ph)
               if (gg == (0.0_dp, 0.0_dp)) cycle
               ours = ours + real(gg, dp) * f * r%blk(ib)%mp(:, :, ilp, il)
               wim = max(wim, abs(aimag(gg)))
@@ -198,7 +211,8 @@ contains
           if (d > dloc) then
             !$omp critical
             if (d > dloc) then
-              ml = maxloc(abs(ours - rho(:, :, ii))); dloc = d; loc = [a1, a2, ml(1), ml(2)]; vloc = [ours(ml(1), ml(2)), real(rho(ml(1), ml(2), ii), dp)]
+              ml = maxloc(abs(ours - rho(:, :, ii))); dloc = d; loc = [a1, a2, ml(1), ml(2)]
+              vloc = [ours(ml(1), ml(2)), real(rho(ml(1), ml(2), ii), dp)]
             end if
             !$omp end critical
           end if
@@ -206,7 +220,8 @@ contains
           if (dww > dwloc) then
             !$omp critical
             if (dww > dwloc) then
-              ml = maxloc(abs(ours - rho(:, :, ii)) * pw); dwloc = dww; locw = [a1, a2, ml(1), ml(2)]; vwloc = [ours(ml(1), ml(2)), real(rho(ml(1), ml(2), ii), dp)]
+              ml = maxloc(abs(ours - rho(:, :, ii)) * pw); dwloc = dww; locw = [a1, a2, ml(1), ml(2)]
+              vwloc = [ours(ml(1), ml(2)), real(rho(ml(1), ml(2), ii), dp)]
             end if
             !$omp end critical
           end if
@@ -221,7 +236,8 @@ contains
           ssq = ssq + sum((ours - rho(:, :, ii))**2)
           if (a1 == a2) then
             do i = 1, npg
-              trf(qn(5, a1)) = trf(qn(5, a1)) + wpg(i) * pg(i)**2 * rho(i, i, ii); tro(qn(5, a1)) = tro(qn(5, a1)) + wpg(i) * pg(i)**2 * ours(i, i)
+              trf(qn(5, a1)) = trf(qn(5, a1)) + wpg(i) * pg(i)**2 * rho(i, i, ii)
+              tro(qn(5, a1)) = tro(qn(5, a1)) + wpg(i) * pg(i)**2 * ours(i, i)
             end do
           end if
         end do
@@ -229,18 +245,25 @@ contains
       end do
       !$omp end parallel do
       dev(ifr) = dmax; gmx(ifr) = gmax
-      write (*, '(1x,a,a,a,a,es10.3,a,es10.3,a,f9.5,a,es10.3,a,es8.1)') label, ', frame ', fr(ifr), ': max |ours - file| / largest value =', dmax / gmax, ', rms =', &
-        sqrt(ssq / (real(nused, dp) * npg * npg)) / gmax, ', largest value', gmax, '; with the weight p p'' sqrt(w w''):', dw / gw, ', imaginary part of the geometry', wim
-      write (*, '(a,7i3,a,7i3,a,2f9.4,a,2es14.6)') '   largest deviation: outgoing (l s j t mt m 2M)', qn(:, loc(1)), ', incoming', qn(:, loc(2)), &
+      write (*, '(1x,a,a,a,a,es10.3,a,es10.3,a,f9.5,a,es10.3,a,es8.1)') label, ', frame ', fr(ifr), &
+        ': max |ours - file| / largest value =', dmax / gmax, ', rms =', &
+        sqrt(ssq / (real(nused, dp) * npg * npg)) / gmax, ', largest value', gmax, &
+        '; with the weight p p'' sqrt(w w''):', dw / gw, ', imaginary part of the geometry', wim
+      write (*, '(a,7i3,a,7i3,a,2f9.4,a,2es14.6)') '   largest deviation: outgoing (l s j t mt m 2M)', qn(:, loc(1)), &
+        ', incoming', qn(:, loc(2)), &
         ', p'', p =', pg(loc(3)), pg(loc(4)), ' fm^-1, ours, file', vloc
       write (*, '(a,es10.3)') '   max without the first momentum point (both indices):', d2 / gmax
-      write (*, '(a,es10.3,a,es10.3,a,es10.3,a,es10.3)') '   entries with m'' = m, M'' = M only: max =', dsame / gmax, ', weighted', dwsame / gw, &
+      write (*, '(a,es10.3,a,es10.3,a,es10.3,a,es10.3)') '   entries with m'' = m, M'' = M only: max =', dsame / gmax, &
+        ', weighted', dwsame / gw, &
         '; other entries: largest |ours| / largest value =', odiff / gmax, ', largest |file| / largest value =', fdiff / gmax
-      write (*, '(a,7i3,a,7i3,a,2f9.4,a,2es14.6)') '   largest weighted deviation: outgoing (l s j t mt m 2M)', qn(:, locw(1)), ', incoming', qn(:, locw(2)), &
+      write (*, '(a,7i3,a,7i3,a,2f9.4,a,2es14.6)') '   largest weighted deviation: outgoing (l s j t mt m 2M)', &
+        qn(:, locw(1)), ', incoming', qn(:, locw(2)), &
         ', p'', p =', pg(locw(3)), pg(locw(4)), ' fm^-1, ours, file', vwloc
       if (ifr == 1) then
-        write (*, '(a,3f12.8,a,f12.8)') '   diagonal sums / (2J+1) by mt = -1, 0, 1: file', trf / (r%twoJ + 1), '  total', sum(trf) / (r%twoJ + 1)
-        write (*, '(a,3f12.8,a,f12.8)') '                                           ours', tro / (r%twoJ + 1), '  total', sum(tro) / (r%twoJ + 1)
+        write (*, '(a,3f12.8,a,f12.8)') '   diagonal sums / (2J+1) by mt = -1, 0, 1: file', trf / (r%twoJ + 1), &
+          '  total', sum(trf) / (r%twoJ + 1)
+        write (*, '(a,3f12.8,a,f12.8)') '                                           ours', tro / (r%twoJ + 1), &
+          '  total', sum(tro) / (r%twoJ + 1)
       end if
     end do
     ibest = minloc(dev, 1)

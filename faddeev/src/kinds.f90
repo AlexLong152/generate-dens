@@ -8,5 +8,6 @@ module kinds
   real(dp), parameter :: pi = 3.14159265358979323846264338_dp
   real(dp), parameter :: hbarc = 197.327_dp            !< MeV fm, as in DensityScattering (constants.def)
   real(dp), parameter :: mnuc = 938.918_dp             !< nucleon mass in MeV (mean of proton and neutron)
+  real(dp), parameter :: alpha_em = 1.0_dp / 137.035999_dp   !< fine-structure constant (SPEC.md, nn/smsnn.py)
   complex(dp), parameter :: ci = (0.0_dp, 1.0_dp)
 end module kinds

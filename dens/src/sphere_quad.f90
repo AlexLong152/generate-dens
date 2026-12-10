@@ -52,13 +52,13 @@ contains
     integer :: ng, i
     if (n < 1 .or. n > nmax) then
       write (*, '(a,i0)') ' sphere_lebedev: no grid with this number of points: ', n
-      stop 1
+      error stop 1
     end if
     ng = n
     call LebedevLaikovWts(th, ph, wt, ng, 0)
     if (ng /= n) then
       write (*, '(a,i0,a,i0)') ' sphere_lebedev: no grid with ', n, ' points; the next one has ', ng
-      stop 1
+      error stop 1
     end if
     do i = 1, n
       cth(i) = cos(th(i)); phi(i) = ph(i); w(i) = wt(i)

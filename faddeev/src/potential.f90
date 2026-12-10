@@ -12,7 +12,7 @@
 !> (protected).  The parameters of the built-in models and the test factors are an argument of pot_setup (type
 !> pot_model, whose defaults are the published parameters).
 module potential
-  use kinds, only: dp, pi, hbarc, mnuc
+  use kinds, only: dp, pi, hbarc, mnuc, alpha_em
   use lapack_interfaces, only: dgemm, dsyev, dgesv
   use quadrature, only: gauleg
   use channels, only: find_block, nblk, bj, bs, bt, bnc, bl
@@ -21,7 +21,6 @@ module potential
   private
   public :: pot_model, pot_setup, pot_set_hb2m, pot_restrict, pot_np_in_all_pairs, pot_reverse_tensor, &
             two_body_report, hb2m, npv, pv, wv, vnn, vcoul, coulomb_on
-  real(dp), parameter :: alpha_fs = 1.0_dp / 137.035999_dp
   real(dp), protected :: hb2m = hbarc**2 / mnuc        ! pot_set_hb2m
 
   integer, protected :: npv = 0
@@ -269,7 +268,7 @@ contains
     case ('FILE')
       call read_potfile(fname, twoMT, unit, jrequired)
     case default
-      write (unit, *) 'unknown potential ', trim(name); stop 1
+      write (unit, *) 'unknown potential ', trim(name); error stop 1
     end select
 
     vnn = model%vscale * vnn
@@ -288,7 +287,7 @@ contains
         do imt = 1, bnc(ib)
           jl = rm%bes(:, :, bl(imt, ib))
           do k = 1, npv
-            a(:, k) = model%coul_scale * (2.0_dp / pi) * alpha_fs * hbarc * rm%w * rm%r * jl(:, k)
+            a(:, k) = model%coul_scale * (2.0_dp / pi) * alpha_em * hbarc * rm%w * rm%r * jl(:, k)
           end do
           call dgemm('T', 'N', npv, npv, rm%nr, 1.0_dp, a, rm%nr, jl, rm%nr, 0.0_dp, vv, npv)
           vcoul((imt - 1) * npv + 1:imt * npv, (imt - 1) * npv + 1:imt * npv, ib) = vv
@@ -393,16 +392,16 @@ contains
     real(dp), allocatable :: pf(:), v(:, :)
     open (newunit=u, file=trim(fname), access='stream', form='unformatted', status='old', action='read', iostat=ios)
     if (ios /= 0) then
-      write (unit, *) 'cannot open potential file ', trim(fname); stop 1
+      write (unit, *) 'cannot open potential file ', trim(fname); error stop 1
     end if
     read (u) npts
     allocate (pf(npts))
     read (u) pf
     if (npts /= npv) then
-      write (unit, *) 'potential file: number of mesh points', npts, ' differs from the solver mesh', npv; stop 1
+      write (unit, *) 'potential file: number of mesh points', npts, ' differs from the solver mesh', npv; error stop 1
     end if
     if (maxval(abs(pf - pv)) > 1.0e-9_dp) then
-      write (unit, *) 'potential file: mesh differs from the solver mesh, max deviation', maxval(abs(pf - pv)); stop 1
+      write (unit, *) 'potential file: mesh differs from the solver mesh, max deviation', maxval(abs(pf - pv)); error stop 1
     end if
     read (u) nb
     nfound = 0
@@ -417,11 +416,11 @@ contains
       if (hdr(4) == twoMT) imt = 2
       if (ib > 0 .and. imt > 0) then
         if (bt(ib) /= hdr(3)) then
-          write (unit, *) 'potential file: isospin of block', hdr, ' violates the Pauli principle'; stop 1
+          write (unit, *) 'potential file: isospin of block', hdr, ' violates the Pauli principle'; error stop 1
         end if
         nc = bnc(ib)
         if (nc == 2 .and. (hdr(5) /= 2 .or. hdr(7) /= bl(2, ib))) then
-          write (unit, *) 'potential file: block', hdr, ' is not coupled as expected'; stop 1
+          write (unit, *) 'potential file: block', hdr, ' is not coupled as expected'; error stop 1
         end if
         vnn(1:nc * npv, 1:nc * npv, imt, ib) = v(1:nc * npv, 1:nc * npv)
         nfound(imt, ib) = nfound(imt, ib) + 1
@@ -434,7 +433,7 @@ contains
       if (nfound(1, ib) /= 1 .or. (bt(ib) == 1 .and. nfound(2, ib) /= 1)) then
         write (unit, '(a,4i3,a,2i3)') ' potential file: block j s t l1 =', bj(ib), bs(ib), bt(ib), bl(1, ib), &
           ' found (np, pp/nn) times:', nfound(:, ib)
-        stop 1
+        error stop 1
       end if
     end do
     write (unit, '(a,a,a,i4,a)') ' potential file ', trim(fname), ' read (', nb, ' blocks)'

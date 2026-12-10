@@ -19,6 +19,7 @@ module sysutil
   end interface
 contains
 
+  !> Process id of the running program.
   integer function process_id()
     process_id = int(c_getpid())
   end function process_id
@@ -28,7 +29,7 @@ contains
     character(*), intent(in) :: from, to
     if (c_rename(trim(from)//c_null_char, trim(to)//c_null_char) /= 0) then
       write (*, '(4a)') ' rename_file: cannot rename ', trim(from), ' to ', trim(to)
-      stop 1
+      error stop 1
     end if
   end subroutine rename_file
 end module sysutil

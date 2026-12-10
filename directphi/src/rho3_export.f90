@@ -79,7 +79,8 @@ program rho3_export
     cd(b4(1))%used = .true.; cd(b4(2))%used = .true.
   end do
   close (u)
-  write (*, '(a,i2,a,i2,a,a,a,i2,a,i2,a,i3,a,i4,a,i5,a)') ' A =', hd(3), ', J = ', hd(5), '/2', '+-'(hd(6) + 1:hd(6) + 1), ', T = ', &
+  write (*, '(a,i2,a,i2,a,a,a,i2,a,i2,a,i3,a,i4,a,i5,a)') ' A =', hd(3), ', J = ', hd(5), '/2', &
+    '+-'(hd(6) + 1:hd(6) + 1), ', T = ', &
     hd(7), '/2, MT = ', hd(8), '/2, N <=', ntot, ';', count(cd%used), ' three-nucleon channels,', nblk, ' blocks'
   ! ---- natural states?
   nat = trim(mode) == 'nat'
@@ -144,7 +145,8 @@ program rho3_export
         ! expansion in jj states, with the transformation undone where a file exists
         nm = ntot; if (mod(ntot, 2) /= c%par) nm = ntot - 1
         fn = 'none'
-        if (trim(pre((twoT + 1) / 2)) /= 'none') write (fn, '(a,a,i0,a,a)') trim(pre((twoT + 1) / 2)), '_J', c%twoJ, 'pm'(c%par + 1:c%par + 1), '.bin'
+        if (trim(pre((twoT + 1) / 2)) /= 'none') write (fn, '(a,a,i0,a,a)') trim(pre((twoT + 1) / 2)), '_J', c%twoJ, &
+          'pm'(c%par + 1:c%par + 1), '.bin'
         inquire (file=trim(fn), exist=ex)
         if (ex) then
           open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
@@ -193,7 +195,8 @@ program rho3_export
         deallocate (g)
         call a3_free_chan(ch)
         call system_clock(c1)
-        write (*, '(a,i3,a,a,a,i1,a,i5,a,i5,a,i7,a,i3,a,i2,a,f7.1,a)') '   J = ', c%twoJ, '/2', '+-'(c%par + 1:c%par + 1), ', T = ', &
+        write (*, '(a,i3,a,a,a,i1,a,i5,a,i5,a,i7,a,i3,a,i2,a,f7.1,a)') '   J = ', c%twoJ, '/2', &
+          '+-'(c%par + 1:c%par + 1), ', T = ', &
           c%twoT, '/2:', c%d, ' states,', c%nst, ' written,', c%dj, ' jj states, N <=', c%nfull, ', transformed: ', c%isrg, &
           ' (', real(c1 - c0, dp) / rate, ' s)'
       end associate
@@ -250,7 +253,8 @@ program rho3_export
   write (*, '(a,f16.12)') ' trace of the density written (all MT_a):', x
   if (nat) write (*, '(a,es9.2)') ' largest element off the diagonal:', dev
   call system_clock(c1)
-  write (*, '(a,a,a,a,a,f8.1,a)') ' wrote ', trim(fout) // '_states.bin', ', ', trim(fout) // '_rho3.bin', ' (', real(c1 - c0, dp) / rate, ' s)'
+  write (*, '(a,a,a,a,a,f8.1,a)') ' wrote ', trim(fout) // '_states.bin', ', ', trim(fout) // '_rho3.bin', ' (', &
+    real(c1 - c0, dp) / rate, ' s)'
   if (trim(frq) /= 'none') then
     if (.not. nat) error stop 'rho3_export: the density at q is written between natural states only (MODE = nat)'
     call export_q()

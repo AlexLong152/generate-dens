@@ -127,7 +127,7 @@ contains
     call default_folders()
     if (trim(cfg%route) /= 'classic' .and. trim(cfg%route) /= 'inductive') then
       write (*, '(a,a)') ' constructPhi: route is classic or inductive, not ', trim(cfg%route)
-      stop 1
+      error stop 1
     end if
     Phi%route = cfg%route
     call kinematics(energy, angle, Phi%omega, Phi%theta_rad, Phi%q)
@@ -155,7 +155,7 @@ contains
     call wf_read(wffile, Phi%wf, ios, 99, 99, 99, 99, nfile)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructPhi: cannot open the wave-function file ', trim(wffile)
-      stop 1
+      error stop 1
     end if
     call wf_channels(Phi%wf, cfg%jdens, cfg%pauli_forbidden_pairs)
     Phi%np3 = np3a + np3b
@@ -178,7 +178,8 @@ contains
           if (ish > 1 .and. sum(Phi%q**2) == 0.0_dp) then
             Phi%phi(:, :, :, :, :, ish, ip3) = Phi%phi(:, :, :, :, :, 1, ip3)
           else
-            call phi_shell_successor(Phi%wf, sc, Phi%nang, Phi%dir, Phi%p3(ip3), (ish - 1) * Phi%q / 3.0_dp, Phi%phi(:, :, :, :, :, ish, ip3))
+            call phi_shell_successor(Phi%wf, sc, Phi%nang, Phi%dir, Phi%p3(ip3), (ish - 1) * Phi%q / 3.0_dp, &
+              Phi%phi(:, :, :, :, :, ish, ip3))
           end if
         end do
       end do
@@ -196,7 +197,8 @@ contains
       end do
     end if
     deallocate (Phi%wf%psi, Phi%wf%ps, Phi%wf%y2)        ! the wave function itself is not needed any more
-    if (cfg%verbose) write (*, '(a,a,a,a,a,f7.1,a,i0,a,i0,a,i0,a,i0,a)') ' constructPhi: ', trim(nuc), ' (', trim(cfg%route), ') computed in', &
+    if (cfg%verbose) write (*, '(a,a,a,a,a,f7.1,a,i0,a,i0,a,i0,a,i0,a)') ' constructPhi: ', trim(nuc), ' (', &
+      trim(cfg%route), ') computed in', &
       omp_get_wtime() - t0, ' s  (alpha_2 ', Phi%wf%na2, ', p12 ', Phi%wf%np, ', p3 ', Phi%np3, ', directions ', Phi%nang, ')'
     if (dosave) then
       call phi_write(tag, Phi)
@@ -205,6 +207,7 @@ contains
     end if
   end subroutine constructPhi
 
+  !> Writes Phi with its meshes and kinematics to STORE/phi/Phi_<tag>_<date and time>.bin (through a .part file).
   subroutine phi_write(tag, Phi)
     character(len=*), intent(in) :: tag
     type(phi_t), intent(inout) :: Phi
@@ -253,7 +256,8 @@ contains
     if (fsize /= need) then
       close (u); return
     end if
-    allocate (Phi%wf%pg(Phi%wf%np), Phi%wf%wpg(Phi%wf%np), Phi%p3(Phi%np3), Phi%w3(Phi%np3), Phi%dir(3, Phi%nang), Phi%wang(Phi%nang))
+    allocate (Phi%wf%pg(Phi%wf%np), Phi%wf%wpg(Phi%wf%np), Phi%p3(Phi%np3), Phi%w3(Phi%np3), Phi%dir(3, Phi%nang), &
+      Phi%wang(Phi%nang))
     allocate (Phi%wf%c2l(nc2), Phi%wf%c2s(nc2), Phi%wf%c2j(nc2), Phi%wf%c2t(nc2), Phi%wf%a2c(Phi%wf%na2), Phi%wf%a2m(Phi%wf%na2), &
               Phi%wf%a2mt(Phi%wf%na2))
     read (u) Phi%wf%pg, Phi%wf%wpg, Phi%p3, Phi%w3, Phi%dir, Phi%wang
@@ -296,7 +300,7 @@ contains
     if (present(save)) dosave = save
     if (nbody /= 1 .and. nbody /= 2) then
       write (*, '(a)') ' constructRho: nbody = 1 and nbody = 2 only (A = 3)'
-      stop 1
+      error stop 1
     end if
     call default_folders()
     call kinematics(energy, angle, omega, theta_rad, q)
@@ -304,7 +308,7 @@ contains
       if (Phi%Z /= Z .or. Phi%N /= N .or. abs(Phi%energy - energy) > 5.0e-4_dp .or. abs(Phi%angle - angle) > 5.0e-4_dp &
           .or. trim(Phi%route) /= trim(cfg%route)) then
         write (*, '(a)') ' constructRho: Phi was constructed for other arguments or by the other route'
-        stop 1
+        error stop 1
       end if
       nleb = Phi%nleb; nth = Phi%nth; nph = Phi%nph
     else
@@ -317,7 +321,8 @@ contains
     if (cfg%lookup) call find_newest(trim(cfg%store)//'/rho', trim(stem)//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
       call rho_read(fn, rho, ok)
-      if (ok .and. rho%nbody == nbody .and. abs(rho%omega - omega) < 1.0e-9_dp .and. abs(rho%theta_rad - theta_rad) < 1.0e-9_dp) then
+      if (ok .and. rho%nbody == nbody .and. abs(rho%omega - omega) < 1.0e-9_dp &
+        .and. abs(rho%theta_rad - theta_rad) < 1.0e-9_dp) then
         rho%file = fn; rho%loaded = .true.
         if (cfg%verbose) write (*, '(a,a)') ' constructRho: read ', trim(fn)
         return
@@ -331,7 +336,8 @@ contains
     rho%energy = energy; rho%angle = angle; rho%omega = Phi%omega; rho%theta_rad = Phi%theta_rad; rho%q = Phi%q
     rho%np = Phi%wf%np; rho%na2 = Phi%wf%na2; rho%nc2 = Phi%wf%nc2
     rho%p12 = Phi%wf%pg; rho%w12 = Phi%wf%wpg
-    rho%l12 = Phi%wf%c2l(1:rho%nc2); rho%s12 = Phi%wf%c2s(1:rho%nc2); rho%j12 = Phi%wf%c2j(1:rho%nc2); rho%t12 = Phi%wf%c2t(1:rho%nc2)
+    rho%l12 = Phi%wf%c2l(1:rho%nc2); rho%s12 = Phi%wf%c2s(1:rho%nc2); rho%j12 = Phi%wf%c2j(1:rho%nc2)
+    rho%t12 = Phi%wf%c2t(1:rho%nc2)
     rho%chan = Phi%wf%a2c; rho%twom12 = Phi%wf%a2m; rho%twomt12 = Phi%wf%a2mt
     if (nbody == 1) then
       allocate (sphk(-1:1, Phi%nang))
@@ -348,7 +354,8 @@ contains
       rho%r2 = 0.0_dp
       do ip3 = 1, Phi%np3
         wsh = Phi%w3(ip3) * Phi%p3(ip3)**2
-        call rho2_shell(Phi%wf, Phi%nang, Phi%wang, wsh, Phi%phi(:, :, :, :, :, 1, ip3), Phi%phi(:, :, :, :, :, 2, ip3), rho%r2, av, bv)
+        call rho2_shell(Phi%wf, Phi%nang, Phi%wang, wsh, Phi%phi(:, :, :, :, :, 1, ip3), &
+          Phi%phi(:, :, :, :, :, 2, ip3), rho%r2, av, bv)
       end do
     end if
     if (cfg%verbose) write (*, '(a,i0,a,f7.1,a)') ' constructRho: n = ', nbody, ' computed in', omp_get_wtime() - t0, ' s'
@@ -359,6 +366,7 @@ contains
     end if
   end subroutine constructRho
 
+  !> Writes a density with its meshes, quantum numbers and kinematics to STORE/rho/<stem>_<date and time>.bin.
   subroutine rho_write(stem, rho)
     character(len=*), intent(in) :: stem
     type(rho_t), intent(inout) :: rho
@@ -386,6 +394,7 @@ contains
     if (cfg%verbose) write (*, '(a,a)') ' constructRho: saved ', trim(fn)
   end subroutine rho_write
 
+  !> Reads a density written by rho_write; ok = .false. if the file is missing or incomplete.
   subroutine rho_read(fn, rho, ok)
     character(len=*), intent(in) :: fn
     type(rho_t), intent(inout) :: rho
@@ -425,6 +434,8 @@ contains
     q = omega * [-sin(theta_rad), 0.0_dp, 1.0_dp - cos(theta_rad)]
   end subroutine kinematics
 
+  !> Angular mesh for the momentum transfer q: the product mesh (nth, nph) or the Lebedev order of the options if
+  !> given, otherwise the coarse Lebedev order up to |q| = qmax_coarse and the fine one above.
   subroutine choose_mesh(q, nleb, nth, nph)
     real(dp), intent(in) :: q(3)
     integer, intent(out) :: nleb, nth, nph
@@ -440,6 +451,7 @@ contains
     end if
   end subroutine choose_mesh
 
+  !> Name of the nucleus with Z protons and N neutrons (3He or 3H); stops for any other.
   subroutine nucleus_name(Z, N, nuc)
     integer, intent(in) :: Z, N
     character(len=*), intent(out) :: nuc
@@ -449,7 +461,7 @@ contains
       nuc = '3H'
     else
       write (*, '(a,i0,a,i0,a)') ' no wave function for Z = ', Z, ', N = ', N, '; available: (2, 1) = 3He, (1, 2) = 3H'
-      stop 1
+      error stop 1
     end if
   end subroutine nucleus_name
 
@@ -476,6 +488,7 @@ contains
     end if
   end function make_tag
 
+  !> Date and time as yyyymmddThhmmss, for the names of the stored files.
   function stamp() result(s)
     character(len=15) :: s
     integer :: v(8)

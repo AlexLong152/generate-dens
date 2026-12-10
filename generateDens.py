@@ -144,6 +144,7 @@ def read_env():
 
 
 def write_env(s):
+    """Writes the settings to local.env, the known keys in a fixed order."""
     order = ('SETUP_HOST', 'FC', 'PYTHON', 'OBDIR', 'OBLIB', 'LAPACK_LIB', 'BLAS_LIB', 'MANTLE', 'DENSITIES_ROOT',
              'PHI_DIR', 'DENSITY_DIR', 'THREADS', 'NN_POTENTIAL_FINE', 'NN_POTENTIAL_FADDEEV')
     keys = [k for k in order if k in s] + sorted(k for k in s if k not in order)
@@ -155,15 +156,18 @@ def write_env(s):
 
 
 def have_setup(s):
+    """True if local.env was written on this computer."""
     return s.get('SETUP_HOST') == platform.node()
 
 
 def target(s, key, nuc):
+    """Folder of the setting key (PHI_DIR, DENSITY_DIR) for the nucleus, as an absolute path."""
     p = s.get(key, TARGETS[key]).replace('{nucName}', nuc)
     return os.path.normpath(p if os.path.isabs(p) else os.path.join(ROOT, p))
 
 
 def run_env(s):
+    """Environment of the programs: number of threads and the paths of the settings."""
     e = dict(os.environ)
     e['OMP_NUM_THREADS'] = str(s.get('THREADS', '1'))
     for k in ('MANTLE', 'DENSITIES_ROOT', 'PYTHON'):
@@ -221,6 +225,7 @@ end program t
 
 
 def find_compiler(prefer):
+    """The gfortran compilers that compile with OpenMP, as (command, version); the preferred one and $FC first."""
     found = []
     for c in [prefer, os.environ.get('FC'), 'gfortran'] + ['gfortran-%d' % v for v in range(15, 9, -1)]:
         if c and c not in [f[0] for f in found] and shutil.which(c):
@@ -233,6 +238,7 @@ def find_compiler(prefer):
 
 
 def python_modules(py):
+    """Which of the Python modules needed can be imported by the interpreter py; None if py does not run."""
     code = ('import importlib, sys\nfor m in %r:\n    try:\n        importlib.import_module(m); print(m, "ok")\n'
             '    except Exception as e:\n        print(m, "MISSING")\n' % (MODULES,))
     rc, o = out_of([py, '-c', code])
@@ -256,6 +262,7 @@ def hdf5_state(py):
 
 
 def openblas64(py):
+    """Folder and file of the 64-bit OpenBLAS that numpy brings along; (None, None) if there is none."""
     rc, o = out_of([py, '-c', 'import numpy, os, glob; d = os.path.dirname(numpy.__file__) + ".libs"; '
                     'l = sorted(glob.glob(os.path.join(d, "libscipy_openblas64_*.so"))); print(d); print(l[0] if l else "")'])
     lines = o.splitlines() if rc == 0 else []
@@ -263,6 +270,7 @@ def openblas64(py):
 
 
 def find_lapack(fc):
+    """Link flags of a LAPACK and BLAS that the compiler fc can link; (None, None) if none is found."""
     for lap, blas in (('-llapack', '-lblas'), ('-lopenblas', ''), ('-lflexiblas', '')):
         if links(fc, LAPACK_TEST, [x for x in (lap, blas) if x]):
             return lap, blas
@@ -270,10 +278,12 @@ def find_lapack(fc):
 
 
 def is_mantle(p):
+    """True if p is a DensityScattering folder."""
     return bool(p) and all(os.path.isfile(os.path.join(p, f)) for f in MANTLE_FILES)
 
 
 def find_mantle(prefer):
+    """Folder of DensityScattering: the preferred one, $MANTLE, next to this repository, or in the home folder."""
     for p in (prefer, os.environ.get('MANTLE'), os.path.join(ROOT, '..', 'DensityScattering'),
               os.path.expanduser('~/DensityScattering')):
         if is_mantle(p):
@@ -282,6 +292,7 @@ def find_mantle(prefer):
 
 
 def find_densities(prefer):
+    """Folder that holds the downloaded densities-<nucleus> folders."""
     for p in (prefer, os.environ.get('DENSITIES_ROOT'), os.path.dirname(ROOT)):
         if p and any(os.path.isdir(os.path.join(p, 'densities-' + n)) for n in NUCLEI):
             return os.path.abspath(p)
@@ -289,6 +300,7 @@ def find_densities(prefer):
 
 
 def cores():
+    """Number of physical cores."""
     rc, o = out_of(['lscpu', '-p=Core,Socket'])
     phys = len({line for line in o.splitlines() if line and not line.startswith('#')}) if rc == 0 else 0
     return phys or os.cpu_count() or 1
@@ -316,6 +328,7 @@ def make_venv():
 
 
 def ask(question, default, yes, check=None):
+    """Asks for a setting (Enter or yes takes the default) until check accepts the answer; '' if none is usable."""
     while True:
         if yes:
             ans = ''
@@ -337,6 +350,7 @@ def ask(question, default, yes, check=None):
 
 
 def setup(yes=False):
+    """Looks for compiler, libraries, Python modules and folders, asks where there is a choice, writes local.env."""
     old = read_env()
     s = dict(old)
     yes = yes or not sys.stdin.isatty()
@@ -358,6 +372,7 @@ def setup(yes=False):
     s['PYTHON'] = ask('Interpreter for the scripts of the codes', default, yes, lambda p: python_modules(p) is not None) or default
 
     def check():
+        """Reports the Python modules and the 64-bit OpenBLAS of the chosen interpreter."""
         mods = python_modules(s['PYTHON']) or {}
         missing = [m for m in MODULES if not mods.get(m)]
         print('  modules: %s' % ('all found (%s)' % ', '.join(MODULES) if not missing else 'MISSING ' + ', '.join(missing)))
@@ -488,11 +503,13 @@ def build(s, folders, clean):
 
 
 def built(folder):
+    """True if every program of the folder exists."""
     progs = [b[2] for b in BUILD if b[0] == folder][0]
     return all(os.access(os.path.join(ROOT, folder, p), os.X_OK) for p in progs)
 
 
 def need_built(*folders):
+    """Stops with the build command if a folder is not built."""
     miss = [f for f in folders if not built(f)]
     if miss:
         sys.exit('Not built: %s.  Run: python3 generateDens.py build %s' % (', '.join(miss), ' '.join(miss)))
@@ -520,6 +537,7 @@ def step(name, cmd, cwd, log, outputs, env, force=False):
 
 
 def rel(p):
+    """Path relative to the repository if it lies inside."""
     return os.path.relpath(p, ROOT) if p.startswith(ROOT + os.sep) else p
 
 
@@ -536,6 +554,7 @@ def place(src, dst):
 
 
 def sha256(path):
+    """sha256 of a file."""
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         for block in iter(lambda: f.read(1 << 22), b''):
@@ -549,12 +568,14 @@ def manifest(folder, pattern='*.bin'):
 
 
 def revision():
+    """Revision of the repository and whether tracked files are modified."""
     rc, o = out_of(['git', '-C', ROOT, 'rev-parse', '--short=12', 'HEAD'])
     rc2, o2 = out_of(['git', '-C', ROOT, 'status', '--porcelain', '--untracked-files=no'])
     return (o if rc == 0 else 'unknown'), bool(rc2 == 0 and o2)
 
 
 def provenance(s):
+    """Date, computer, threads, compiler, revision and command, for the records of the output files."""
     rev, modified = revision()
     rc, fcv = out_of([s.get('FC', 'gfortran'), '-dumpfullversion'])
     return dict(created=time.strftime('%Y-%m-%dT%H:%M:%S%z'), host=platform.node(), threads=int(s.get('THREADS', 1)),
@@ -588,6 +609,7 @@ def use_python(s):
 
 
 def confirm(question, yes):
+    """Yes/no question; yes answers it, and without a terminal the answer is no."""
     if yes:
         print(question + ' [y/n] y')
         return True
@@ -626,6 +648,7 @@ def write_record(path, par, res, prov, files, texts, tables=None):
 
 
 def plain(v):
+    """A value read from HDF5 as a Python value."""
     import numpy as np
     if isinstance(v, bytes):
         return v.decode()
@@ -665,15 +688,18 @@ def extract(rec, name, dst):
 
 
 def records(s, nuc):
+    """The stored Phi of the nucleus in its Phi folder."""
     out = [read_record(p) for p in sorted(glob.glob(os.path.join(target(s, 'PHI_DIR', nuc), 'phi-*.h5')))]
     return [r for r in out if r and r['parameters'].get('nucleus') == nuc]
 
 
 def stem_of(rec):
+    """Name of a stored Phi without 'phi-' and '.h5': the label of the files derived from it."""
     return os.path.basename(rec['path'])[len('phi-'):-len('.h5')]
 
 
 def density_info(rec, quantity, **kin):
+    """Record of a density file: quantity, Phi file and its checksums, date, revision, kinematics."""
     rev, modified = revision()
     d = dict(format='generate-dens density', quantity=quantity, phi_file=os.path.basename(rec['path']),
              created=time.strftime('%Y-%m-%dT%H:%M:%S%z'), code_revision=rev, code_modified_since_revision=modified)
@@ -695,10 +721,12 @@ def describe(path, info):
 
 
 def show(path):
+    """Prints the record of a Phi file or a density file."""
     if not os.path.isfile(path):
         sys.exit('No such file: %s' % path)
 
     def table(title, d):
+        """Prints a dictionary as an indented table."""
         print(title)
         for k, v in d.items():
             if isinstance(v, dict):
@@ -730,6 +758,7 @@ def show(path):
 
 
 def list_records(s, nuclei):
+    """Prints one line for each stored Phi of the nuclei."""
     print('%-5s %-6s %-6s %-14s %-16s %-17s %s' % ('', 'N_max', 'omega', 'E (MeV)', 'potential', 'created', 'file'))
     n = 0
     for nuc in nuclei:
@@ -867,6 +896,7 @@ def oscillator_inputs(s, env, om, user, label):
 
 
 def oscillator_namelists(nuc, w, pre, nt, omega, inp):
+    """Writes the namelists of phi3_solve and phi3_dens (solve, dens12, dens3) into the folder w."""
     n = NUCLEI[nuc]
     # wcoul: share of the proton pairs among the pairs with isospin 1 (T = 0)
     common = ("ma=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%s, wcoul=0.3333333333333333,\n fpot='%s',\n srg1='%s',\n"
@@ -885,6 +915,7 @@ def oscillator_namelists(nuc, w, pre, nt, omega, inp):
 
 
 def found(pattern, text, cast=float, last=True):
+    """The last (or first) match of the pattern in the text, converted with cast; None if there is none."""
     m = re.findall(pattern, text)
     if not m:
         return None
@@ -986,6 +1017,8 @@ def templates(s, nuc):
 
 
 def oscillator_density(s, a, rec):
+    """4He, 6Li: moments of rho_n(q) from the stored Phi_3 and, for n = 2, the density files with the SRG
+    transformation undone (directphi/run_rho2.sh)."""
     need_built('srg', 'hobasis', 'directphi')
     env, d = run_env(s), os.path.join(ROOT, 'directphi')
     p = rec['parameters']
@@ -1137,6 +1170,8 @@ def faddeev_phi(s, a):
 
 
 def faddeev_density(s, a, rec):
+    """3H, 3He: rho_1 and rho_2 at each kinematic point from the stored wave function (construct), written as
+    density files."""
     nuc, p = a.nucleus, rec['parameters']
     if a.energy is None or not a.angles:
         sys.exit('The densities of %s are made per kinematic point: --energy E --angles THETA [THETA ...]' % nuc)
@@ -1167,10 +1202,12 @@ SOLVERS = {'faddeev': (faddeev_phi, faddeev_density), 'oscillator': (oscillator_
 
 
 def make_phi(s, a):
+    """Phi of the nucleus with the solver of its line in NUCLEI."""
     return SOLVERS[NUCLEI[a.nucleus]['solver']][0](s, a)
 
 
 def cmd_phi(s, a):
+    """Command phi: for the oscillator nuclei N_max is proposed if it is not given."""
     if oscillator(a.nucleus) and a.Nmax is None:
         if not offer_phi(s, a, None):
             sys.exit(2)
@@ -1178,6 +1215,8 @@ def cmd_phi(s, a):
 
 
 def cmd_density(s, a):
+    """Command density: picks the stored Phi that fits the options (or makes it after a question) and calls the
+    density step of the solver."""
     nuc = a.nucleus
     if a.phi:
         rec = read_record(a.phi)
@@ -1242,6 +1281,7 @@ class Omega(argparse.Action):
 
 
 def main():
+    """Command line: setup, status, build, phi, density, list, show."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd')
     p = sub.add_parser('setup', help='set-up of this computer')

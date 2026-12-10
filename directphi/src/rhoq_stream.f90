@@ -228,6 +228,8 @@ contains
       ff(iq) = f * exp(-y)
     end do
   contains
+    !> Angular factor of the product of two spherical harmonics:
+    !> (-1)^lk sqrt((2 lp + 1)(2 lk + 1) / (4 pi)) <lp 0 lk 0|l0 0>.
     real(dp) function redy3(lp, lk, l0) result(yy)
       integer, intent(in) :: lp, lk, l0
       yy = phase(lk) * sqrt((2 * lp + 1) * (2 * lk + 1) / (4.0_dp * pi)) * cgc(2 * lp, 0, 2 * lk, 0, 2 * l0, 0)

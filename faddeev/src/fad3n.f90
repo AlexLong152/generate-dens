@@ -147,7 +147,8 @@ program fad3n
   do k = 1, fset%nch
     a = fset%ch_ss(k)
     do i = 1, nq
-      psi(:, i, k) = p**fset%l(a) * q(i)**fset%lam(a) / ((1.0_dp + p**2)**(2 + fset%l(a) / 2) * (1.0_dp + q(i)**2)**(2 + fset%lam(a) / 2))
+      psi(:, i, k) = p**fset%l(a) * q(i)**fset%lam(a) / ((1.0_dp + p**2)**(2 + fset%l(a) / 2) &
+        * (1.0_dp + q(i)**2)**(2 + fset%lam(a) / 2))
     end do
   end do
   write (*, '(a)') ' energy search:   E (MeV)            eta          Arnoldi steps   residual    time (s)'
@@ -324,7 +325,8 @@ program fad3n
         end do; end do; end do
       end do
       write (*, '(a,i5,a)') ' antisymmetry in three dimensions (', check3d, ' random momentum sets, all spin-isospin components):'
-      write (*, '(a,es10.3,a,es10.3,a,es10.3)') '   max |Psi(perm) -+ Psi| =', dmax, ',  max |Psi| =', amax, ',  ratio =', dmax / amax
+      write (*, '(a,es10.3,a,es10.3,a,es10.3)') '   max |Psi(perm) -+ Psi| =', dmax, ',  max |Psi| =', amax, &
+        ',  ratio =', dmax / amax
     end if
     if (check_p) then
       call perm_setup(poo, oset, npo, po, nqo, qo, oset, npo, po, nqo, qo, nxo, interp_mode)
@@ -370,6 +372,7 @@ contains
     end do
   end function chq
 
+  !> Largest eigenvalue eta of the Faddeev kernel at the energy e (t matrix, then Arnoldi iteration); prints one line.
   subroutine eta_of_e(e, etav)
     real(dp), intent(in) :: e
     real(dp), intent(out) :: etav

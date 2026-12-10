@@ -56,7 +56,8 @@ program a3_srg_t
   write (*, '(a,f7.2,a,i3,a,i2,a,a,a,i1,a,f6.3,a)') ' omega =', omega, ' MeV, N <=', nmax, ', J = ', twoJ, '/2', &
     '+-'(par + 1:par + 1), ', T = ', twoT, '/2, lambda =', lambda, ' fm^-1'
   write (*, '(a,a)') ' NN potential ', trim(fpot)
-  write (*, '(a,i6,a,i6,a,i3,a,es9.2)') ' dimension', d, ' (', dl, ' with N <=', nlow, '), antisymmetriser max |e(e-1)| =', a3_maxdev
+  write (*, '(a,i6,a,i6,a,i3,a,es9.2)') ' dimension', d, ' (', dl, ' with N <=', nlow, &
+    '), antisymmetriser max |e(e-1)| =', a3_maxdev
   allocate (tm(d, d), vm(d, d), h(d, d), w(d))
   call a3_pair_matrix(ch, opt, tm); call a3_pair_matrix(ch, opv, vm)
   vm = 3.0_dp * vm
@@ -85,7 +86,9 @@ program a3_srg_t
   else
     call srg_evolve_dp(d, te, x, uu, sfin, tol, nstep, nrej)
   end if
-  call system_clock(c1); write (*, '(a,i6,a,i4,a,f9.1,a)') ' flow (' // trim(meth) // '):', nstep, ' steps,', nrej, ' rejected,', real(c1 - c0, dp) / rate, ' s'
+  call system_clock(c1)
+  write (*, '(a,i6,a,i4,a,f9.1,a)') ' flow (' // trim(meth) // '):', nstep, ' steps,', nrej, ' rejected,', &
+    real(c1 - c0, dp) / rate, ' s'
   do i = 1, d
     x(i, i) = x(i, i) + te(i)
   end do

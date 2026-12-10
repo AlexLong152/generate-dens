@@ -4,6 +4,7 @@ import numpy as np
 
 
 def read_rhoq(fn):
+    """Reads a file of the moments of rho_n(q) (phi3_dens, rho3_export): header, channels, blocks of coefficients."""
     f = open(fn, "rb")
     h = np.fromfile(f, "<i4", 11)
     assert h[0] in (27183, 27184)          # 27184: between the natural states of rho3_export (d = number of states)
@@ -22,6 +23,7 @@ def read_rhoq(fn):
 
 
 def evaluate(r, key, q):
+    """The block key at the momentum transfer q: exp(-y) s^L sum_p c_p y^p with s = q scale, y = s^2 / 4."""
     c = r["blocks"][key]
     s = q * r["scale"]; y = s * s / 4
     return np.exp(-y) * s ** key[3] * sum(c[:, :, p] * y ** p for p in range(c.shape[2]))

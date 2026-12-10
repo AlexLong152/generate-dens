@@ -5,12 +5,14 @@
 ifeq ($(origin FC),default)
 FC = gfortran
 endif
-FFLAGS  = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
+FFLAGS  = -O2 -march=native -fopenmp -std=f2018 -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
 DENS    = ../dens/build
 LIB     = $(DENS)/kinds.o $(DENS)/sysutil.o $(DENS)/precision.o $(DENS)/clebsch.o $(DENS)/LebedevLaikov.o $(DENS)/quadrature.o $(DENS)/angmom.o $(DENS)/sphere_quad.o $(DENS)/angmom_mantle.o $(DENS)/phi_rho.o $(DENS)/successor.o
 OBJ     = build/construct.o build/main.o
 # top folder of the repository: default place of the wave functions, run/output (preprocessor symbol GENDENS_ROOT)
-ROOTDEF = -cpp -DGENDENS_ROOT="'$(realpath ..)'"
+# The preprocessor puts the path of the repository into a source line, which may then exceed the 132 columns of the
+# standard: the limit is lifted for the files compiled with ROOTDEF only.
+ROOTDEF = -cpp -ffree-line-length-none -DGENDENS_ROOT="'$(realpath ..)'"
 
 construct: lib $(OBJ)
 	$(FC) $(FFLAGS) -o $@ $(OBJ) $(LIB)

@@ -76,14 +76,14 @@ contains
 
     if (mode < 0 .or. mode > 2) then
       write (*, '(a)') ' succ_setup: mode 0, 1 or 2'
-      stop 1
+      error stop 1
     end if
     call angmom_init()
     sc%mode = mode; sc%nomega = nomega; sc%nch = wf%nch
     sc%lmax12 = max(maxval(wf%cl(1:wf%nch)), maxval(wf%c2l(1:wf%nc2))); sc%lammax = maxval(wf%clam(1:wf%nch))
     if (max(sc%lmax12, sc%lammax) > lmax_y) then
       write (*, '(a)') ' succ_setup: orbital angular momentum above lmax_y of angmom'
-      stop 1
+      error stop 1
     end if
 
     ! ---- pair channels of the wave function and the pair states beta = (channel, 2 m12, 2 mt12)
@@ -169,7 +169,8 @@ contains
     sc%ne = 0
     do ja = 1, wf%na2
       ic = wf%a2c(ja)
-      call pair_entries(wf%c2l(ic), wf%c2s(ic), wf%c2j(ic), wf%c2t(ic), wf%a2m(ja), wf%a2mt(ja), ja, sc%ne, tb, tma, tmb, tta, ttb, &
+      call pair_entries(wf%c2l(ic), wf%c2s(ic), wf%c2j(ic), wf%c2t(ic), wf%a2m(ja), wf%a2mt(ja), ja, sc%ne, tb, tma, &
+        tmb, tta, ttb, &
                         tl, tml, tco)
     end do
     sc%ea = tb(1:sc%ne); sc%ema = tma(1:sc%ne); sc%emb = tmb(1:sc%ne); sc%eta = tta(1:sc%ne); sc%etb = ttb(1:sc%ne)
@@ -238,7 +239,8 @@ contains
     integer :: jang, ip, k, ipl, iql, i, j, iM, e, jms
 
     !$omp parallel do schedule(dynamic, 1) &
-    !$omp   private(jang, ip, k, pv, rel, p12v, k3v, a, b, c12, f12, c3, f3, hp, hq, wp, wq, w, u, y12, y3, F, X, c, ipl, iql, i, j, iM, e, jms)
+    !$omp   private(jang, ip, k, pv, rel, p12v, k3v, a, b, c12, f12, c3, f3, hp, hq, wp, wq, w, u, y12, y3, F, X, c, &
+    !$omp   ipl, iql, i, j, iM, e, jms)
     do jang = 1, nang
       th(:, :, jang, :, :) = (0.0_dp, 0.0_dp)
       pv = r3 * adir(:, jang) + shift
@@ -293,8 +295,10 @@ contains
             X = (0.0_dp, 0.0_dp)
             do e = 1, sc%nd
               c = sc%dco(e) * y12(sc%dl(e), sc%dml(e))
-              X(sc%dma(e), sc%dmb(e), 1, sc%dta(e), sc%dtb(e)) = X(sc%dma(e), sc%dmb(e), 1, sc%dta(e), sc%dtb(e)) + c * F(sc%db(e), 1)
-              X(sc%dma(e), sc%dmb(e), 2, sc%dta(e), sc%dtb(e)) = X(sc%dma(e), sc%dmb(e), 2, sc%dta(e), sc%dtb(e)) + c * F(sc%db(e), 2)
+              X(sc%dma(e), sc%dmb(e), 1, sc%dta(e), sc%dtb(e)) = X(sc%dma(e), sc%dmb(e), 1, sc%dta(e), sc%dtb(e)) &
+                + c * F(sc%db(e), 1)
+              X(sc%dma(e), sc%dmb(e), 2, sc%dta(e), sc%dtb(e)) = X(sc%dma(e), sc%dmb(e), 2, sc%dta(e), sc%dtb(e)) &
+                + c * F(sc%db(e), 2)
             end do
             ! partial waves of the active pair
             select case (sc%mode)

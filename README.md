@@ -437,13 +437,19 @@ python3 tests/run_tests.py
 runs in 20 s and needs no input files. It solves the Faddeev equation for the Malfliet–Tjon I-III and V potentials
 and for the Reid soft-core potential, computes the matrix of the three-nucleon force in the oscillator basis in
 two ways, and solves for Φ₃ of three, four and six nucleons bound by an oscillator force, for which the energy and
-the form factors of Φ₃, Φ₂ and Φ₁ are known in closed form. Each number is compared with the value this code gave
+the form factors of Φ₃, Φ₂ and Φ₁ are known in closed form. One test reads the sources instead (see below). Each
+number is compared with the value this code gave
 before (to the digits a change of compiler or thread number may move), with the published value where there is
 one [11], with the exact value, or with an identity (⟨H⟩ = E, both routes give one matrix). The exit status is the
 number of failed comparisons. The comparisons with the downloaded densities need those files and are in
 `VALIDATION.md`.
 
-The Fortran sources compile without warnings under `-Wall -Wextra -Wimplicit-interface`; `make -C faddeev debug`
+The Fortran sources are free-form Fortran 2018: modules with `implicit none`, explicit interfaces and `intent` for
+every argument, kinds by name, no GOTO, COMMON block, statement label or other construct of fixed-form Fortran.
+They compile without warnings under `-std=f2018 -Wall -Wextra -Wimplicit-interface`, which admits no extension of
+the language, and every module, procedure and Python function starts with a comment that says what it does. The
+test `sources` keeps this so. The exception is outside this repository: the two files that `construct/` compiles
+from DensityScattering are fixed-form Fortran with their own flags (`dens/Makefile`). `make -C faddeev debug`
 builds the Faddeev code with run-time checks.
 
 ## Settings

@@ -16,8 +16,8 @@ ifeq ($(origin FC),default)
 FC = gfortran
 endif
 WARN         = -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
-opt_FFLAGS   = -O2 -march=native -fopenmp -ffree-line-length-none $(WARN)
-debug_FFLAGS = -O0 -g -fopenmp -ffree-line-length-none $(WARN) -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow
+opt_FFLAGS   = -O2 -march=native -fopenmp -std=f2018 $(WARN)
+debug_FFLAGS = -O0 -g -fopenmp -std=f2018 $(WARN) -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow
 FFLAGS ?= $(opt_FFLAGS)
 LAPACK_LIB ?= -llapack
 BLAS_LIB ?= -lblas

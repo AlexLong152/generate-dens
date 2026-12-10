@@ -39,7 +39,8 @@ program rho2_from3
   integer :: u, hdr(11), i, c, nch, jd, qdir, lammax, zz, nn, nq, A, twoJ, twoT, twoMT, nb, ib, np3, ic, ncls
   integer :: hs(4), cb, ck, K3, L3, kk, twoTs, l, n, s, t, j, par, lam, n2, l2, twoI, nth, ith
   real(dp) :: q, energy, angle, omega, b, scale, e0, hd(4), sy, yy, t0, x, ff
-  integer, allocatable :: bl(:, :), pidx(:, :, :, :, :), tidx(:, :, :), pcl(:), prow(:), cl_j(:), cl_s(:), cl_par(:), cl_t(:), cl_n(:)
+  integer, allocatable :: bl(:, :), pidx(:, :, :, :, :), tidx(:, :, :), pcl(:), prow(:), cl_j(:), cl_s(:), cl_par(:), &
+    cl_t(:), cl_n(:)
   integer, allocatable :: tn(:), tl(:), tI(:)
   real(dp), allocatable :: cm(:, :, :), ut(:, :, :), r2(:, :, :, :, :, :), d(:)
   type rb
@@ -162,7 +163,8 @@ program rho2_from3
     if (ch(bl(1, ib))%twoT /= ch(bl(2, ib))%twoT) error stop 'rho2_from3: T_a'' /= T_a'
   end do
   close (u)
-  write (*, '(a,i6,a,f12.9,a,f8.5,a,f7.1,a)') ' rho3(q):', nb, ' blocks, q =', q, ' fm^-1, s = q scale =', sy, ' (', omp_get_wtime() - t0, ' s)'
+  write (*, '(a,i6,a,f12.9,a,f8.5,a,f7.1,a)') ' rho3(q):', nb, ' blocks, q =', q, ' fm^-1, s = q scale =', sy, ' (', &
+    omp_get_wtime() - t0, ' s)'
 
   ! ---- reduced matrix elements of U^lam between third states:  ut(it', it, lam)
   allocate (ut(ntst, ntst, 0:lammax)); ut = 0.0_dp
@@ -230,7 +232,8 @@ program rho2_from3
                 if (w9 == 0.0_dp) cycle
                 do L2a = abs(L3 - lm), min(L3 + lm, lmx), 2
                   if (.not. tri2(2 * K2a, 2 * L2a, 2 * kk)) cycle
-                  g = sqrt(real((2 * L3 + 1) * (2 * lm + 1), dp) / (4.0_dp * pi * (2 * L2a + 1))) * cgc(2 * L3, 0, 2 * lm, 0, 2 * L2a, 0)
+                  g = sqrt(real((2 * L3 + 1) * (2 * lm + 1), dp) / (4.0_dp * pi * (2 * L2a + 1))) &
+                    * cgc(2 * L3, 0, 2 * lm, 0, 2 * L2a, 0)
                   f = sqrt(real((2 * K2a + 1) * (2 * L2a + 1), dp)) * phase(K2a + L3 + kk) * g &
                       * sixj(2 * K2a, 2 * lm, 2 * K3, 2 * L3, 2 * kk, 2 * L2a) * w9 * real(qdir, dp)**L2a
                   if (f == 0.0_dp) cycle
@@ -262,6 +265,7 @@ program rho2_from3
 
 contains
 
+  !> Triangle condition for the integers a, bb, cc with a + bb + cc even.
   logical function tri2(a, bb, cc)
     integer, intent(in) :: a, bb, cc
     tri2 = cc >= abs(a - bb) .and. cc <= a + bb .and. mod(a + bb + cc, 2) == 0
@@ -273,6 +277,8 @@ contains
     w = phase(l1 - l2) / sqrt(real(2 * l3 + 1, dp)) * cgc(2 * l1, 0, 2 * l2, 0, 2 * l3, 0)
   end function threej0
 
+  !> Writes the two-nucleon density in the layout that rd_read of ../hobasis reads: header (after the non-zero blocks
+  !> are counted in a first pass), then each block (K, L, k) between two classes of pair states.
   subroutine write_rd()
     integer :: uo, ca, cc, K, L, k2, nbo, pass, ip1, ip2
     real(dp), allocatable :: m(:, :)
@@ -299,7 +305,8 @@ contains
             if (maxval(abs(m)) > 0.0_dp) then
               nbo = nbo + 1
               if (pass == 2) then
-                write (uo) cl_j(ca), cl_s(ca), cl_par(ca), cl_t(ca), cl_j(cc), cl_s(cc), cl_par(cc), cl_t(cc), K, L, k2, cl_t(ca) + 1, &
+                write (uo) cl_j(ca), cl_s(ca), cl_par(ca), cl_t(ca), cl_j(cc), cl_s(cc), cl_par(cc), cl_t(cc), K, L, &
+                  k2, cl_t(ca) + 1, &
                   cl_n(ca), cl_n(cc)
                 write (uo) m
               end if

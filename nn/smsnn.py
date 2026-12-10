@@ -167,6 +167,7 @@ class LongRange:
                                * mass_charged_pion**3) / (3.0 * cutoff_value**3)
 
         def S(a):
+            """Sum over the mass nodes."""
             return a.sum(axis=1)
 
         if chiral_order >= 1:
@@ -256,6 +257,7 @@ class LongRange:
         return 12.0 * self.cut
 
     def build_spline(self, n_spl=12000):
+        """Cubic splines of the 12 operator functions on n_spl points up to qmax."""
         qg = np.linspace(0.0, self.qmax(), n_spl)
         qg[0] = 1.0e-8                      # the port's expressions contain q^4/q^2; value at 0 by continuity
         F = self.ops(qg).reshape(n_spl, 12)
@@ -403,6 +405,7 @@ SPEC_L = "SPDFGHIKLMN"
 
 
 def block_name(j, s, t, ncoup, l1, l2):
+    """Spectroscopic name of a block, e.g. 3S1-3D1."""
     n = "%d%s%d" % (2 * s + 1, SPEC_L[l1], j)
     if ncoup == 2:
         n += "-%d%s%d" % (2 * s + 1, SPEC_L[l2], j)
@@ -448,6 +451,7 @@ YAML_NAME = {
 
 
 def np_lecs(lam):
+    """The np contact constants of the cutoff lam under the names of this module."""
     y = read_lecs(lam)
     return {k: y[v] for k, v in YAML_NAME.items()}
 
@@ -559,6 +563,7 @@ class SMS:
         return v
 
     def _contact_element(self, pr, pc, j, s, lp, l, lecs):
+        """Contact terms between the partial waves (lp, l) on the momenta pr and pc, with their regulator."""
         A, B = np.meshgrid(pr, pc, indexing="ij")
         v = np.zeros(A.shape)
         for name, a, b in contact_terms(j, s, lp, l):
@@ -586,6 +591,7 @@ class SMS:
         return out
 
     def lecs_for(self, mt):
+        """Contact constants of the charge state mt: pp and nn take the 1S0 constants of their own pair."""
         lecs = dict(self.lecs)
         if mt != 0:
             ct, c = self.iso1s0[MT_NAME[mt]]

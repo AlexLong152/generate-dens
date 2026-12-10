@@ -18,6 +18,8 @@ module tnf_mod
 
 contains
 
+  !> Takes meshes and channels with the argument list of the real force and prepares cE * V_NN(12) between the
+  !> channels; the other strengths are not used.
   subroutine tnf_init(lambda_MeV, c1, c3, c4, cD, cE, np, p, wp, nq, q, wq, &
                       nch_in, l_in, s_in, j_in, t_in, lam_in, twoI_in, twoT_in, &
                       nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT)

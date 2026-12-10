@@ -65,7 +65,8 @@ program construct_main
   call construct_configure(s)
   call constructPhi(energy, angle, Z, N, Phi, save=save_phi)
   write (*, '(a,a)') ' generation: ', trim(s%route)
-  write (*, '(a,i0,a,i0,a,i0,a,i0,a,i0,a,i0,a)') ' Z = ', Z, ', N = ', N, ':  alpha_2 ', Phi%wf%na2, ', p12 ', Phi%wf%np, ', p3 ', Phi%np3, &
+  write (*, '(a,i0,a,i0,a,i0,a,i0,a,i0,a,i0,a)') ' Z = ', Z, ', N = ', N, ':  alpha_2 ', Phi%wf%na2, ', p12 ', &
+    Phi%wf%np, ', p3 ', Phi%np3, &
     ', directions ', Phi%nang, merge(' (Lebedev-Laikov)', ' (product grid)  ', Phi%nleb > 0)
   write (*, '(a,f10.7,a,f8.3,a,3f11.7,a,f10.7,a)') ' omega = ', Phi%omega, ' fm^-1,  angle = ', Phi%angle, ' deg,  q = ', Phi%q, &
     ',  |q| = ', sqrt(sum(Phi%q**2)), ' fm^-1'
@@ -89,7 +90,8 @@ program construct_main
     call constructRho(energy, angle, Z, N, Phi, 1, rho1, save=save_rho)
     write (*, '(a,f12.8,a,f12.8)') ' rho_1: sum over ms3 of the diagonal / (2J+1):  proton f1bp =', &
       0.5_dp * real(rho1%r1(1, 1, 1, 1, 1) + rho1%r1(2, 2, 1, 1, 1) + rho1%r1(1, 1, 1, 2, 2) + rho1%r1(2, 2, 1, 2, 2), dp), &
-      '   neutron f1bn =', 0.5_dp * real(rho1%r1(1, 1, 2, 1, 1) + rho1%r1(2, 2, 2, 1, 1) + rho1%r1(1, 1, 2, 2, 2) + rho1%r1(2, 2, 2, 2, 2), dp)
+      '   neutron f1bn =', 0.5_dp * real(rho1%r1(1, 1, 2, 1, 1) + rho1%r1(2, 2, 2, 1, 1) + rho1%r1(1, 1, 2, 2, 2) &
+      + rho1%r1(2, 2, 2, 2, 2), dp)
   end if
   if (want(2)) then
     call constructRho(energy, angle, Z, N, Phi, 2, rho2, save=save_rho)
@@ -102,7 +104,8 @@ program construct_main
         end do
       end do
     end do
-    write (*, '(a,f12.8,a,f12.8,a,f12.8)') ' rho_2: diagonal sums / (2J+1):  np f2bnp =', f2(0), '   pp f2bpp =', f2(1), '   nn f2bnn =', f2(-1)
+    write (*, '(a,f12.8,a,f12.8,a,f12.8)') ' rho_2: diagonal sums / (2J+1):  np f2bnp =', f2(0), '   pp f2bpp =', &
+      f2(1), '   nn f2bnn =', f2(-1)
   end if
 
   if (len_trim(outfile) > 0) then
@@ -122,6 +125,7 @@ program construct_main
 
 contains
 
+  !> The command-line argument after number i as a real number; i is advanced.
   real(dp) function real_arg(i) result(x)
     integer, intent(inout) :: i
     character(len=100) :: a
@@ -132,6 +136,7 @@ contains
     if (ios /= 0) call usage('number expected, found "'//trim(a)//'"')
   end function real_arg
 
+  !> The command-line argument after number i as an integer; i is advanced.
   integer function int_arg(i) result(k)
     integer, intent(inout) :: i
     character(len=100) :: a
@@ -142,13 +147,15 @@ contains
     if (ios /= 0) call usage('integer expected, found "'//trim(a)//'"')
   end function int_arg
 
+  !> Prints msg and the command line of the program, and stops.
   subroutine usage(msg)
     character(len=*), intent(in) :: msg
     write (*, '(a,a)') ' construct: ', trim(msg)
     write (*, '(a)') ' usage: construct --energy MeV --angle deg --Z z --N n [--n 1] [--n 2] [--save] [--save-phi] [--save-rho]'
-    write (*, '(a)') '                  [--fresh] [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] [--out FILE] [--quiet]'
+    write (*, '(a)') '                  [--fresh] [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] &
+      &[--out FILE] [--quiet]'
     write (*, '(a)') '                  [--inductive] [--omega NOMEGA] [--jdens J]'
-    stop 1
+    error stop 1
   end subroutine usage
 
 end program construct_main

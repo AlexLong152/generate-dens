@@ -34,6 +34,7 @@ from smsnn import SMS, channel_list, block_name, HBARC, MN, MT_NAME  # noqa: E40
 
 
 def read_mesh(fn):
+    """Momenta of a mesh file (first column; # starts a comment)."""
     p = []
     with open(fn) as f:
         for line in f:
@@ -47,6 +48,7 @@ def read_mesh(fn):
 
 
 def load_ppnn(lam, ppset, fn=None):
+    """The 1S0 contact constants of pp and nn for the cutoff lam and the set ppset (ppnn_lecs.json)."""
     fn = os.path.join(HERE, "ppnn_lecs.json") if fn is None else fn
     with open(fn) as f:
         d = json.load(f)
@@ -55,6 +57,7 @@ def load_ppnn(lam, ppset, fn=None):
 
 
 def write_vnn(fn, p, blocks):
+    """Writes the potential file: mesh, number of blocks, and each block as header (7 integers) and matrix."""
     with open(fn, "wb") as f:
         f.write(struct.pack("<i", p.size))
         f.write(np.asarray(p, dtype="<f8").tobytes())
@@ -65,6 +68,7 @@ def write_vnn(fn, p, blocks):
 
 
 def main():
+    """Command line: computes the np, pp and nn blocks on the mesh and writes the potential file."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mesh", required=True)
     ap.add_argument("--lambda", dest="lam", type=int, required=True, choices=(450, 500))

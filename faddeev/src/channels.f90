@@ -66,6 +66,7 @@ contains
       end if
     end do
   contains
+    !> Counts a block (first pass) or stores its quantum numbers (second pass); t follows from l + s + t odd.
     subroutine add(jj, ss, nc, l1, l2)
       integer, intent(in) :: jj, ss, nc, l1, l2
       n = n + 1
@@ -76,6 +77,7 @@ contains
     end subroutine add
   end subroutine setup_blocks
 
+  !> Index of the NN block with (j, s) whose first partial wave has l = l1; 0 if there is none.
   integer function find_block(j, s, l1) result(ib)
     integer, intent(in) :: j, s, l1
     integer :: i

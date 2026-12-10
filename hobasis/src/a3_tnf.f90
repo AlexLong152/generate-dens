@@ -11,6 +11,7 @@
 !> CFPDIR: folder of the antisymmetric states (a3basis; default output/cfp of this folder).  W refers to these states:
 !> a program that adds W to other matrices (../../directphi/src/a3_srg_t.f90) must use the same folder.
 program a3_tnf
+  use, intrinsic :: iso_fortran_env, only: output_unit
   use kinds, only: int32, dp
   use quadrature, only: gauleg
   use fastla, only: mm, tmm
@@ -31,7 +32,8 @@ program a3_tnf
   integer, allocatable :: gc(:), cl(:), cs(:), cj(:), ct(:), clam(:), ctwoi(:), ctwot(:), cnt(:), lst(:, :)
   real(dp), allocatable :: p(:), wp(:), q(:), wq(:), x(:), wx(:), fp(:, :, :), fq(:, :, :), fpw(:, :, :), fqw(:, :, :)
   real(dp), allocatable :: psi(:, :, :), vpsi(:, :, :), cm(:, :, :), cv(:, :), w(:, :), tmp(:, :), vjj(:, :)
-  real(dp), allocatable :: vtab(:, :, :, :), fpr(:, :, :), fqr(:, :, :), bpr(:, :, :), bqr(:, :, :), vr(:, :), xx(:, :, :), yy(:, :, :, :)
+  real(dp), allocatable :: vtab(:, :, :, :), fpr(:, :, :), fqr(:, :, :), bpr(:, :, :), bqr(:, :, :), vr(:, :), &
+    xx(:, :, :), yy(:, :, :, :)
   real(dp), allocatable :: t1(:, :), t2(:, :), c2(:, :)
   if (command_argument_count() < 5) error stop 'usage: a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE [CFPDIR]]]]]'
   call get_command_argument(1, arg); read (arg, *) omega
@@ -57,11 +59,13 @@ program a3_tnf
   do g = 1, ch%dj
     if (ch%j1(g) > jtnf) cycle
     do c = 1, nch
-      if (cl(c) == ch%l1(g) .and. cs(c) == ch%s(g) .and. cj(c) == ch%j1(g) .and. clam(c) == ch%l2(g) .and. ctwoi(c) == ch%twoI(g)) gc(g) = c
+      if (cl(c) == ch%l1(g) .and. cs(c) == ch%s(g) .and. cj(c) == ch%j1(g) .and. clam(c) == ch%l2(g) &
+        .and. ctwoi(c) == ch%twoI(g)) gc(g) = c
     end do
     if (gc(g) == 0) then
       nch = nch + 1; gc(g) = nch
-      cl(nch) = ch%l1(g); cs(nch) = ch%s(g); cj(nch) = ch%j1(g); ct(nch) = ch%t(g); clam(nch) = ch%l2(g); ctwoi(nch) = ch%twoI(g); ctwot(nch) = 1
+      cl(nch) = ch%l1(g); cs(nch) = ch%s(g); cj(nch) = ch%j1(g); ct(nch) = ch%t(g); clam(nch) = ch%l2(g)
+      ctwoi(nch) = ch%twoI(g); ctwot(nch) = 1
     end if
   end do
   lmx = maxval(cl(1:nch)); lamx = maxval(clam(1:nch))
@@ -90,16 +94,19 @@ program a3_tnf
     fp(i, :, :) = b12**1.5_dp * fp(i, :, :); fq(i, :, :) = b3**1.5_dp * fq(i, :, :)
     fpw(i, :, :) = wp(i) * p(i)**2 * fp(i, :, :); fqw(i, :, :) = wq(i) * q(i)**2 * fq(i, :, :)
   end do
-  write (*, '(a,f7.2,a,i3,a,i2,a,a,a,i6,a,i6)') ' omega =', omega, ' MeV, N <=', nmax, ', J = ', twoJ, '/2', '+-'(par + 1:par + 1), ', antisymmetric states', ch%d, ', jj states', ch%dj
-  write (*, '(a,i4,a,i2,a,i4,a,f7.3,a,f7.3,a,a)') ' force:', nch, ' partial waves (j12 <=', jtnf, '), mesh', np, ' Gauss-Legendre points, p <', pmax, ', q <', qmax, ' fm^-1, mode ', trim(mode)
+  write (*, '(a,f7.2,a,i3,a,i2,a,a,a,i6,a,i6)') ' omega =', omega, ' MeV, N <=', nmax, ', J = ', twoJ, '/2', &
+    '+-'(par + 1:par + 1), ', antisymmetric states', ch%d, ', jj states', ch%dj
+  write (*, '(a,i4,a,i2,a,i4,a,f7.3,a,f7.3,a,a)') ' force:', nch, ' partial waves (j12 <=', jtnf, '), mesh', np, &
+    ' Gauss-Legendre points, p <', pmax, ', q <', qmax, ' fm^-1, mode ', trim(mode)
   write (*, '(a,f8.2,a,3f7.3,a,f8.4,a,f10.6)') ' Lambda =', lam, ' MeV, c1 c3 c4', c1, c3, c4, ', cD', cd, ', cE', ce
   write (*, '(a,es9.2)') ' norm of the oscillator functions n = nmax/2, l = 0 on the mesh, deviation from 1:', &
     max(abs(sum(fpw(:, nm, 0) * fp(:, nm, 0)) - 1.0_dp), abs(sum(fqw(:, nm, 0) * fq(:, nm, 0)) - 1.0_dp))
   t0 = omp_get_wtime()
-  call tnf_init(lam, c1, c3, c4, cd, ce, np, p, wp, nq, q, wq, nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), &
+  call tnf_init(lam, c1, c3, c4, cd, ce, np, p, wp, nq, q, wq, nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), &
+    clam(1:nch), ctwoi(1:nch), ctwot(1:nch), &
                 nch, cl(1:nch), cs(1:nch), cj(1:nch), ct(1:nch), clam(1:nch), ctwoi(1:nch), ctwot(1:nch), -1, &
                 options=tnf_options(twoJ=twoJ))
-  write (*, '(a,f8.1,a)') ' force initialised in', omp_get_wtime() - t0, ' s'; flush (6)
+  write (*, '(a,f8.1,a)') ' force initialised in', omp_get_wtime() - t0, ' s'; flush (output_unit)
   allocate (psi(np, nq, nch), vpsi(np, nq, nch), w(ch%d, ch%d))
 
   if (trim(mode) == 'direct') then
@@ -139,7 +146,9 @@ program a3_tnf
       end do
     end do
     !$omp end parallel do
-    write (*, '(a,i4,a,i4,a,f8.1,a,es10.3,a)') ' table of V(r, R) on', nri, ' x', nsi, ' points:', omp_get_wtime() - t0, ' s; largest element', maxval(abs(vtab)), ' MeV'; flush (6)
+    write (*, '(a,i4,a,i4,a,f8.1,a,es10.3,a)') ' table of V(r, R) on', nri, ' x', nsi, ' points:', &
+      omp_get_wtime() - t0, ' s; largest element', maxval(abs(vtab)), ' MeV'
+    flush (output_unit)
     allocate (fpr(nri, 0:nm, 0:lmx), fqr(nsi, 0:nm, 0:lamx), bpr(0:nm, nri, 0:lmx), bqr(0:nm, nsi, 0:lamx))
     dev = 0.0_dp
     do k = 0, lmx
@@ -196,7 +205,7 @@ program a3_tnf
     deallocate (vr, xx, yy, t1, t2)
     !$omp end parallel
     deallocate (vtab)
-    write (*, '(a,f8.1,a)') ' two-pion exchange between the jj states:', omp_get_wtime() - t0, ' s'; flush (6)
+    write (*, '(a,f8.1,a)') ' two-pion exchange between the jj states:', omp_get_wtime() - t0, ' s'; flush (output_unit)
     ! ---- cD and cE terms
     allocate (tmp(np, 0:nm), c2(0:nm, 0:nm))
     do ii = 1, nch
@@ -219,13 +228,15 @@ program a3_tnf
         end do
       end do
     end do
-    write (*, '(a,f8.1,a,es9.2)') ' cD and cE terms:', omp_get_wtime() - t0, ' s; asymmetry of the matrix between the jj states', maxval(abs(vjj - transpose(vjj)))
+    write (*, '(a,f8.1,a,es9.2)') ' cD and cE terms:', omp_get_wtime() - t0, &
+      ' s; asymmetry of the matrix between the jj states', maxval(abs(vjj - transpose(vjj)))
     allocate (cv(ch%dj, ch%d))
     call mm(vjj, ch%B, cv)
     call tmm(ch%B, cv, w)
   end if
   w = 3.0_dp * w
-  write (*, '(a,es10.3,a,es9.2,a,f12.6,a)') ' W: largest element', maxval(abs(w)), ' MeV, asymmetry', maxval(abs(w - transpose(w))), ', W(1,1) =', w(1, 1), ' MeV'
+  write (*, '(a,es10.3,a,es9.2,a,f12.6,a)') ' W: largest element', maxval(abs(w)), ' MeV, asymmetry', &
+    maxval(abs(w - transpose(w))), ', W(1,1) =', w(1, 1), ' MeV'
   open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
   write (u) int(ch%d, int32); write (u) w
   close (u)

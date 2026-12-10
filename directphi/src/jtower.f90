@@ -115,6 +115,7 @@ contains
     tower_dir = trim(dir)
   end subroutine tower_set_dir
 
+  !> Table of the logarithms of the factorials for w6 and w9, and the tables of ho_lib (done once).
   subroutine w_init()
     integer :: i
     if (wready) return
@@ -126,11 +127,13 @@ contains
     call ho_init()
   end subroutine w_init
 
+  !> sqrt(2 j + 1) for twoj = 2 j.
   pure real(dp) function hat(twoj) result(h)
     integer, intent(in) :: twoj
     h = sqrt(twoj + 1.0_dp)
   end function hat
 
+  !> Logarithm of the triangle coefficient Delta(a b c)^2 (twice the quantum numbers).
   pure real(dp) function ldel(a, b, c) result(d)
     integer, intent(in) :: a, b, c
     d = lfd((a + b - c) / 2) + lfd((a - b + c) / 2) + lfd((-a + b + c) / 2) - lfd((a + b + c) / 2 + 1)
@@ -166,6 +169,8 @@ contains
     end do
   end function w9
 
+  !> Rotations exp(theta G) of the two-oscillator blocks (E, L) for E <= emax, with the index of their states (n1, l1,
+  !> l2); rowphase multiplies row i by (-1)^l2.
   subroutine rot_make(rs, theta, emax, rowphase)
     type(rotset), intent(out) :: rs
     real(dp), intent(in) :: theta
@@ -201,6 +206,7 @@ contains
     d = c%off(N + 1) - c%off(N)
   end function chan_dimn
 
+  !> Allocates the list of channels of level n for N <= ntot and isospins up to tmax2 / 2.
   subroutine level_alloc(lv, n, ntot, tmax2)
     type(jlevel), intent(out) :: lv
     integer, intent(in) :: n, ntot, tmax2
@@ -374,6 +380,7 @@ contains
     end do
   end subroutine build_level
 
+  !> Moves the block a (labels of the row groups and matrix B) to b.
   subroutine move_alloc_block(a, b)
     type(jblock), intent(inout) :: a
     type(jblock), intent(out) :: b
@@ -383,6 +390,8 @@ contains
     if (allocated(a%B)) call move_alloc(a%B, b%B)
   end subroutine move_alloc_block
 
+  !> Level 2: the antisymmetric pair states (n (l s) J, T) by channel (J, parity, T <= tcap / 2), ordered in N, and
+  !> their blocks in [level 1] x [nucleon 2].
   subroutine level2(tw, tcap)
     type(tower), intent(inout) :: tw
     integer, intent(in) :: tcap
@@ -464,6 +473,8 @@ contains
     end do
   end subroutine level2
 
+  !> Level 3: the antisymmetric three-nucleon states of a3basis by channel (J, parity, T <= tcap / 2) and their
+  !> expansion in [pair state] x [nucleon 3].
   subroutine level3(tw, tcap)
     type(tower), intent(inout) :: tw
     integer, intent(in) :: tcap
@@ -649,7 +660,8 @@ contains
                 do sp = 0, 1
                   if (.not. tri(2 * lam, 2 * sp, 2 * j12)) cycle
                   m = ((j12 - j12lo) * (lmx + 1) + lam) * 2 + sp + 1
-                  am(m, k) = f * hat(2 * lam) * hat(2 * sp) * w9(2 * kly(k), 1, kjy(k), 2 * klx(k), 1, kjx(k), 2 * lam, 2 * sp, 2 * j12)
+                  am(m, k) = f * hat(2 * lam) * hat(2 * sp) &
+                    * w9(2 * kly(k), 1, kjy(k), 2 * klx(k), 1, kjx(k), 2 * lam, 2 * sp, 2 * j12)
                 end do
               end do
             end do
@@ -660,7 +672,8 @@ contains
             do kp = 1, nk
               iso = 0.0_dp
               do ig = 0, 1
-                iso = iso + phase(ig + 1) * (2 * ig + 1) * w6(tg2, 1, ktp(kp), 1, twoT, 2 * ig) * w6(tg2, 1, ktp(k), 1, twoT, 2 * ig)
+                iso = iso + phase(ig + 1) * (2 * ig + 1) * w6(tg2, 1, ktp(kp), 1, twoT, 2 * ig) &
+                  * w6(tg2, 1, ktp(k), 1, twoT, 2 * ig)
               end do
               iso = iso * hat(ktp(kp)) * hat(ktp(k))
               v = 0.0_dp
@@ -838,7 +851,8 @@ contains
     real(dp) :: tapp, tort
     dd = b%nrow; b%ncol = 0
     if (dd == 0) return
-    write (fn, '(a,a,i0,a,i0,a,i0,a,i0,a,i0,a)') trim(tower_dir), '/L', n, '_J', twoJ, '_P', mod(nq, 2), '_T', twoT, '_N', nq, '.bin'
+    write (fn, '(a,a,i0,a,i0,a,i0,a,i0,a,i0,a)') trim(tower_dir), '/L', n, '_J', twoJ, '_P', mod(nq, 2), '_T', twoT, &
+      '_N', nq, '.bin'
     inquire (file=fn, exist=ex)
     if (ex) then
       call block_read(fn, b)
@@ -886,7 +900,8 @@ contains
         ! ---- antisymmetriser applied to d4 + 8 random vectors, orthonormalised, applied again
         m = min(dd, d4 + 8)
         allocate (x(dd, m), y(dd, m))
-        seed = 1 + mod(int(n, int64) * 1000003_int64 + int(twoJ, int64) * 10007_int64 + int(twoT, int64) * 101_int64 + int(nq, int64) * 7_int64, 2147483646_int64)
+        seed = 1 + mod(int(n, int64) * 1000003_int64 + int(twoJ, int64) * 10007_int64 + int(twoT, int64) * 101_int64 &
+          + int(nq, int64) * 7_int64, 2147483646_int64)
         do j = 1, m
           do i = 1, dd
             seed = mod(seed * 48271_int64, 2147483647_int64)
@@ -920,8 +935,10 @@ contains
     tower_dev = max(tower_dev, dev)
     !$omp end critical (tower_dev_update)
     call system_clock(t2)
-    if (tower_verbose) write (*, '(a,i2,a,i3,a,i2,a,i3,a,i7,a,i6,a,i5,a,f8.2,a,f8.2,a,f7.2,a,f7.2,a,es9.2)') '   block L', n, ' J', twoJ, ' T', twoT, &
-      ' N', nq, ': rows', dd, ', states', b%ncol, ', pieces', npc, ', R', real(t1 - t0, dp) / rate, ' s, states', real(t2 - t1, dp) / rate, ' s (A x', tapp, ', orth.', tort, '), dev', dev
+    if (tower_verbose) write (*, '(a,i2,a,i3,a,i2,a,i3,a,i7,a,i6,a,i5,a,f8.2,a,f8.2,a,f7.2,a,f7.2,a,es9.2)') &
+      '   block L', n, ' J', twoJ, ' T', twoT, &
+      ' N', nq, ': rows', dd, ', states', b%ncol, ', pieces', npc, ', R', real(t1 - t0, dp) / rate, ' s, states', &
+      real(t2 - t1, dp) / rate, ' s (A x', tapp, ', orth.', tort, '), dev', dev
     write (tmpn, '(a,a,i0,a,i0)') trim(fn), '.tmp', process_id(), '_', omp_get_thread_num()
     open (newunit=u, file=tmpn, access='stream', form='unformatted', status='replace', action='write')
     write (u) int([dd, b%ncol, b%ngrp], int32); write (u) b%B
@@ -943,6 +960,7 @@ contains
     end if
   end subroutine bsel_right
 
+  !> Reads the matrix B of the block b from the file fn of the tower folder; stops if the file does not fit the block.
   subroutine block_read(fn, b)
     character(*), intent(in) :: fn
     type(jblock), intent(inout) :: b

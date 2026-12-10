@@ -268,7 +268,8 @@ contains
     do ib = 1, rq%nb
       nel = nel + size(rq%b(ib)%c, kind=i8)
     end do
-    write (*, '(a,i2,a,i7,a,f9.3,a,a,f7.2,a,f7.2)') '    rho_', na, '(q): ', rq%nb, ' blocks (K, L, k, T_s), moments', nel * 8.0_dp / 1.0e9_dp, ' GB', &
+    write (*, '(a,i2,a,i7,a,f9.3,a,a,f7.2,a,f7.2)') '    rho_', na, '(q): ', rq%nb, ' blocks (K, L, k, T_s), moments', &
+      nel * 8.0_dp / 1.0e9_dp, ' GB', &
       '; seconds: blocks', t1 - t0, ', moments', t2 - t1
     ! trim trailing zero moments
     do ib = 1, rq%nb
@@ -300,11 +301,14 @@ contains
     end if
     rq%nb = nb
   contains
+    !> Moves a block (labels and coefficients) from one element of the list to another.
     subroutine blk_move(from, to)
       type(rqblk), intent(inout) :: from, to
       to%cb = from%cb; to%ck = from%ck; to%K = from%K; to%L = from%L; to%kk = from%kk; to%twoTs = from%twoTs; to%np = from%np
       call move_alloc(from%c, to%c)
     end subroutine blk_move
+    !> Angular factor of the product of two spherical harmonics:
+    !> (-1)^lk sqrt((2 lp + 1)(2 lk + 1) / (4 pi)) <lp 0 lk 0|l0 0>.
     real(dp) function redy3(lp, lk, l0) result(y)
       integer, intent(in) :: lp, lk, l0
       y = phase(lk) * sqrt((2 * lp + 1) * (2 * lk + 1) / (4.0_dp * pi)) * cgc(2 * lp, 0, 2 * lk, 0, 2 * l0, 0)

@@ -26,6 +26,7 @@ module ho_lib
   end type twoblock
 contains
 
+  !> Table of the logarithms of the factorials (done once).
   subroutine ho_init()
     integer :: i
     if (ready) return
@@ -36,6 +37,7 @@ contains
     ready = .true.
   end subroutine ho_init
 
+  !> (-1)^k.
   pure real(dp) function phase(k) result(p)
     integer, intent(in) :: k
     p = 1.0_dp; if (mod(abs(k), 2) == 1) p = -1.0_dp
@@ -47,6 +49,7 @@ contains
     ok = c >= abs(a - b) .and. c <= a + b .and. mod(a + b + c, 2) == 0
   end function tri
 
+  !> Logarithm of the triangle coefficient Delta(a b c)^2 (twice the quantum numbers).
   real(qp) function ldelta(a, b, c) result(d)
     integer, intent(in) :: a, b, c
     d = lf((a + b - c) / 2) + lf((a - b + c) / 2) + lf((-a + b + c) / 2) - lf((a + b + c) / 2 + 1)
@@ -129,6 +132,7 @@ contains
     end do
   end subroutine ho_radial
 
+  !> States (n1 l1, n2 l2) L of two oscillators with 2 n1 + l1 + 2 n2 + l2 = N; l1max and l2max limit l1 and l2.
   subroutine twoblock_make(N, L, b, l1max, l2max)
     integer, intent(in) :: N, L
     type(twoblock), intent(out) :: b

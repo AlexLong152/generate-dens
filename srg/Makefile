@@ -4,7 +4,7 @@
 ifeq ($(origin FC),default)
 FC = gfortran
 endif
-FFLAGS = -O2 -march=native -fopenmp -ffree-line-length-none -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
+FFLAGS = -O2 -march=native -fopenmp -std=f2018 -Wall -Wextra -Wno-compare-reals -Wimplicit-interface
 LAPACK_LIB ?= -llapack
 BLAS_LIB ?= -lblas
 LIBS   = $(LAPACK_LIB) $(BLAS_LIB)

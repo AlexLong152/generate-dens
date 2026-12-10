@@ -290,6 +290,7 @@ contains
     nkernel = nkernel + 1
   end subroutine kernel
 
+  !> Scalar product of two amplitudes with the weights of the momentum meshes.
   real(dp) function dotw(a, b) result(s)
     real(dp), intent(in) :: a(np, nq, fset%nch), b(np, nq, fset%nch)
     integer :: k

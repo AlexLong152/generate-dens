@@ -71,6 +71,9 @@ contains
     a3_cache = trim(dir)
   end subroutine a3_set_cache
 
+  !> Antisymmetric states of all LS blocks with N <= nmax, L <= lmax and isospin twoT / 2: eigenvectors with
+  !> eigenvalue 1 of the antisymmetriser, read from the cache folder a3_cache or computed and stored there. withpos =
+  !> .true. also fills the index (n1, l1, l2, s) -> state of each block.
   subroutine a3_build(set, nmax, lmax, twoT, verbose, withpos)
     type(a3set), intent(out) :: set
     integer, intent(in) :: nmax, lmax, twoT
@@ -178,6 +181,7 @@ contains
     end do
   end subroutine a3_build
 
+  !> Releases the arrays of a channel.
   subroutine a3_free_chan(ch)
     type(chan), intent(inout) :: ch
     if (allocated(ch%B)) deallocate (ch%B)

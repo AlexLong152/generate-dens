@@ -11,6 +11,7 @@ A, jmax, f3, f2, fo = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[
 
 
 def read(fn):
+    """Reads a table written by rho2_table: sizes, kinematics, channels, index, mesh, density."""
     with open(fn, "rb") as f:
         h = np.fromfile(f, "<i4", 3); nch, npp, nidx = (int(x) for x in h)
         kin = np.fromfile(f, "<f8", 4)
