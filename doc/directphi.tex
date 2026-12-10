@@ -67,6 +67,7 @@
 
 \begin{document}
 \maketitle
+\tableofcontents
 
 \section{Summary of results of the method}
 \label{sec:summary}
@@ -137,13 +138,14 @@ $\Phi_1=\cS_1^\dagger\Phi_2$ follow with one application each
 (\cref{eq:down}; $\Phi_1$ in the form $\widetilde\Phi_1$ of \cref{eq:phi1}).
 
 \Cref{sec:def} gives the notation, \cref{sec:amp} the amplitude, its density and its calculation, and
-\cref{sec:ho} the implementation, its cost and the checks.
+\cref{sec:ho} the implementation, its cost and the checks. The steps from $\Phi_3$ to the three densities are
+written out for $\nuc{4}{He}$ in \cref{sec:he4}.
 
 \section{Notation}
 \label{sec:def}
-Starred equations, such as \cref{eq:rhon}$^{\star}$, have no source that could be cited in this generality and
-are derived here: \cref{eq:twopi,eq:rhon} in \cref{app:conv} (\cref{eq:twopi} is in print for $n\le3$,
-\cref{app:twopi}), and \cref{eq:hn,eq:qm} with \cref{lem:hn,lem:qm}. Boxed equations are definitions, including the
+The two starred equations, \cref{eq:rhon}$^{\star}$ and \cref{eq:twopi}$^{\star}$, have no source that could be
+cited in this generality and are derived in \cref{app:conv} (\cref{eq:twopi} is in print for $n\le3$,
+\cref{app:twopi}). The lemmas of \cref{sec:direct} are proved where they are stated. Boxed equations are definitions, including the
 conditions that define the basis states (\cref{eq:alset}); \cref{eq:order} is boxed as the main result.
 
 We assume the formalism as presented in ref.~\cite{longdiss}. The kernels $O_n$ and the densities $\rho_1$,
@@ -244,7 +246,8 @@ the number of sets.
 $\rho_n$ is bilinear in the state of the nucleus and summed over the states of the spectators, so it does not
 determine the state. The method works with an amplitude that is linear in the state and keeps the spectators.
 \Cref{sec:phidef} defines it, \cref{sec:sq} gives $\rho_n$ from it, \cref{sec:direct} the eigenvalue problem that
-determines it, and \cref{sec:down} the amplitudes with fewer active nucleons.
+determines it, \cref{sec:down} the amplitudes with fewer active nucleons, and \cref{sec:he4} the example of
+$\nuc{4}{He}$.
 
 \subsection{Definition}
 \label{sec:phidef}
@@ -448,10 +451,10 @@ eigenvalue 1 of $Q$ and 0 at every other eigenvalue. The values that the eigenva
 \begin{lemma}
 \label{lem:qm}
 For $1\le n<A$, every eigenvalue of $Q$ is one of
-{\startag\begin{equation}
+\begin{equation}
 q_m=1-\frac{m(A-m+1)}{(n+1)(A-n)}=\frac{(n+1-m)(A-n-m)}{(n+1)(A-n)},\qquad m=0,\dots,\min(n,A-n).
 \label{eq:qm}
-\end{equation}}%
+\end{equation}
 $q_0=1$ belongs to the states of the nucleus, and the projector on them is
 \begin{equation}
 \cP=\prod_{m=1}^{\min(n,A-n)}\frac{Q-q_m}{1-q_m}.
@@ -464,7 +467,9 @@ $Q$ is a function of one operator, the sum of the exchanges of an active with a 
 X\coloneqq\sum_{i\le n<j}P_{ij},
 \label{eq:Xdef}
 \end{empheq}
-and the eigenvalues of $X$ follow from the addition of spins $\half$.
+and the eigenvalues of $X$ follow from the addition of spins $\half$. The proof has four parts: $Q$ as a function
+of $X$ (\cref{eq:Q}), $X$ as a function of a total spin (\cref{eq:XK}), the eigenvalues of $X$ and of $Q$, and the
+projector.
 
 \emph{$Q$ as a function of $X$.} Let $\psi$ be a function that is antisymmetric in the active nucleons $1,\dots,n$ and in the $N=A-n$
 spectators. On it $\cS$ is the antisymmetriser $\cA_{n+1}$ (\cref{lem:S}). The adjoint keeps the part
@@ -492,7 +497,7 @@ Q=\frac{1}{n+1}\Bigl(1-\frac{X}{A-n}\Bigr)=\frac{A-n-X}{(n+1)(A-n)}.
 The new active nucleon is any of the $A-n$ spectators with equal weight. $X$ commutes with the permutations of
 the active nucleons and with those of the spectators, so $X\psi$ is again antisymmetric in both.
 
-\emph{The eigenvalues of $X$.} Every nucleon is given a further label with two values, active ($\uparrow$) and
+\emph{$X$ as a function of a total spin.} Every nucleon is given a further label with two values, active ($\uparrow$) and
 spectator ($\downarrow$). Let $\vec\kappa_i$ be the spin-$\half$ operator on the label of nucleon $i$, and
 $\vec{\cK}=\sum_i\vec\kappa_i$, with the eigenvalues $\cK(\cK+1)$ of $\vec{\cK}^{\,2}$. Let $\Psi$ be a function of
 the labels $x_i$ and of the new labels of $A$ nucleons that is antisymmetric under the exchange of all labels of
@@ -514,26 +519,48 @@ $\sum_{i<j}2\,\vec\kappa_i\cdot\vec\kappa_j=\vec{\cK}^{\,2}-\tfrac34A$,
 \sum_{i<j}P_{ij}=-\frac{A(A-4)}{4}-\vec{\cK}^{\,2}.
 \label{eq:Ksum}
 \end{equation}
-In the component \cref{eq:Psi} the exchanges of two active nucleons and of two spectators each give $-1$, and
-the others are $X$:
+The same sum is counted in the component of \cref{eq:Psi}. There the $\frac{n(n-1)}{2}$ exchanges of two active
+nucleons and the $\frac{(A-n)(A-n-1)}{2}$ exchanges of two spectators each give $-1$, and the remaining exchanges
+are those of $X$:
+\begin{equation*}
+\sum_{i<j}P_{ij}=-\frac{n(n-1)}{2}-\frac{(A-n)(A-n-1)}{2}+X.
+\end{equation*}
+The right-hand sides of this equation and of \cref{eq:Ksum} are equal. Solved for $X$,
 \begin{equation}
-\sum_{i<j}P_{ij}=-\frac{n(n-1)}{2}-\frac{(A-n)(A-n-1)}{2}+X
-\qquad\Longrightarrow\qquad
-X=\frac{A}{2}+\cK_z^2-\vec{\cK}^{\,2}.
+X=\frac{n(n-1)}{2}+\frac{(A-n)(A-n-1)}{2}-\frac{A(A-4)}{4}-\vec{\cK}^{\,2}
+=\frac{A}{2}+\Bigl(n-\frac{A}{2}\Bigr)^2-\vec{\cK}^{\,2}.
 \label{eq:XK}
 \end{equation}
+The only operator on the right is $\vec{\cK}^{\,2}$.
 
-$A$ spins $\half$ couple to $\cK=\frac{A}{2}-m$ with $m=0,1,\dots$, and
-$\cK\ge\lvert\cK_z\rvert$ limits $m$ to $\min(n,A-n)$. \Cref{eq:XK} with $\cK_z=n-\frac{A}{2}$ gives the
-eigenvalues of $X$,
+\emph{The eigenvalues of $X$ and of $Q$.} Two operators are replaced by their eigenvalues, one after the other.
+\begin{enumerate}[leftmargin=*,nosep]
+\item In \cref{eq:XK}, $\vec{\cK}^{\,2}\to\cK(\cK+1)$. $A$ spins $\half$ couple to $\cK=\frac{A}{2}-m$ with
+$m=0,1,\dots$, and $\cK\ge\lvert\cK_z\rvert=\lvert n-\frac{A}{2}\rvert$ limits $m$ to $\min(n,A-n)$. Every
+eigenvalue of $X$ is therefore one of
 \begin{equation}
 x_m=\frac{A}{2}+\Bigl(n-\frac{A}{2}\Bigr)^2-\Bigl(\frac{A}{2}-m\Bigr)\Bigl(\frac{A}{2}-m+1\Bigr)=-n(A-n)+m(A-m+1).
 \label{eq:X}
 \end{equation}
-With \cref{eq:Q}, $q_m=(A-n-x_m)/((n+1)(A-n))$ is \cref{eq:qm}. For $m=0$, $\cK=\frac{A}{2}$: $\Psi$ is symmetric
-in the new labels and therefore antisymmetric in the labels $x_i$ alone, a state of the nucleus; each of the
-$n(A-n)$ exchanges then gives $-1$. Not every $q_m$ need occur in a given space. \Cref{eq:P} is 1 at $q_0$ and 0 at every
-other $q_m$, and is therefore the projector whichever of them occur.
+\item In \cref{eq:Q}, $X\to x_m$. Every eigenvalue of $Q$ is therefore one of
+\begin{equation*}
+q_m=\frac{A-n-x_m}{(n+1)(A-n)}=\frac{(n+1)(A-n)-m(A-m+1)}{(n+1)(A-n)}=1-\frac{m(A-m+1)}{(n+1)(A-n)},
+\end{equation*}
+which is \cref{eq:qm}.
+\end{enumerate}
+For $m=0$, $\cK=\frac{A}{2}$: $\Psi$ is symmetric in the new labels and therefore antisymmetric in the labels $x_i$
+alone, a state of the nucleus. Each of the $n(A-n)$ exchanges in $X$ then gives $-1$, so that $x_0=-n(A-n)$ and
+$q_0=1$, in agreement with \cref{lem:crit}.
+
+\emph{The projector.} $Q$ is Hermitian, so every vector is a sum of eigenvectors of $Q$. On an eigenvector with
+the eigenvalue $q_k$, \cref{eq:P} is the number
+\begin{equation*}
+\prod_{m=1}^{\min(n,A-n)}\frac{q_k-q_m}{1-q_m}=
+\begin{cases}1,&k=0,\\0,&k\ge1.\end{cases}
+\end{equation*}
+For $k=0$ every factor is 1, since $q_0=1$; for $k\ge1$ the factor with $m=k$ is 0. No denominator vanishes,
+since $q_m<1$ for $m\ge1$. Not every $q_m$ need occur in a given space; the argument holds whichever of them
+occur.
 \end{proof}
 
 \paragraph{Step 4: the energy.} The Hamiltonian acts on all $A$ nucleons, and $\Phi_n$ resolves the state of the
@@ -545,11 +572,11 @@ Let the Hamiltonian of the internal motion consist of the kinetic energy and of 
 interactions, $H_A=\cT+\sum_{i<j}V_{ij}+\sum_{i<j<k}V_{ijk}$, where $\cT$ is the kinetic energy without that of the
 centre of mass, and let the nucleons have equal masses $m_N$. For $n\ge3$, $H_A$ is the sum over the
 $\binom{A}{n}$ sets of $n$ nucleons of one operator, which for the set $1,\dots,n$ is
-{\startag\begin{equation}
+\begin{equation}
 h_n=\frac{n}{A}\binom{A-2}{n-2}^{-1}\cT_n+\binom{A-2}{n-2}^{-1}\sum_{i<j\le n}V_{ij}
 +\binom{A-3}{n-3}^{-1}\sum_{i<j<k\le n}V_{ijk},
 \label{eq:hn}
-\end{equation}}%
+\end{equation}
 where $\cT_n$ is the kinetic energy of the internal motion of the $n$ nucleons. If the interactions do not depend
 on the total momentum of their two or three nucleons, $h_n$ acts on the internal state of the $n$ nucleons only.
 \end{lemma}
@@ -728,6 +755,124 @@ $\Phi_2$, $\widetilde\Phi_1$ and every density are calculated from it without th
 \Cref{eq:phi2} is one application of $\cS_2^\dagger$ and \cref{eq:phi1} one of the first factor of
 $\cS_1^\dagger$, whereas every Lanczos iteration for $\Phi_3$ of $\nuc{6}{Li}$ applies $Q=\cS_3^\dagger\cS_3$
 three times (\cref{eq:li6}; $\min(3,A-3)$ times for general $A$).
+
+\subsection{Example: \texorpdfstring{$\nuc{4}{He}$}{4He}}
+\label{sec:he4}
+The steps of \cref{sec:down} are written out for $\nuc{4}{He}$: $A=4$, $J=0^+$, $T=0$, and $M'=M=0$ is not
+written. The starting point is $\Phi_3$, the lowest eigenvector of \cref{eq:H}, which for $A=4$ is
+$H=4\,Q\,(h_3\otimes1)\,Q$ with $\cP=Q$ and $h_3=\tfrac38\,\cT_3+\half\,V_{NN}+V_{3N}$ (\cref{eq:h3}). Its active
+nucleons 1, 2, 3 are in the state $\al_3$, and its spectator is nucleon~4 with the labels $x_4$. From it,
+\begin{equation}
+\begin{array}{ccccc}
+\Phi_3(\al_3\,|\,x_4)&\xrightarrow{\ \cS_2^\dagger\ }&\Phi_2(\al_2\,|\,\be_{34})&\xrightarrow{\ \cS_1^\dagger\ }&
+\Phi_1(\nu_1\,|\,\be_{234})\\[2pt]
+\big\downarrow&&\big\downarrow&&\big\downarrow\\[2pt]
+\rho_3(\vq)&&\rho_2(\vq)&&\rho_1(\vq)
+\end{array}
+\label{eq:he4chain}
+\end{equation}
+The horizontal arrows are \cref{eq:down}, and the vertical ones \cref{eq:sqcluster}. $\be_{34}$ is an
+antisymmetric state of nucleons 3, 4, and $\be_{234}$ one of nucleons 2, 3, 4, each with the motion of the active
+nucleons relative to them. One active nucleon has no internal motion: $\al_1=\nu_1=(m^s_1,m^t_1)$.
+
+\paragraph{The amplitudes.} Nucleon~3 leaves the active nucleons and joins nucleon~4 (\cref{eq:phi2}); then
+nucleon~2 joins nucleons 3 and~4 (\cref{eq:down} with $n=2$):
+\begin{align}
+\Phi_2(\al_2\,|\,\be_{34})&=\SumInt_{\al_3}\SumInt_{x_3}\SumInt_{x_4}
+\cc{\braket{\al_3|\al_2;x_3}}\;\cc{\braket{x_3;x_4|\be_{34}}}\;\Phi_3(\al_3\,|\,x_4),
+\label{eq:he4phi2}\\
+\Phi_1(\nu_1\,|\,\be_{234})&=\SumInt_{\al_2}\SumInt_{x_2}\SumInt_{\be_{34}}
+\cc{\braket{\al_2|\nu_1;x_2}}\;\cc{\braket{x_2;\be_{34}|\be_{234}}}\;\Phi_2(\al_2\,|\,\be_{34}).
+\label{eq:he4phi1}
+\end{align}
+The first factor of each line resolves the state of the active nucleons into the state of one nucleon fewer and
+the nucleon that leaves (\cref{eq:tabA}). The second collects this nucleon and the spectators in an antisymmetric
+state (\cref{eq:tabS}). \Cref{eq:he4phi2} uses the tables of three and of two nucleons, and \cref{eq:he4phi1}
+those of two and of three; the table of four nucleons is needed for $\Phi_3$ only. The table of the three
+spectators exists, so that $\Phi_1$ is calculated, and not $\widetilde\Phi_1$ (\cref{eq:phi1}). Between the two
+factors the Jacobi momenta change: in \cref{eq:he4phi2} from $\vp_3$ and $\vp_4$ (\cref{eq:pj}) to the relative
+momentum of nucleons 3, 4 and the momentum of the pair 1, 2 relative to the pair 3, 4. In the oscillator basis
+this is a rotation with $\cos\chi=1/\sqrt3$ in both steps (\cref{sec:hostates}).
+
+The first factor of \cref{eq:he4phi1} and its sum are written out once, for the partial waves of GMNP
+(\cref{sec:mom}). The pair states are $\al_2=(p,\,(ls)jm_j,\,tm_t)$ with $(-1)^{l+s+t}=-1$: relative momentum of
+magnitude $p$, orbital angular momentum $l$ and spin $s$ coupled to $jm_j$, isospin $tm_t$. The labels of
+nucleon~2 are $x_2=(\vp_2,m^s_2,m^t_2)$ with the Jacobi momentum $\vp_2=\half(\vk_1-\vk_2)$. Then
+\begin{equation}
+\begin{aligned}
+&\SumInt_{\al_2}\cc{\braket{\al_2|\nu_1;x_2}}\;\Phi_2(\al_2\,|\,\be_{34})\\
+&\qquad=\sum_{lsjm_j}\,\sum_{tm_t}\int_0^\infty\!\dd p\,p^2\;\cc{\braket{p\,(ls)jm_j,tm_t|\nu_1;x_2}}\;
+\Phi_2\bigl(p\,(ls)jm_j,tm_t\,\big|\,\be_{34}\bigr),
+\end{aligned}
+\label{eq:he4sum}
+\end{equation}
+where the factor is the wave function of the pair state,
+\begin{equation}
+\begin{aligned}
+\cc{\braket{p\,(ls)jm_j,tm_t|\nu_1;x_2}}=\frac{\delta(p-p_2)}{p^2}\sum_{m_lm_s}{}&
+\braket{lm_l\,sm_s|jm_j}\;Y_{lm_l}(\hat p_2)\\
+&\times\braket{\half m^s_1\,\half m^s_2|sm_s}\;\braket{\half m^t_1\,\half m^t_2|tm_t},
+\end{aligned}
+\label{eq:he4table}
+\end{equation}
+with three Clebsch--Gordan coefficients. The $\delta$-function sets $p=p_2$. The result is
+$\widetilde\Phi_1(\nu_1\,|\,x_2;\be_{34})$ of \cref{eq:half}: the pair 1, 2 resolved into its two nucleons.
+
+\paragraph{The densities.} With the spectator states written as $\be=(\vlam,c)$ (\cref{sec:phidef}),
+\cref{eq:sqcluster} with $\frac{A-n}{A}=\frac14,\frac12,\frac34$ is
+\begin{align}
+\rho_3(\alp_3,\al_3;\vq)&=\sum_{\nu_4}\int\dd^3\lambda\;
+\cc{\Phi_3\bigl(\alp_3\,\big|\,\vlam+\tfrac14\vq,\,\nu_4\bigr)}\;\Phi_3\bigl(\al_3\,\big|\,\vlam,\,\nu_4\bigr),
+\label{eq:he4rho3}\\
+\rho_2(\alp_2,\al_2;\vq)&=\SumInt_{c_{34}}\int\dd^3\lambda\;
+\cc{\Phi_2\bigl(\alp_2\,\big|\,\vlam+\tfrac12\vq,\,c_{34}\bigr)}\;\Phi_2\bigl(\al_2\,\big|\,\vlam,\,c_{34}\bigr),
+\label{eq:he4rho2}\\
+\rho_1(\nu_1',\nu_1;\vq)&=\SumInt_{c_{234}}\int\dd^3\lambda\;
+\cc{\Phi_1\bigl(\nu_1'\,\big|\,\vlam+\tfrac34\vq,\,c_{234}\bigr)}\;\Phi_1\bigl(\nu_1\,\big|\,\vlam,\,c_{234}\bigr).
+\label{eq:he4rho1}
+\end{align}
+$\vlam$ is the momentum of the active nucleons relative to the spectators; for $\Phi_3$, $\be=x_4$ and
+$\vlam=-\vp_4$. $c$ is the internal state of the spectators: the spin and isospin $\nu_4$ of nucleon~4, the state
+$c_{34}$ of the pair, and the state $c_{234}$ of the three nucleons. The active nucleons take $\vq$, the
+spectators keep their state, and $\vlam$ grows by $\frac14\vq$, $\frac12\vq$ and $\frac34\vq$.
+
+The trace $F_n(q)\coloneqq\SumInt_\al\rho_n(\al,\al;\vq)$ is the expectation value of
+$e^{i\frac{A-n}{A}\vq\cdot\vec r}$ (\cref{eq:rhon}), and $F_n(0)=1$ (\cref{eq:normn}). For $J=0$, $T=0$ and
+definite parity only the scalar and isoscalar part of $\rho_1$ remains, so that the one-nucleon density of
+$\nuc{4}{He}$ is one function:
+\begin{equation}
+\rho_1(\nu_1',\nu_1;\vq)=\tfrac14\,\delta_{\nu_1'\nu_1}\,F_1(q).
+\label{eq:he4f1}
+\end{equation}
+
+\paragraph{Numbers.} Oscillator basis of \cref{sec:ho} with $\Nmax=14$ and $\hbar\omega=\qty{24}{\MeV}$, forces of
+\cref{sec:checks}: $E=\qty{-28.1054}{\MeV}$ (experiment \qty{-28.296}{\MeV}~\cite{ame2020}).
+\begin{itemize}[nosep]
+\item The model space has 1539 states of $\nuc{4}{He}$. $\Phi_3$ and $\Phi_1$ have 5697 components each, and
+$\Phi_2$ has 8766.
+\item $\Phi_2$ and $\Phi_1$ have unit norm to \num{4e-15}, and $\cS_2\Phi_2=\Phi_3$, $\cS_1\Phi_1=\Phi_2$
+(\cref{eq:succ}) hold to \num{3e-15}.
+\item $\Phi_1$ and $\Phi_3$ are expansions in the same states, one nucleon and three nucleons in an antisymmetric
+state, with the roles of active nucleons and spectators exchanged. Their components are equal up to signs, to
+\num{2e-15}, and $F_3(q)=F_1(q/3)$.
+\item $F_1(q)$ is $e^{-z}$ times a polynomial of degree $\Nmax$ in $z=\tfrac{3}{16}\,q^2b^2$ (\cref{eq:moments}),
+so that $\rho_1(\vq)$ is stored as 15 numbers.
+\item Time: \qty{1.2}{\s} for $\Phi_3$, \qty{2.7}{\s} for $\Phi_2$, $\Phi_1$, $\rho_2(\vq)$ and $\rho_1(\vq)$, and
+\qty{17}{\s} for $\rho_3(\vq)$.
+\end{itemize}
+The traces of the three densities, for the state of the evolved Hamiltonian (\cref{sec:hodens}), with
+$F_3(3)=F_1(1)$:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+$q$ (\unit{\per\fm}) & 0.5 & 1 & 2 & 3\\
+\midrule
+$F_1(q)$ & 0.91439 & 0.70246 & 0.25552 & 0.04855\\
+$F_2(q)$ & 0.97051 & 0.88763 & 0.62586 & 0.35755\\
+$F_3(q)$ & 0.99006 & 0.96090 & 0.85341 & 0.70246\\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \section{Implementation}
 \label{sec:ho}
