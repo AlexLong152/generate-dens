@@ -195,6 +195,7 @@ phi/          reading and writing of the Φ₃ file of ³H and ³He
 srg/          SRG evolution of the NN potential
 hobasis/      Jacobi oscillator basis, three-nucleon force in this basis, two-nucleon density files
 directphi/    A ≥ 4: Φ₃ in the oscillator basis, Φ₂, Φ₁, densities, three-nucleon SRG, files for the three-nucleon kernels
+bisection/    prototype (Python): antisymmetric states from two halves, ⁸Be as (4|4); not used by generateDens.py
 tests/        regression tests that need no input files
 ```
 
