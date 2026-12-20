@@ -49,6 +49,10 @@ The table NUCLEI of this script says how Phi_3 is obtained and, with that, wheth
 phi NUCLEUS
     4He, 6Li [--Nmax N] [--omega 24]; Phi_2 and Phi_1 follow from Phi_3.  lambda_SRG = 1.88 fm^-1 and the N2LO
              three-nucleon force (Lambda = 450 MeV) are fixed by the codes.
+             [--srg-omega W [--srg-cuts large|stock]]: the three-nucleon SRG is made once at W for its whole space
+             (default cuts 'large') and converted to --omega (directphi/a3_freqconv); without it the SRG runs at
+             --omega with the stock cuts, whose space is chosen at 24 MeV and is too small below (4He at 18 MeV
+             0.95 MeV too high).  Production for 6Li: --omega 16 --srg-omega 32 (README.md).
     3He, 3H  [--set fit|pub] (constant c_E of the three-nucleon force).
     --potential FILE [--label NAME]   NN potential to use instead of the SMS N4LO+ (450 MeV) table made by nn/:
              a file in the format of SPEC.md Sec. 3, for 4He and 6Li on the mesh radial_mesh(200, 48, 5, 10, 36),
@@ -61,7 +65,7 @@ density NUCLEUS
              --energy (6Li: default 60 MeV) and each angle in the layout of the downloaded files (needs the
              downloaded file of the nucleus at that energy and angle as a template).
     3He, 3H  --energy E --angles TH ... [--n 1 2]: rho_1 (and rho_2) of construct/ in its own format.
-    [--Nmax N] [--omega W] [--set S] [--phi FILE] choose the stored Phi.
+    [--Nmax N] [--omega W] [--srg-omega W [--srg-cuts C]] [--set S] [--phi FILE] choose the stored Phi.
 Common: --threads N, --yes (no questions), --force (repeat steps although their output exists).
 """
 import argparse
@@ -96,6 +100,13 @@ VENV = os.path.join(ROOT, '.venv')
 # size in GB of the moments of rho_3(q) for N_max (--rho3); a density file needs them between the natural states
 # only, a tenth of it on disk during the run; 'suggest': the largest N_max that is proposed.
 SRG_LAMBDA = 1.88
+# Three-nucleon SRG (directphi/run_srg_om.sh, SRG_CUTS): N cuts for J = 1/2+, 1/2-, 3/2-, 3/2+, 5/2+, 5/2-, 7/2-, 7/2+,
+# 9/2+, 9/2-, and the cost of a set stored for its whole space (source of directphi/run_freqconv.sh).  The stock cuts
+# were chosen at SRG_OMEGA; below it their space is too small (directphi/README.md).
+SRG_OMEGA = 24.0
+SRG_CUTS = {'stock': dict(N='36 33 27 26 26 25 25 24 24 23', cost='23 min with 8 threads, 2.5 GB on disk at 24 MeV'),
+            'large': dict(N='44 37 35 34 30 33 25 24 24 23',
+                          cost='55 min with 16 threads, 8.9 GB of memory, 6.1 GB on disk at 32 MeV')}
 NUCLEI = {
     '3H': dict(A=3, Z=1, twoJ=1, parity=0, twoT=1, solver='faddeev'),
     '3He': dict(A=3, Z=2, twoJ=1, parity=0, twoT=1, solver='faddeev'),
@@ -757,15 +768,23 @@ def show(path):
     table('%s: density' % path, info)
 
 
+def srg_of(rec):
+    """srg_choice of a stored Phi of 4He or 6Li (records before 20 Dec 2026: SRG at the energy of the run, stock cuts)."""
+    p = rec['parameters']
+    return srg_choice(p.get('omega_MeV', 0), p.get('srg_source_omega_MeV'), p.get('srg_cuts'))
+
+
 def list_records(s, nuclei):
     """Prints one line for each stored Phi of the nuclei."""
-    print('%-5s %-6s %-6s %-14s %-16s %-17s %s' % ('', 'N_max', 'omega', 'E (MeV)', 'potential', 'created', 'file'))
+    print('%-5s %-6s %-6s %-14s %-16s %-12s %-17s %s' % ('', 'N_max', 'omega', 'E (MeV)', 'potential', '3N SRG', 'created', 'file'))
     n = 0
     for nuc in nuclei:
         for r in records(s, nuc):
             p, e = r['parameters'], r['result']
-            print('%-5s %-6s %-6s %-14s %-16s %-17s %s' % (nuc, p.get('N_max', '-'), p.get('omega_MeV', '-'),
-                  '%.6f' % e['energy_MeV'] if 'energy_MeV' in e else '-', p.get('nn_potential_label', '-'),
+            src, cuts = srg_of(r) if oscillator(nuc) else (None, None)
+            srg = '-' if cuts is None else ('%s %s' % (src, cuts) if src else 'at omega' + ('' if cuts == 'stock' else ' ' + cuts))
+            print('%-5s %-6s %-6s %-14s %-16s %-12s %-17s %s' % (nuc, p.get('N_max', '-'), p.get('omega_MeV', '-'),
+                  '%.6f' % e['energy_MeV'] if 'energy_MeV' in e else '-', p.get('nn_potential_label', '-'), srg,
                   str(r['provenance'].get('created', ''))[:16], rel(r['path'])))
             n += 1
     if not n:
@@ -841,7 +860,9 @@ def offer_phi(s, a, reason):
         q = 'Create Phi with N_max = %d now? Estimated %.1f GB of memory (%.0f GB free here) and about %s.' % (a.Nmax, ram, free, t)
         if ram > free:
             q = 'N_max = %d needs about %.0f GB of memory, more than the %.0f GB free here. Start anyway?' % (a.Nmax, ram, free)
-        example = 'python3 generateDens.py phi %s --Nmax 8' % nuc
+        example = 'python3 generateDens.py phi %s --Nmax 8%s%s%s' % (
+            nuc, ' --omega %g' % a.omega if a.omega_given else '',
+            ' --srg-omega %g' % a.srg_omega if a.srg_omega is not None else '', ' --srg-cuts ' + a.srg_cuts if a.srg_cuts else '')
     else:
         q = 'Create Phi (the Faddeev wave function, set %s) now? About 2 min, below 1 GB of memory.' % a.set
         example = 'python3 generateDens.py phi %s --set pub' % nuc
@@ -852,9 +873,17 @@ def offer_phi(s, a, reason):
 
 
 # ---------------------------------------------------------------------------- A >= 4: oscillator basis, evolved forces
-def oscillator_inputs(s, env, om, user, label):
+def srg_choice(om, srg_om, cuts):
+    """The three-nucleon SRG of a run at the oscillator energy om (string): (source energy as a string, or None if the
+    SRG runs at om itself, cut set).  The default cut set is 'large' for a source set and 'stock' otherwise."""
+    src = '%g' % float(srg_om) if srg_om is not None and abs(float(srg_om) - float(om)) > 1e-9 else None
+    return src, cuts or ('large' if src else 'stock')
+
+
+def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False):
     """NN potential (bare on the fine mesh, charge average, SRG) and three-nucleon SRG files; made if missing.
-    user: potential file given by the user, None for the table made by nn/."""
+    user: potential file given by the user, None for the table made by nn/.  srg_om, cuts: srg_choice; with a source
+    energy the SRG set is made there for its whole space (once) and converted to om into a folder of its own."""
     py, d, hob = s['PYTHON'], os.path.join(ROOT, 'directphi'), os.path.join(ROOT, 'hobasis')
     third = '0.3333333333333333'
     if user:
@@ -889,14 +918,46 @@ def oscillator_inputs(s, env, om, user, label):
     step('charge average', ['./vnn_avg', bare, avg, third, third, third], hob, os.path.join(lg, 'vnn_avg.log'), [avg], env)
     step('NN SRG', [os.path.join(ROOT, 'srg', 'srg_nn'), avg, '1.88', evo, u, '200', '48', '5', '10', '36'], hob,
          os.path.join(lg, 'srg_nn.log'), [evo, u], env)
-    srg = [os.path.join(srgdir, 'srg3_T%d_J%d%s.bin' % (t, j, p)) for t in (1, 3) for j in (1, 3, 5, 7, 9) for p in 'pm']
-    cmd = ['./run_srg_om.sh', om, env['OMP_NUM_THREADS']] + ([avg, srgdir] if user else [])
-    step('3N force and SRG', cmd, d, os.path.join(srgdir, 'run_srg_om.log'), srg, env)
-    return dict(bare=bare, avg=avg, evo=evo, u=u, srgdir=srgdir, srg=srg, label=label, desc=desc, lam=lam, user=bool(user))
+    names = ['srg3_T%d_J%d%s.bin' % (t, j, p) for t in (1, 3) for j in (1, 3, 5, 7, 9) for p in 'pm']
+    src, cuts = srg_choice(om, srg_om, cuts)
+    top, srcdir, tag = os.path.dirname(srgdir), None, ''
+    if src:
+        # source set at src for its whole space, converted to om (the source is needed only for a new conversion)
+        srcdir = os.path.join(top, 'om%s-%s-full' % (src, cuts))
+        srgdir, tag = os.path.join(top, 'om%s-from%s-%s' % (om, src, cuts)), 'srg3=from%s-%s' % (src, cuts)
+        srg = [os.path.join(srgdir, x) for x in names]
+        if not all(os.path.exists(x) for x in srg):
+            have = [os.path.join(srcdir, x) for x in names]
+            if not all(os.path.exists(x) for x in have) and not confirm(
+                    '  The three-nucleon SRG at %s MeV (cuts %s, whole space) is made once: about %s.  Start it?'
+                    % (src, cuts, SRG_CUTS[cuts]['cost']), yes):
+                sys.exit('Not started.  It goes to %s; without --srg-omega the SRG runs at %s MeV directly.' % (rel(srcdir), om))
+            step('3N SRG, %s MeV' % src, ['./run_srg_om.sh', src, env['OMP_NUM_THREADS'], avg, srcdir, 'full'], d,
+                 os.path.join(srcdir, 'run_srg_om.log'), have, dict(env, SRG_CUTS=cuts))
+            step('3N SRG to %s MeV' % om, ['./run_freqconv.sh', srcdir, om, srgdir, env['OMP_NUM_THREADS'], evo,
+                                           os.path.join(d, 'output', 'cfp')], d, os.path.join(srgdir, 'run_freqconv.log'), srg, env)
+        else:
+            print('  %-18s exists (%s)' % ('3N SRG', rel(srgdir)))
+    else:
+        if cuts != 'stock':
+            srgdir, tag = srgdir + '-' + cuts, 'srg3=' + cuts
+        if abs(float(om) - SRG_OMEGA) > 1e-9:
+            print('  Warning: the three-nucleon SRG runs at %s MeV itself (%s cuts, chosen at %g MeV).  Its oscillator space is\n'
+                  '  too small there: 4He comes out -27.32 MeV directly at 18 MeV, -28.27 MeV with the SRG made at 32 MeV\n'
+                  '  and converted.  Use --srg-omega 32 (directphi/README.md, "Three-nucleon SRG at another oscillator energy").'
+                  % (om, cuts, SRG_OMEGA))
+        srg = [os.path.join(srgdir, x) for x in names]
+        cmd = ['./run_srg_om.sh', om, env['OMP_NUM_THREADS']] + ([avg, srgdir] if user else [])
+        step('3N force and SRG', cmd, d, os.path.join(srgdir, 'run_srg_om.log'), srg, dict(env, SRG_CUTS=cuts))
+    return dict(bare=bare, avg=avg, evo=evo, u=u, srgdir=srgdir, srg=srg, label=label, desc=desc, lam=lam, user=bool(user),
+                src=src, cuts=cuts, srcdir=srcdir, tag=tag)
 
 
-def oscillator_namelists(nuc, w, pre, nt, omega, inp):
-    """Writes the namelists of phi3_solve and phi3_dens (solve, dens12, dens3, dens3nat) into the folder w."""
+def oscillator_namelists(nuc, w, pre, nt, omega, inp, natcut=True):
+    """Writes the namelists of phi3_solve and phi3_dens (solve, dens12, dens3, dens3nat) into the folder w.  natcut: the
+    natural states of rho_3 in dens3nat are kept down to the weight 1e-8 and its moments up to the multipole 8 (at
+    N_max 14 of 6Li: 7.8 times faster, a ninth of the disk space, density files changed by about 1e-5);
+    False keeps all states and multipoles (defaults of phi3_dens)."""
     n = NUCLEI[nuc]
     # wcoul: share of the proton pairs among the pairs with isospin 1 (T = 0)
     common = ("ma=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%s, wcoul=0.3333333333333333,\n fpot='%s',\n srg1='%s',\n"
@@ -907,7 +968,7 @@ def oscillator_namelists(nuc, w, pre, nt, omega, inp):
     nml = {'solve': "&run %s,\n out='%s', mode='lanczos', nlanc=400, tol=1.0e-7 /\n" % (common, pre),
            'dens12': dens + "qmom=.false., pair=.true., single=.true. /\n",
            'dens3': dens + "qmom=.true., stream=.true. /\n",
-           'dens3nat': dens + "qmom=.true., stream=.true., natq=.true. /\n"}
+           'dens3nat': dens + "qmom=.true., stream=.true., natq=.true.%s /\n" % (', nateps=1.0e-8, lmaxq=8' if natcut else '')}
     os.makedirs(w, exist_ok=True)
     for k, text in nml.items():
         if any(len(x) > 380 for x in text.split("'")):
@@ -933,9 +994,10 @@ def oscillator_phi(s, a):
     if a.Nmax < 0 or (nt - n['parity']) % 2:
         sys.exit('N_max of the %s ground state is %s and not negative.' % (nuc, 'odd' if (quanta0(n['A']) - n['parity']) % 2 else 'even'))
     print('%s, N_max = %d, hbar omega = %s MeV, %s threads' % (nuc, a.Nmax, om, env['OMP_NUM_THREADS']))
-    inp = oscillator_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label)
+    inp = oscillator_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label, a.srg_omega, a.srg_cuts, a.yes)
     stem = 'N_max=%d-omegaH=%s-lambdaSRG=%.3f-%s' % (a.Nmax, om, SRG_LAMBDA,
                                                      inp['label'] if not inp['user'] else 'potential=' + inp['label'])
+    stem += '-' + inp['tag'] if inp['tag'] else ''
     nd = target(s, 'PHI_DIR', nuc)
     rec, w = os.path.join(nd, 'phi-%s.h5' % stem), os.path.join(nd, 'work', stem)
     pre = os.path.join(w, n['prefix'])
@@ -970,6 +1032,10 @@ def oscillator_phi(s, a):
         ('lambda_SRG_fm^-1', SRG_LAMBDA),
         ('srg', 'NN force evolved in the two-nucleon space (srg/srg_nn), NN + 3N forces in the three-nucleon space (directphi/a3_srg_t)'),
         ('nn_potential_evolved_file', rel(inp['evo'])), ('nn_transformation_file', rel(inp['u'])),
+        ('srg_source_omega_MeV', float(inp['src'] or om)), ('srg_cuts', inp['cuts']), ('srg_cuts_N', SRG_CUTS[inp['cuts']]['N']),
+        ('srg_conversion', 'three-nucleon SRG made at %s MeV for its whole space (directphi/run_srg_om.sh, folder %s) and '
+                           'converted to %s MeV (directphi/run_freqconv.sh)' % (inp['src'], rel(inp['srcdir']), om)
+                           if inp['src'] else 'none: three-nucleon SRG made at the oscillator energy of the run'),
         ('srg_files_folder', rel(inp['srgdir'])), ('three_nucleon_states_folder', rel(cfp)),
         ('lanczos_tolerance_MeV', 1.0e-7)])
     res = dict([
@@ -1030,13 +1096,13 @@ def oscillator_density(s, a, rec):
                                                                           env['OMP_NUM_THREADS']))
     # a path in a stored Phi is relative to this folder if the file is inside it
     inp = oscillator_inputs(s, env, om, os.path.join(ROOT, p['nn_potential_file']) if p.get('Lambda_MeV') is None else None,
-                            p.get('nn_potential_label'))
+                            p.get('nn_potential_label'), p.get('srg_source_omega_MeV'), p.get('srg_cuts'), a.yes)
     check_tables(rec, 'three_nucleon_states', os.path.join(d, 'output', 'cfp'))
     nd, dd = target(s, 'PHI_DIR', nuc), target(s, 'DENSITY_DIR', nuc)
     w = os.path.join(nd, 'work', stem)
     pre = os.path.join(w, n['prefix'])
     extract(rec, 'phi3.bin', pre + '_phi.bin')
-    oscillator_namelists(nuc, w, pre, nt, omega, inp)
+    oscillator_namelists(nuc, w, pre, nt, omega, inp, not a.all_natural)
     # The moments of rho_3(q) in the basis of the tower are a product of their own (--rho3).  A density file needs
     # them only between the natural states of rho_3 (natq of phi3_dens: a tenth of the disk space, less time and
     # memory); the full moments are used for it when they are asked for or already there.
@@ -1091,7 +1157,7 @@ def oscillator_density(s, a, rec):
         made = os.path.join(w, 'rho2', name)
         step('rho_2, %d MeV, %d deg' % (energy, th), ['./run_rho2.sh', pre, str(nt), str(th), os.path.join(w, 'rho2')], d,
              os.path.join(w, 'rho2', 'run_%03d_%03d.log' % (energy, th)), [made], env2, f)
-        dst = os.path.join(dd, name)
+        dst = os.path.join(dd, name.replace('-phi3', '-%s-phi3' % inp['tag']) if inp['tag'] else name)
         place(made, dst)
         describe(dst, density_info(rec, 'two-nucleon density in the layout of the downloaded files; SRG transformation undone with '
                                    'three-nucleon clusters (%d rho_2[U_3] - %d rho_2[U_2]); q orientation of the downloaded %s files'
@@ -1240,6 +1306,11 @@ def cmd_density(s, a):
             if a.omega_given:
                 want = [r for r in want if abs(float(r['parameters'].get('omega_MeV', 0)) - a.omega) < 1e-9]
                 what += ' with hbar omega = %g MeV' % a.omega
+            if a.srg_omega is not None or a.srg_cuts:
+                want = [r for r in want
+                        if srg_of(r) == srg_choice(r['parameters'].get('omega_MeV', 0), a.srg_omega, a.srg_cuts)]
+                what += ' with the three-nucleon SRG %s' % ('from %g MeV' % a.srg_omega if a.srg_omega is not None
+                                                             else 'made at hbar omega')
         else:
             want, what = [r for r in want if r['parameters'].get('set') == a.set], ' of set %s' % a.set
         if a.potential:
@@ -1309,6 +1380,11 @@ def main():
         p.add_argument('--Nmax', type=int, help='4He, 6Li: size of the oscillator basis (default: proposed from the free '
                        'memory; density: the largest stored)')
         p.add_argument('--omega', type=float, default=24.0, action=Omega, help='4He, 6Li: oscillator energy in MeV (default 24)')
+        p.add_argument('--srg-omega', type=float, metavar='W', help='4He, 6Li: make the three-nucleon SRG once at W MeV for its '
+                       'whole space and convert it to --omega (production: --omega 16 --srg-omega 32; default: the SRG '
+                       'runs at --omega%s)' % ('; density: also selects the stored Phi' if name == 'density' else ''))
+        p.add_argument('--srg-cuts', choices=sorted(SRG_CUTS), help='4He, 6Li: N cuts of the three-nucleon SRG '
+                       '(directphi/run_srg_om.sh; default large with --srg-omega, stock without)')
         p.add_argument('--set', choices=('fit', 'pub'), default='fit', help='3He, 3H: constant c_E of the three-nucleon force')
         p.add_argument('--potential', metavar='FILE', help='NN potential file to use (see the text above)')
         p.add_argument('--label', metavar='NAME', help='name of that potential in the file names')
@@ -1321,6 +1397,8 @@ def main():
             p.add_argument('--energy', type=float, help='photon energy in MeV (6Li: default 60)')
             p.add_argument('--angles', type=float, nargs='+', metavar='THETA', help='scattering angles in degrees')
             p.add_argument('--rho3', action='store_true', help='4He, 6Li: moments of rho_3(q) (large: 6Li 29 GB at N_max 10)')
+            p.add_argument('--all-natural', action='store_true', help='4He, 6Li: keep all natural states of rho_3 and all '
+                           'multipoles in the density files (default: weight > 1e-8, multipoles <= 8)')
             p.add_argument('--n', type=int, nargs='+', choices=(1, 2), default=[1], help='3He, 3H: active nucleons')
     a = ap.parse_args()
 

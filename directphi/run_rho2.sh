@@ -10,7 +10,9 @@
 #   OUTDIR  default output/compton60;  CFPDIR  three-nucleon blocks for rho3_export (default output/cfp)
 #
 # Environment (defaults): ENERGY (60) photon energy in MeV, an energy of the downloaded files; OMEGA (24) oscillator
-# energy of the calculation; SRGDIR (output/om<OMEGA>) three-nucleon SRG files; UFILE (../hobasis/output/
+# energy of the calculation; SRGDIR (output/om<OMEGA>) three-nucleon SRG files, also files converted from another
+# oscillator energy (run_freqconv.sh: the bare three-nucleon states are then in the basis of that energy, see
+# rho3_export); NXS (largest N of the files) N cut of the channels without a file in that basis; UFILE (../hobasis/output/
 # u_sms450_fine_4He_srg1.88.bin) transformation of the NN potential; NUCLEUS (6Li), NUC_A (6), NUC_Z (3) the nucleus;
 # TEMPLATE (chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18) the downloaded file
 # twobody-<NUCLEUS>.<ENERGY>MeV-<THETA>deg.dens-<TEMPLATE>.denshash=*.v2.0.h5 that gives layout and kinematics: taken
@@ -19,7 +21,8 @@
 # then carries 'qrev'), +1 for those of 4He, 3He and 3H (tools/rhoq_to_rd.py).
 #
 # Steps: rho3_export (natural states of rho_3 with the transformation undone, rho_3(q) between them; skipped
-# if PREFIX_nat_states.bin exists and is not older than PREFIX_rhoq_n3.bin), tools/rhoq_to_rd.py, rho2_from3,
+# if PREFIX_nat_states.bin exists and is not older than PREFIX_rhoq_n3.bin, and was made from the same SRG files),
+# tools/rhoq_to_rd.py, rho2_from3,
 # ../hobasis/rho2_table (twice), tools/combine_2n_tables.py, ../hobasis/tools/write_2N_h5.py.  Logs and timings in OUTDIR/work-<N>-<THETA>/.
 set -e
 cd "$(dirname "$0")"
@@ -30,7 +33,7 @@ PRE=$(realpath "$1"); NT=$2; TH=$3
 OUT=$(realpath -m "${4:-$HERE/output/compton60}"); CFP=$(realpath -m "${5:-$HERE/output/cfp}")
 T3=$(printf "%03d" "$TH"); N2=$(printf "%02d" "$NT")
 EN=${ENERGY:-60}; E3=$(printf "%03d" "$EN"); OMG=${OMEGA:-24}
-SRGD=${SRGDIR:-output/om$OMG}; UF=${UFILE:-$HOB/output/u_sms450_fine_4He_srg1.88.bin}
+SRGD=${SRGDIR:-output/om$OMG}; NXS=${NXS:-0}; UF=${UFILE:-$HOB/output/u_sms450_fine_4He_srg1.88.bin}
 NUC=${NUCLEUS:-6Li}; MA=${NUC_A:-6}; MZ=${NUC_Z:-3}; MN=$((MA - MZ))
 TAG=${TEMPLATE:-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18}
 QD=${QDIR:--1}; QTAG=-qrev; [ "$QD" = -1 ] || QTAG=
@@ -45,16 +48,23 @@ export OMP_NUM_THREADS=${OMP_NUM_THREADS:-16}
 tm() { /usr/bin/time -f "%e s, %M kB: $1" -a -o $W/times.log "${@:2}"; }
 : > $W/times.log
 
+# states made with other SRG files (folder in PREFIX_nat_states.srgdir, or files changed since) are made again
+SRGA=$(cd $HERE && realpath "$SRGD"); NEWSRG=
+if [ -f ${PRE}_nat_states.bin ]; then
+  [ "$(cat ${PRE}_nat_states.srgdir 2>/dev/null)" = "$SRGA" ] || NEWSRG=yes
+  [ -n "$NEWSRG" ] || NEWSRG=$(find "$SRGA"/ -maxdepth 1 -name 'srg3_T*' -newer ${PRE}_nat_states.bin | head -1)
+fi
 if [ -f ${PRE}_natvec.bin ] && [ -f ${PRE}_nat_rho3q.bin ] && [ ! ${PRE}_natvec.bin -ot ${PRE}_rhoq_n3.bin ]; then
   # phi3_dens with natq = .true. has written the moments between the natural states and the states themselves
-  if [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_natvec.bin -nt ${PRE}_nat_states.bin ]; then
+  if [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_natvec.bin -nt ${PRE}_nat_states.bin ] || [ -n "$NEWSRG" ]; then
     ( cd $HERE && tm rho3_export ./rho3_export ${PRE}_rho.bin $SRGD/srg3_T1 $SRGD/srg3_T3 ${PRE}_nat nat 1e-12 \
-        "$CFP" ${PRE}_natvec.bin > $W/rho3_export.log )
+        "$CFP" ${PRE}_natvec.bin $NXS > $W/rho3_export.log )
   fi
-elif [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_rhoq_n3.bin -nt ${PRE}_nat_states.bin ]; then
+elif [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_rhoq_n3.bin -nt ${PRE}_nat_states.bin ] || [ -n "$NEWSRG" ]; then
   ( cd $HERE && tm rho3_export ./rho3_export ${PRE}_rho.bin $SRGD/srg3_T1 $SRGD/srg3_T3 ${PRE}_nat nat 1e-12 \
-      "$CFP" ${PRE}_rhoq_n3.bin > $W/rho3_export.log )
+      "$CFP" ${PRE}_rhoq_n3.bin $NXS > $W/rho3_export.log )
 fi
+echo "$SRGA" > ${PRE}_nat_states.srgdir
 
 # layout and kinematics of the downloaded file
 $PY -I $HOB/tools/dump_2N.py "$TMPL" $W/orig_dump.bin > $W/dump.log

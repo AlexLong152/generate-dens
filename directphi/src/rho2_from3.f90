@@ -10,6 +10,9 @@
 !> STATES, RHO3Q: PREFIX_states.bin, PREFIX_rho3q.bin of the same export.  Q (fm^-1), ENERGY, ANGLE: kinematics
 !> written into the header.  JD: largest pair j (default 2).  QDIR = -1 reverses q (each block times (-1)^L; the
 !> downloaded 6Li two-body files).  LAMMAX: largest multipole of the shift of the third nucleon (default 12).
+!> A states file of version 2 has its jj states in the oscillator basis of another omega than the density (SRG files
+!> converted from another omega, rho3_export): the third-nucleon matrix elements and the pair density written are
+!> then in the basis of the states (b of the states), the moments of rho3(q) keep the scale of the density.
 !>
 !> Formula (pair p = (n l s j t), third tau = (n2 (l2 1/2) I), triple state a = sum_g c(g, a) |(p, tau) J_a>):
 !>   R2^{K2 L2 k}(p', p) = K2^ L2^ sum_{K3 L3 lam} (-1)^(K2+L3+k) g(L3 lam L2) {K2 lam K3; L3 k L2}
@@ -22,7 +25,8 @@
 !> Isospin (T = 0): the pair has t' = t, its spectator isospin is t, and R2_{T_s = t} = sum_{T_s3} R3 (factor 1).
 program rho2_from3
   use kinds, only: dp, pi, i8
-  use ho_lib, only: ho_init, cgc, sixj, ninej, phase
+  use ho_lib, only: ho_init, cgc, sixj, ninej, phase, ho_radial
+  use quadrature, only: gauleg
   use rhoq, only: radpoly
   use fastla, only: la_threads, scipy_dgemm_64
   use omp_lib, only: omp_get_max_threads, omp_get_thread_num, omp_get_wtime
@@ -40,12 +44,13 @@ program rho2_from3
   character(500) :: fst, frq, fout, arg
   integer :: u, hdr(11), i, c, nch, jd, qdir, lammax, zz, nn, nq, A, twoJ, twoT, twoMT, nb, ib, np3, ic, ncls
   integer :: hs(4), cb, ck, K3, L3, kk, twoTs, l, n, s, t, j, par, lam, n2, l2, twoI, nth, ith
-  real(dp) :: q, energy, angle, omega, b, scale, e0, hd(4), sy, yy, t0, x, ff
+  real(dp) :: q, energy, angle, omega, b, scale, e0, hd(4), sy, yy, t0, x, ff, hd2(2), bd
   integer, allocatable :: bl(:, :), pidx(:, :, :, :, :), tidx(:, :, :), pcl(:), prow(:), cl_j(:), cl_s(:), cl_par(:), &
     cl_t(:), cl_n(:)
   integer, allocatable :: tn(:), tl(:), tI(:), trad(:), pj0(:), pj1(:)
-  real(dp), allocatable :: rad(:, :, :)
-  integer :: nrad, mxj, ngrp
+  real(dp), allocatable :: rad(:, :, :), xq(:), wq(:), rq(:, :, :), jq(:, :)
+  integer :: nrad, mxj, ngrp, nquad
+  logical :: okp
   integer, allocatable :: gord(:), gbeg(:)
   real(dp), allocatable :: cm(:, :, :), ut(:, :, :), r2(:, :, :, :, :, :), d(:)
   type rb
@@ -73,7 +78,12 @@ program rho2_from3
   open (newunit=u, file=trim(fst), access='stream', form='unformatted', status='old', action='read')
   read (u) hs; read (u) hd
   if (hs(1) /= 31415) error stop 'rho2_from3: not a states file'
-  nch = hs(4); allocate (ch(nch)); b = hd(3)
+  nch = hs(4); allocate (ch(nch)); b = hd(3); bd = b
+  if (hs(2) >= 2) then
+    read (u) hd2; bd = hd2(2)                       ! omega and b of the density; hd: those of the jj states
+    write (*, '(a,f7.2,a,f9.6,a,f7.2,a,f9.6,a)') ' jj states at omega =', hd(1), ' MeV (b =', b, ' fm), density at', hd2(1), &
+      ' MeV (b =', bd, ' fm)'
+  end if
   do c = 1, nch
     associate (h => ch(c))
       read (u) h%twoJ, h%par, h%twoT, h%nst, h%dj, h%nfull, h%isrg
@@ -153,7 +163,7 @@ program rho2_from3
   A = hdr(3); twoJ = hdr(5); twoT = hdr(7); twoMT = hdr(8); nb = hdr(11)
   if (twoT /= 0) error stop 'rho2_from3: only T = 0'
   read (u) omega, x, scale, e0
-  if (abs(x - b) > 1e-10_dp * b) error stop 'rho2_from3: b of the states and of the density differ'
+  if (abs(x - bd) > 1e-10_dp * bd) error stop 'rho2_from3: b of the states file and of the density differ'
   if (hdr(10) /= nch) error stop 'rho2_from3: channels differ'
   do c = 1, nch
     read (u) hs
@@ -190,7 +200,20 @@ program rho2_from3
   end do
   trad(1:ntst) = -trad(1:ntst)
   allocate (rad(0:lammax, nrad, nrad)); rad = 0.0_dp
-  !$omp parallel do private(i, ic, lam, d, np3, x, n) schedule(dynamic)
+  ! quadrature for the integrals beyond the reach of radpoly (third nucleon with many quanta, n' + n > 36):
+  ! Gauss-Legendre on [0, xmax], R_nl and j_lam(s x) at the points
+  nquad = 0
+  allocate (xq(600), wq(600), rq(600, 0:nq / 2, 0:nq), jq(600, 0:lammax))
+  call gauleg(600, xq, wq)
+  x = sqrt(2.0_dp * nq + 3.0_dp) + 9.0_dp
+  xq = 0.5_dp * x * (xq + 1.0_dp); wq = 0.5_dp * x * wq * xq * xq
+  do i = 1, 600
+    do l = 0, nq
+      call ho_radial(nq / 2, l, xq(i), rq(i, :, l))
+    end do
+    call sphj(lammax, sy * xq(i), jq(i, :))
+  end do
+  !$omp parallel do private(i, ic, lam, d, np3, x, n, okp) schedule(dynamic) reduction(+:nquad)
   do ic = 1, ntst
     if (any(trad(1:ic - 1) == trad(ic))) cycle
     allocate (d(0:200))
@@ -198,17 +221,25 @@ program rho2_from3
       if (trad(i) > trad(ic)) cycle                                        ! symmetric in the two states
       if (any(trad(1:i - 1) == trad(i))) cycle
       do lam = abs(tl(i) - tl(ic)), min(lammax, tl(i) + tl(ic)), 2
-        call radpoly(tn(i), tl(i), tn(ic), tl(ic), lam, d, np3)
-        x = 0.0_dp
-        do n = np3 - 1, 0, -1
-          x = x * yy + d(n)
-        end do
-        rad(lam, trad(i), trad(ic)) = x * exp(-yy) * sy**lam               ! (-1)^(n'+n) int R R j_lam x^2
+        call radpoly(tn(i), tl(i), tn(ic), tl(ic), lam, d, np3, okp)
+        if (okp) then
+          x = 0.0_dp
+          do n = np3 - 1, 0, -1
+            x = x * yy + d(n)
+          end do
+          x = x * exp(-yy) * sy**lam
+        else
+          x = phase(tn(i) + tn(ic)) * sum(wq * rq(:, tn(i), tl(i)) * rq(:, tn(ic), tl(ic)) * jq(:, lam))
+          nquad = nquad + 1
+        end if
+        rad(lam, trad(i), trad(ic)) = x                                    ! (-1)^(n'+n) int R R j_lam x^2
         rad(lam, trad(ic), trad(i)) = rad(lam, trad(i), trad(ic))
       end do
     end do
     deallocate (d)
   end do
+  deallocate (xq, wq, rq, jq)
+  if (nquad > 0) write (*, '(a,i8,a)') ' third nucleon:', nquad, ' radial integrals by quadrature (beyond radpoly)'
   allocate (ut(0:lammax, ntst, ntst)); ut = 0.0_dp
   !$omp parallel do private(i, ic, lam, ff) schedule(dynamic)
   do ic = 1, ntst
@@ -361,6 +392,46 @@ contains
     integer, intent(in) :: a, bb, cc
     tri2 = cc >= abs(a - bb) .and. cc <= a + bb .and. mod(a + bb + cc, 2) == 0
   end function tri2
+
+  !> Spherical Bessel functions j(0:lm) at z >= 0: power series for z < 0.5, otherwise downward recurrence from far
+  !> above lm (scaled against overflow), normalised to j_0 or j_1, whichever is larger.
+  subroutine sphj(lm, z, j)
+    integer, intent(in) :: lm
+    real(dp), intent(in) :: z
+    real(dp), intent(out) :: j(0:lm)
+    real(dp) :: f0, f1, f2, t, s, df, j0, j1
+    integer :: l, k, ls
+    if (z < 0.5_dp) then
+      df = 1.0_dp
+      do l = 0, lm
+        if (l > 0) df = df * z / (2 * l + 1)
+        t = 1.0_dp; s = 1.0_dp
+        do k = 1, 30
+          t = -t * z * z / (2.0_dp * k * (2 * l + 2 * k + 1)); s = s + t
+          if (abs(t) < 1.0e-18_dp) exit
+        end do
+        j(l) = df * s
+      end do
+      return
+    end if
+    ls = lm + 40 + int(1.5_dp * z)
+    f2 = 0.0_dp; f1 = 1.0e-200_dp; j = 0.0_dp
+    do l = ls, 1, -1
+      f0 = (2 * l + 1) / z * f1 - f2
+      if (l - 1 <= lm) j(l - 1) = f0
+      if (l <= lm) j(l) = f1
+      f2 = f1; f1 = f0
+      if (abs(f1) > 1.0e200_dp) then
+        f1 = f1 * 1.0e-200_dp; f2 = f2 * 1.0e-200_dp; j = j * 1.0e-200_dp
+      end if
+    end do
+    j0 = sin(z) / z; j1 = sin(z) / z**2 - cos(z) / z
+    if (abs(j0) >= abs(j1)) then
+      j = j * (j0 / j(0))
+    else
+      j = j * (j1 / j(1))
+    end if
+  end subroutine sphj
 
   !> (l1 l2 l3; 0 0 0)
   real(dp) function threej0(l1, l2, l3) result(w)

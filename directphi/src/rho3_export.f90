@@ -2,12 +2,20 @@
 !> the three-nucleon states in the jj oscillator basis of a3basis with the SRG transformation undone, and the
 !> density between these states.
 !>
-!>   rho3_export RHO SRG1 SRG3 OUT [MODE [EPS [CFPDIR|- [RHOQ]]]]
+!>   rho3_export RHO SRG1 SRG3 OUT [MODE [EPS [CFPDIR|- [RHOQ|none [NXS]]]]]
 !>
 !> RHO: OUT_rho.bin of phi3_dens.  SRG1, SRG3: prefixes of the three-nucleon evolution files for
 !> T3 = 1/2 and 3/2 (PREFIX_J<2J><p|m>.bin; 'none': no transformation).  A state a of a channel with a file becomes
 !>   |a, bare> = sum_a~ U(a, a~) |a~>      (U: rows of the low space; H(lambda) = U H U^T),
 !> expanded in the jj states of the full space of the file; other channels are written as they are.
+!> Files converted from another oscillator energy (a3_freqconv, version 2 of srg3file) lead to bare states at their
+!> omega_bare: U(a, a~) has the target states as rows and the source states as columns.  The states file is then
+!> written in the oscillator basis of omega_bare (version 2 of the states file, which also gives the omega of the
+!> density): the channels with a file through U, the channels without one (J_a >= 11/2) by the dilation of their
+!> jj states (module dilation), truncated at N <= NXS (default: the largest N of the files; NXS > 0 asks for this
+!> way of writing also for files of the same omega, as a check).  The weight of the states outside the space written
+!> is printed.  All files must share one omega_bare, and each must carry its
+!> transformation (ukind = 1); a file of version 1 with U = 1 (a Hamiltonian-only conversion) is refused as well.
 !> MODE = nat (default): natural states, the eigenvectors of the density of every channel, kept if their weight
 !> (summed over MT_a) exceeds EPS (default 1e-12); the density is then diagonal.  This needs a density that is
 !> diagonal in the channel with the same matrix for every MT_a up to a factor (true for T = 0 and for A = 3);
@@ -25,6 +33,8 @@ program rho3_export
   use ho_lib, only: ho_init
   use pairme, only: hb2m
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_free_chan, a3_set_cache
+  use srg3file, only: srg3hd, srg3_open
+  use dilation, only: dil_radial, dil_jj, jj_labels
   implicit none
   type blk
     integer :: cb = 0, ck = 0, mta = 0
@@ -38,16 +48,19 @@ program rho3_export
     integer, allocatable :: lab(:, :)
   end type cdat
   character(500) :: frho, pre(2), fout, mode, arg, cfpdir, fn, frq
-  integer(int32) :: hd(11), ch4(4), b4(3), shd(6)
-  real(dp) :: rh(3), eps, lambda, srhd(4), tr, trk, dev, devn, x, f
+  integer(int32) :: hd(11), ch4(4), b4(3)
+  real(dp) :: rh(3), eps, lambda, tr, trk, dev, devn, x, f, omb, wout
+  type(srg3hd) :: sh
   type(blk), allocatable :: bl(:)
   type(cdat), allocatable, target :: cd(:)
   type(a3set) :: set
   type(chan) :: ch
   integer(int32), allocatable :: slab(:)
   real(dp), allocatable :: r(:, :), w(:), uu(:, :), tmp(:, :), skip(:), g(:, :)
-  integer :: u, nchan, nblk, ic, ib, i, k, ntot, nm, nused, nstat, twoT, lmax
-  logical :: nat, ex, vfile
+  integer :: u, nchan, nblk, ic, ib, i, k, ntot, nm, nused, nstat, twoT, lmax, nxs, nfile
+  logical :: nat, ex, vfile, conv
+  integer, allocatable :: jl(:, :)
+  real(dp), allocatable :: rad(:, :, :)
   integer(int32) :: vh(3), v3(3)
   integer :: uv
   integer(int64) :: c0, c1, rate
@@ -64,6 +77,10 @@ program rho3_export
   end if
   frq = 'none'
   if (command_argument_count() >= 8) call get_command_argument(8, frq)
+  nxs = 0
+  if (command_argument_count() >= 9) then
+    call get_command_argument(9, arg); read (arg, *) nxs
+  end if
   call a3_set_cache(cfpdir)
   call system_clock(c0, rate)
   call ho_init()
@@ -141,7 +158,35 @@ program rho3_export
       close (uv)
     end if
   end if
+  ! ---- three-nucleon files: one bare space for all, each with its transformation
+  omb = rh(1); nfile = 0; k = 0
+  do ic = 1, nchan
+    if (.not. cd(ic)%used) cycle
+    fn = srg_file(cd(ic)%twoT, cd(ic)%twoJ, cd(ic)%par)
+    inquire (file=trim(fn), exist=ex)
+    if (.not. ex) cycle
+    call srg3_open(fn, u, sh)
+    close (u)
+    if (sh%twoJ /= cd(ic)%twoJ .or. sh%par /= cd(ic)%par .or. sh%dlow < cd(ic)%d) &
+      error stop 'rho3_export: three-nucleon file does not fit'
+    if (abs(sh%omega - rh(1)) > 1.0e-9_dp) error stop 'rho3_export: omega of the three-nucleon file differs'
+    if (sh%ukind /= 1) then
+      write (*, '(a,a)') ' no transformation in ', trim(fn)
+      error stop 'rho3_export: a three-nucleon file holds the Hamiltonian only; the transformation cannot be undone with it'
+    end if
+    if (nfile > 0 .and. abs(sh%omb - omb) > 1.0e-9_dp) error stop 'rho3_export: the files have bare spaces of different omega'
+    omb = sh%omb; nfile = nfile + 1; k = max(k, sh%nmax)
+  end do
+  conv = abs(omb - rh(1)) > 1.0e-9_dp .or. nxs > 0
+  if (conv) then
+    if (nxs <= 0) nxs = k
+    write (*, '(a,f7.2,a,f7.2,a,i3)') ' bare three-nucleon states at omega =', omb, ' MeV (density at', rh(1), &
+      ' MeV); channels without a file: jj states with N <=', nxs
+    allocate (rad(0:ntot / 2, 0:nxs / 2, 0:ntot))
+    call dil_radial(ntot / 2, nxs / 2, ntot, sqrt(rh(1) / omb), rad)
+  end if
   ! ---- states
+  wout = 0.0_dp
   tr = 0.0_dp; trk = 0.0_dp; nused = 0; nstat = 0; lambda = 0.0_dp; dev = 0.0_dp; devn = 0.0_dp
   do twoT = 1, 3, 2
     do ic = 1, nchan
@@ -183,27 +228,29 @@ program rho3_export
         nstat = nstat + c%nst
         ! expansion in jj states, with the transformation undone where a file exists
         nm = ntot; if (mod(ntot, 2) /= c%par) nm = ntot - 1
-        fn = 'none'
-        if (trim(pre((twoT + 1) / 2)) /= 'none') write (fn, '(a,a,i0,a,a)') trim(pre((twoT + 1) / 2)), '_J', c%twoJ, &
-          'pm'(c%par + 1:c%par + 1), '.bin'
+        fn = srg_file(twoT, c%twoJ, c%par)
         inquire (file=trim(fn), exist=ex)
         if (ex) then
-          open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
-          read (u) shd, srhd
-          if (shd(1) /= c%twoJ .or. shd(2) /= c%par .or. shd(6) < c%d) error stop 'rho3_export: three-nucleon file does not fit'
-          if (abs(srhd(1) - rh(1)) > 1.0e-9_dp) error stop 'rho3_export: omega of the three-nucleon file differs'
-          lambda = srhd(2)
-          allocate (slab(4 * shd(5)), skip(2 * int(shd(6), int64) * shd(6)), uu(shd(6), shd(5)))
+          call srg3_open(fn, u, sh)
+          lambda = sh%lambda
+          allocate (slab(4 * sh%d), skip(2 * int(sh%dlow, int64) * sh%dlow), uu(sh%dlow, sh%d))
           read (u) slab, skip, uu
           close (u)
           deallocate (skip)
-          c%nfull = shd(3); c%isrg = 1
+          ! a Hamiltonian-only conversion of an earlier tool wrote U = 1 into a file of version 1
+          if (sh%dlow == sh%d .and. count(uu /= 0.0_dp) == sh%d) then
+            if (all([(uu(i, i) == 1.0_dp, i = 1, sh%d)])) then
+              write (*, '(a,a)') ' U = 1 in ', trim(fn)
+              error stop 'rho3_export: the three-nucleon file carries no transformation (U = 1)'
+            end if
+          end if
+          c%nfull = sh%nmax; c%isrg = 1
           lmax = min(c%nfull, (c%twoJ + 3) / 2)
           call a3_build(set, c%nfull, lmax, twoT, .false.)
           call a3_chan(set, c%twoJ, c%par, c%nfull, ch)
-          if (ch%d /= shd(5)) error stop 'rho3_export: dimension of the full space differs'
-          if (any(slab(1:ch%d) /= ch%aN) .or. any(slab(shd(5) + 1:shd(5) + ch%d) /= ch%aL) .or. &
-              any(slab(2 * shd(5) + 1:2 * shd(5) + ch%d) /= ch%aS) .or. any(slab(3 * shd(5) + 1:3 * shd(5) + ch%d) /= ch%ai)) &
+          if (ch%d /= sh%d) error stop 'rho3_export: dimension of the full space differs'
+          if (any(slab(1:ch%d) /= ch%aN) .or. any(slab(sh%d + 1:sh%d + ch%d) /= ch%aL) .or. &
+              any(slab(2 * sh%d + 1:2 * sh%d + ch%d) /= ch%aS) .or. any(slab(3 * sh%d + 1:3 * sh%d + ch%d) /= ch%ai)) &
             error stop 'rho3_export: states of the three-nucleon file differ'
           if (count(ch%aN <= nm) /= c%d) error stop 'rho3_export: low space differs from the density file'
           ! rows of the natural states in the full space: v^T U(1:d, :)
@@ -219,11 +266,28 @@ program rho3_export
           if (ch%d /= c%d) error stop 'rho3_export: dimension differs from the density file'
           allocate (c%c(ch%dj, c%nst))
           call mm(ch%B, c%v, c%c)
+          if (conv) then
+            ! the jj states of omega dilated into those of omega_bare with N <= nxs (l1 + l2 <= nm: the others get nothing)
+            call jj_labels(c%twoJ, c%par, twoT, nxs, nm, jl)
+            allocate (tmp(size(jl, 1), c%nst))
+            call dil_jj(ch, c%c, jl, rad, tmp)
+            deallocate (c%c); call move_alloc(tmp, c%c)
+            c%nfull = nxs
+          end if
         end if
-        c%dj = ch%dj
-        allocate (c%lab(ch%dj, 8))
-        c%lab(:, 1) = ch%n1; c%lab(:, 2) = ch%l1; c%lab(:, 3) = ch%s; c%lab(:, 4) = ch%j1; c%lab(:, 5) = ch%t
-        c%lab(:, 6) = ch%n2; c%lab(:, 7) = ch%l2; c%lab(:, 8) = ch%twoI
+        if (allocated(jl)) then
+          c%dj = size(jl, 1)
+          call move_alloc(jl, c%lab)
+        else
+          c%dj = ch%dj
+          allocate (c%lab(ch%dj, 8))
+          c%lab(:, 1) = ch%n1; c%lab(:, 2) = ch%l1; c%lab(:, 3) = ch%s; c%lab(:, 4) = ch%j1; c%lab(:, 5) = ch%t
+          c%lab(:, 6) = ch%n2; c%lab(:, 7) = ch%l2; c%lab(:, 8) = ch%twoI
+        end if
+        ! weight outside the space written: 1 - |c_a|^2, weighted with occ (natural states) or summed
+        do i = 1, c%nst
+          wout = wout + merge(c%occ(i), 1.0_dp, c%occ(i) >= 0.0_dp) * (1.0_dp - sum(c%c(:, i)**2))
+        end do
         ! orthonormality of the states written
         allocate (g(c%nst, c%nst))
         call tmm(c%c, c%c, g)
@@ -243,10 +307,16 @@ program rho3_export
   end do
   if (nat) write (*, '(a,es9.2,a,es10.3)') ' natural states: weight cut', eps, ', weight left out', tr - trk
   write (*, '(a,i6,a,es9.2)') ' states written:', nstat, ', largest deviation from orthonormality', devn
+  write (*, '(a,es10.3)') ' weight outside the space of the states written (sum of occ (1 - |c|^2)):', wout
   ! ---- states file
   open (newunit=u, file=trim(fout) // '_states.bin', access='stream', form='unformatted', status='replace', action='write')
-  write (u) int([31415, 1, 1, nused], int32)
-  write (u) rh(1), hb2m, sqrt(hb2m / rh(1)), lambda
+  if (conv) then
+    write (u) int([31415, 2, 1, nused], int32)
+    write (u) omb, hb2m, sqrt(hb2m / omb), lambda, rh(1), sqrt(hb2m / rh(1))
+  else
+    write (u) int([31415, 1, 1, nused], int32)
+    write (u) rh(1), hb2m, sqrt(hb2m / rh(1)), lambda
+  end if
   do k = 1, nused
     do ic = 1, nchan
       if (cd(ic)%newidx /= k) cycle
@@ -299,6 +369,15 @@ program rho3_export
     call export_q()
   end if
 contains
+
+  !> PREFIX_J<2J><p|m>.bin of the three-nucleon files for T3 = twoT / 2 ('none' without a prefix)
+  function srg_file(twoT, twoJ, par) result(fn)
+    integer, intent(in) :: twoT, twoJ, par
+    character(500) :: fn
+    fn = 'none'
+    if (trim(pre((twoT + 1) / 2)) /= 'none') write (fn, '(a,a,i0,a,a)') trim(pre((twoT + 1) / 2)), '_J', twoJ, &
+      'pm'(par + 1:par + 1), '.bin'
+  end function srg_file
 
   !> moments of the density at q between the natural states
   subroutine export_q()

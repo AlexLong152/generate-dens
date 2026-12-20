@@ -53,11 +53,13 @@ contains
   !> The d_p are sums of products of coefficients of Laguerre polynomials with alternating signs, which cancel by
   !> 2 (n1 + n) to 4 (n1 + n) bits: they are summed with real(qp) and are then accurate to the last digit of real(dp)
   !> up to n1 + n = 36 (the third nucleon of a transformed three-nucleon state with N <= 36, rho2_from3); summed with
-  !> real(dp) the error is 2e-11 at n1 = n = 6 and 1e-4 at n1 = n = 12.  Beyond the reach of real(qp): error stop.
-  subroutine radpoly(n1, l1, n0, l0, lm, d, np)
+  !> real(dp) the error is 2e-11 at n1 = n = 6 and 1e-4 at n1 = n = 12.  Beyond the reach of real(qp): error stop, or
+  !> ok = .false. if ok is present (d is then not set).
+  subroutine radpoly(n1, l1, n0, l0, lm, d, np, ok)
     integer, intent(in) :: n1, l1, n0, l0, lm
     real(dp), intent(out) :: d(0:)
     integer, intent(out) :: np
+    logical, intent(out), optional :: ok
     integer, parameter :: qp = selected_real_kind(30)
     real(qp) :: c1(0:n1), c2(0:n0), cp(0:n1 + n0), f, w
     real(qp) :: cl(0:(l1 + l0 - lm) / 2 + n1 + n0), dq(0:(l1 + l0 - lm) / 2 + n1 + n0), da(0:(l1 + l0 - lm) / 2 + n1 + n0)
@@ -79,7 +81,11 @@ contains
       dq(0:p) = dq(0:p) + w * cl(0:p); da(0:p) = da(0:p) + abs(w * cl(0:p))
     end do
     ! rounding error of the sum for s^2/4 <= 1, where the densities are used
-    if (epsilon(1.0_qp) * sum(da) > 1.0e-12_qp) error stop 'radpoly: oscillator quanta too large for this sum'
+    if (present(ok)) ok = epsilon(1.0_qp) * sum(da) <= 1.0e-12_qp
+    if (epsilon(1.0_qp) * sum(da) > 1.0e-12_qp) then
+      if (present(ok)) return
+      error stop 'radpoly: oscillator quanta too large for this sum'
+    end if
     d(0:np - 1) = real(dq, dp)
   contains
     !> coefficients c(0:k) of the generalised Laguerre polynomial L_k^a(y) = sum_j (-1)^j binom(k + a, k - j) y^j / j!

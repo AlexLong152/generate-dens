@@ -154,6 +154,24 @@ calculates it once for a nucleus, a model space and an interaction, and `density
 stored file. Without `--Nmax`, `density` takes the stored Φ with the largest N_max. If nothing is stored it
 proposes the largest N_max that fits into the free memory and asks before it starts.
 
+### ⁶Li at ħω = 16 MeV
+
+```
+python3 generateDens.py phi 6Li --Nmax 12 --omega 16 --srg-omega 32        # Φ at 16 MeV, SRG made at 32 MeV and converted
+python3 generateDens.py density 6Li --omega 16 --srg-omega 32 --angles 40 125
+```
+
+The three-nucleon SRG runs in an oscillator space whose cuts were chosen at 24 MeV. Below that energy the space is
+too small: ⁴He comes out −27.32 MeV with the SRG done directly at 18 MeV, and −28.27 MeV with the SRG done at 32 MeV
+and converted. `--srg-omega 32` makes the SRG set once at 32 MeV with larger cuts (`--srg-cuts large`, the default
+with `--srg-omega`), stored for its whole space: 55 min with 16 threads, 8.9 GB of memory, 6.1 GB on disk in
+`directphi/output/om32-large-full`. It then converts the set to `--omega` (`directphi/run_freqconv.sh`, 1–3 min,
+`directphi/output/om16-from32-large`), and the solver and the density files use the converted set. The Φ and
+density files carry `-srg3=from32-large` in their names; `list` shows the SRG of each stored Φ. Without
+`--srg-omega`, a run at ħω other than 24 MeV prints a warning. The method and its checks are in
+`directphi/README.md`, section "Three-nucleon SRG at another oscillator energy". Of 14–24 MeV, ⁶Li converges
+fastest in E and A at 16 MeV (Results).
+
 Another NN potential can be given with `--potential FILE`. The file has the format of `SPEC.md` Sec. 3, on the
 mesh `radial_mesh(200, 48, 5, 10, 36)` for ⁴He and ⁶Li and on `nn/data/mesh_44_20_1_7_35.dat` for ³He and ³H. The files
 derived from it are kept in a folder named after its sha256. The three-nucleon force remains the N²LO force with
@@ -344,7 +362,23 @@ J = 1⁺, T = 0, ħω = 24 MeV, λ_SRG = 1.88 fm⁻¹:
 |---|---|---|---|---|---|
 | E (MeV) | −27.1563 | −28.2550 | −28.8506 | −29.1988 | −31.994 |
 
-The energy is not converged at N_max = 12, which takes 26 min and 26 GB. At N_max = 6 and 8 the energy, Φ₃ and
+The energy is not converged at N_max = 12, which takes 26 min and 26 GB.
+
+At ħω = 16 MeV, with the three-nucleon SRG made at 32 MeV with the large cuts and converted (`--srg-omega 32`).
+A is the amplitude A(1,1,++) of the two-nucleon Compton amplitude at 60 MeV and 40° in 1e-4 MeV⁻¹. It comes from
+the pair-level density files (U₂ only), and the last row from the files of `density` (back3N):
+
+| N_max | 6 | 8 | 10 | 12 | 14 | 16 | |
+|---|---|---|---|---|---|---|---|
+| E (MeV) | −29.2318 | −30.3448 | −30.8705 | −31.1174 | −31.2399 | −31.3020 | published −31.32(6) |
+| A, pair level | −11.051 | −11.394 | −11.529 | −11.574 | −11.582 | −11.573 | downloaded, N_max 12: −11.544 |
+| step of A | | −3.1 % | −1.2 % | −0.40 % | −0.07 % | +0.08 % | |
+| A, back3N | | −11.274 | −11.398 | −11.432 | −11.430 | | |
+
+The last energy steps are −0.122 and −0.062 MeV. At 24 MeV with the stock SRG files they are about twice as large
+(−0.212 and −0.133 MeV; A: +0.7 % per step). The conversion carries the three-nucleon part on the source states with
+N ≤ 20 (`run_freqconv.sh`); with the source states up to N = 36, E is 1.4 and 3.7 keV higher at N_max 14 and 16. ⁴He with the same SRG set does not depend on ħω to 1 keV over 16–24 MeV (−28.267 to
+−28.268 MeV at N_max 16). N_max 16 takes 6 min and 15.7 GB for Φ₃ (16 threads, `single = 'thc'` of `phi3_solve`). At N_max = 6 and 8 the energy, Φ₃ and
 the densities agree to 3e-10 or better with a calculation through the six-nucleon wave function
 (`directphi/README.md`). At N_max = 8 that calculation takes 19.5 min and 54 GB, and the solution for Φ₃ takes
 41 s and 1.8 GB. For N_max = 10 and 12 we have filed the two-nucleon densities at 60 MeV for ten angles, Φ₃, Φ₂

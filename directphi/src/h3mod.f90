@@ -4,8 +4,8 @@
 !>   alpha = 3 / (A (A - 2)),  beta = 1 / (A - 2)      (A = 3: alpha = beta = 1),
 !>
 !> T3: kinetic energy of three nucleons; V_NN(3), V_C(3): sums of the three pair forces; V_3N = H3(lambda) - T3 -
-!> V_NN(3)(lambda) from a file of a3_srg_t where one exists for the channel (induced plus evolved
-!> three-nucleon force), otherwise 0.  Four-nucleon and higher induced forces are not included.
+!> V_NN(3)(lambda) from a file of a3_srg_t (or of a3_freqconv, module srg3file) where one exists for the channel
+!> (induced plus evolved three-nucleon force), otherwise 0.  Four-nucleon and higher induced forces are not included.
 module h3mod
   use kinds, only: int32, dp, i8
   use pairme, only: pairop, pair_kinetic, pair_oscillator, pair_coulomb, pair_from_file
@@ -13,6 +13,7 @@ module h3mod
   use jtower, only: tower, chan_dimn, sp, brows, bs_mm
   use fastla, only: scipy_dgemm_64
   use clusterop, only: dmat, opset, topset, opblk_mm
+  use srg3file, only: srg3hd, srg3_open
   implicit none
   private
   public :: h3_build, op_lift, op_need, op_tri, op_lift_tri
@@ -44,10 +45,10 @@ contains
     type(a3set) :: set
     type(chan) :: ch
     type(pairop) :: opt, opv, opc
-    real(dp) :: alpha, beta, rhd(4), cosc, v0
+    real(dp) :: alpha, beta, cosc, v0
+    type(srg3hd) :: sh
     character(80) :: word
     real(dp), allocatable :: tm(:, :), vm(:, :), vc(:, :), g(:, :)
-    integer(int32) :: hd(6)
     integer(int32), allocatable :: lab(:)
     integer :: ic, twoT, d, u, ntot, i
     logical :: ex
@@ -85,16 +86,15 @@ contains
           fn = srg_name(pre((twoT + 1) / 2), c%twoJ, c%par)
           inquire (file=trim(fn), exist=ex)
           if (ex .and. trim(pre((twoT + 1) / 2)) /= 'none') then
-            open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
-            read (u) hd, rhd
-            if (hd(1) /= c%twoJ .or. hd(2) /= c%par) error stop 'h3_build: channel of the three-nucleon file differs'
-            if (abs(rhd(1) - omega) > 1.0e-9_dp) error stop 'h3_build: omega of the three-nucleon file differs'
-            if (hd(6) < d) error stop 'h3_build: low space of the three-nucleon file too small'
-            allocate (lab(4 * hd(5)), g(hd(6), hd(6)))
+            call srg3_open(fn, u, sh)
+            if (sh%twoJ /= c%twoJ .or. sh%par /= c%par) error stop 'h3_build: channel of the three-nucleon file differs'
+            if (abs(sh%omega - omega) > 1.0e-9_dp) error stop 'h3_build: omega of the three-nucleon file differs'
+            if (sh%dlow < d) error stop 'h3_build: low space of the three-nucleon file too small'
+            allocate (lab(4 * sh%d), g(sh%dlow, sh%dlow))
             read (u) lab, g
             close (u)
-            if (any(lab(1:d) /= ch%aN) .or. any(lab(hd(5) + 1:hd(5) + d) /= ch%aL) .or. &
-                any(lab(2 * hd(5) + 1:2 * hd(5) + d) /= ch%aS) .or. any(lab(3 * hd(5) + 1:3 * hd(5) + d) /= ch%ai)) &
+            if (any(lab(1:d) /= ch%aN) .or. any(lab(sh%d + 1:sh%d + d) /= ch%aL) .or. &
+                any(lab(2 * sh%d + 1:2 * sh%d + d) /= ch%aS) .or. any(lab(3 * sh%d + 1:3 * sh%d + d) /= ch%ai)) &
               error stop 'h3_build: states of the three-nucleon file differ'
             h3%c(ic)%m = h3%c(ic)%m + g(1:d, 1:d) - tm - 3.0_dp * vm
             nfile = nfile + 1

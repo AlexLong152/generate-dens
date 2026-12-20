@@ -12,8 +12,9 @@ Stream binary, little endian, `int32` and `float64`, matrices in Fortran order (
 
 ## `PREFIX_states.bin` — three-nucleon states, SRG transformation undone
 
-    int32   31415, version = 1, kind = 1 (oscillator coefficients), nchan
+    int32   31415, version (1 or 2), kind = 1 (oscillator coefficients), nchan
     float64 omega [MeV], hbar^2/m [MeV fm^2], b [fm] (b^2 = hbar^2/(m omega)), lambda [fm^-1] (0: no transformation)
+    version 2 only:  float64 omega of the density [MeV], b of the density [fm]
     per channel:
       int32   twoJ, par (0: +, 1: -), twoT, nst, dj, nfull, isrg
       int32   n1(dj), l1(dj), s(dj), j1(dj), t(dj), n2(dj), l2(dj), twoI(dj)
@@ -26,6 +27,12 @@ and orthonormal (2.5e-12). `nfull`: the jj states have 2 n1 + l1 + 2 n2 + l2 ≤
 evolved Hamiltonian has been transformed back with the three-nucleon U (|a, bare> = Σ U(a, ã)|ã>); 0: channel
 without a transformation file (J_a ≥ 11/2), written as it is. `occ`: weight of a natural state summed over MT_a
 (mode `nat`), or −1 (mode `full`).
+
+`omega` and `b` are those of the jj states. In version 1 they are also those of the density (`PREFIX_rho3q.bin`).
+Version 2 is written when the SRG files were converted from another oscillator energy (`a3_freqconv`): the bare
+states are then expanded in the jj states of that energy, the channels without a file by the dilation of their jj
+states up to `nfull`, and the header gives the omega and b of the density as well; the density at q keeps the
+`scale` of its own b.
 
 Basis functions (conventions of `../hobasis/src/ho_lib.f90`, `a3basis.f90`):
 

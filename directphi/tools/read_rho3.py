@@ -14,6 +14,7 @@ def read_states(fn):
     magic, version, kind, nchan = np.fromfile(f, "<i4", 4)
     assert magic == 31415 and kind == 1
     omega, hb2m, b, lam = np.fromfile(f, "<f8", 4)
+    omega_d, b_d = np.fromfile(f, "<f8", 2) if version >= 2 else (omega, b)   # omega and b of the density
     chans = []
     for _ in range(nchan):
         twoJ, par, twoT, nst, dj, nfull, isrg = np.fromfile(f, "<i4", 7)
@@ -22,7 +23,7 @@ def read_states(fn):
         c = np.fromfile(f, "<f8", dj * nst).reshape(nst, dj).T      # c[jj state, state]
         chans.append(dict(twoJ=twoJ, par=par, twoT=twoT, nst=nst, dj=dj, nfull=nfull, isrg=isrg, lab=lab, occ=occ, c=c))
     assert f.read(1) == b""
-    return dict(omega=omega, hb2m=hb2m, b=b, lam=lam, chans=chans)
+    return dict(omega=omega, hb2m=hb2m, b=b, lam=lam, omega_density=omega_d, b_density=b_d, chans=chans)
 
 
 def read_rho(fn):
