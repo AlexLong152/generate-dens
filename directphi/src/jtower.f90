@@ -40,11 +40,11 @@ module jtower
   use ho_lib, only: ho_init, tri, twoblock, twoblock_make, twoblock_gen, expm_skew, phase
   use pairme, only: pair_isospin
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_free_chan
-  use omp_lib, only: omp_get_max_threads, omp_get_thread_num
+  use omp_lib, only: omp_get_max_threads, omp_get_thread_num, omp_in_parallel
   implicit none
   private
   public :: jblock, jchan, jlevel, tower, tower_build, rotset, rotblk, rot_make, w6, w9, hat, tower_dir, tower_dev, &
-            tower_set_dir, chan_dimn, bsel_right
+            tower_set_dir, chan_dimn, bsel_right, piece, make_pieces, apply_a
 
   ! ---- state, written by the routines of this module only (protected)
   !> folder of the blocks (tower_set_dir).  GENDENS_ROOT: top folder of the repository (Makefile)
@@ -216,21 +216,24 @@ contains
   end subroutine level_alloc
 
   !> Levels 0 .. amax with N <= ntot.  The isospins of level n are those that can lead to twoTA at level amax.
-  !> With twoJA, parA only this channel is built at level amax (>= 4).  With product = .true. the level amax (>= 5)
+  !> With twoJA, parA only this channel is built at level amax (>= 4).  With product = .true. the level amax (>= 4)
   !> is the product level (rows, no antisymmetrisation; header of the module).
-  subroutine tower_build(tw, amax, twoTA, ntot, verbose, twoJA, parA, product)
+  !> With ncap the antisymmetric levels n >= 4 are built for N <= ncap only (the product level keeps N <= ntot, with
+  !> the parents it finds): the clusters of a nucleus whose other nucleons carry at least ntot - ncap quanta.
+  subroutine tower_build(tw, amax, twoTA, ntot, verbose, twoJA, parA, product, ncap)
     type(tower), intent(out) :: tw
     integer, intent(in) :: amax, twoTA, ntot
     logical, intent(in) :: verbose
     integer, intent(in), optional :: twoJA, parA
     logical, intent(in), optional :: product
+    integer, intent(in), optional :: ncap
     logical :: prod
     type(rotset) :: rs
-    integer :: n, tcap, N_, k, nstates
+    integer :: n, tcap, N_, k, nstates, nl
     integer(int64) :: c0, c1, rate
     call w_init()
     prod = .false.; if (present(product)) prod = product
-    if (prod .and. amax < 5) error stop 'tower_build: the product level must be level 5 or higher'
+    if (prod .and. amax < 4) error stop 'tower_build: the product level must be level 4 or higher'
     call system_clock(c0, rate)
     call execute_command_line('mkdir -p "' // trim(tower_dir) // '"')
     tw%amax = amax; tw%ntot = ntot; tw%twoTA = twoTA
@@ -259,10 +262,11 @@ contains
       tcap = min(n, twoTA + amax - n)
       call level_alloc(tw%lev(n), n, ntot, tcap)
       if (prod .and. n == amax) then
-        call build_level(tw, n, tcap, rs, amax, twoTA, twoJA, parA, .true.)
+        call build_level(tw, n, tcap, rs, amax, twoTA, ntot, twoJA, parA, .true.)
       else
+        nl = ntot; if (present(ncap)) nl = min(ntot, ncap)
         call rot_make(rs, atan2(sqrt(real(n * (n - 2), dp)), 1.0_dp), ntot, .true.)
-        call build_level(tw, n, tcap, rs, amax, twoTA, twoJA, parA)
+        call build_level(tw, n, tcap, rs, amax, twoTA, nl, twoJA, parA)
       end if
       call system_clock(c1)
       if (verbose) then
@@ -283,9 +287,10 @@ contains
   end subroutine tower_build
 
   !> All blocks of level n >= 4 (only the channel (twoJA, parA, twoTA) at the top level, if given), then the channels
-  subroutine build_level(tw, n, tcap, rs, amax, twoTA, twoJA, parA, product)
+  subroutine build_level(tw, n, tcap, rs, amax, twoTA, nlev, twoJA, parA, product)
     type(tower), intent(inout) :: tw
     integer, intent(in) :: n, tcap, amax, twoTA
+    integer, intent(in) :: nlev                  !< largest N of the blocks of this level
     type(rotset), intent(in) :: rs
     integer, intent(in), optional :: twoJA, parA
     logical, intent(in), optional :: product
@@ -302,7 +307,7 @@ contains
             if (n == amax .and. present(twoJA) .and. present(parA)) then
               if (twoJ /= twoJA .or. par /= parA .or. twoT /= twoTA) cycle
             end if
-            nm = tw%ntot; if (mod(tw%ntot, 2) /= par) nm = tw%ntot - 1
+            nm = nlev; if (mod(nlev, 2) /= par) nm = nlev - 1
             do nq = par, nm, 2
               nb = nb + 1
               if (pass == 2) then
@@ -360,7 +365,7 @@ contains
         nc = tw%lev(n)%nch + 1
         associate (c => tw%lev(n)%c(nc))
           c%twoJ = bj(i0); c%par = bp(i0); c%twoT = bt(i0); c%d = k
-          c%nmax = tw%ntot; if (mod(tw%ntot, 2) /= c%par) c%nmax = tw%ntot - 1
+          c%nmax = nlev; if (mod(nlev, 2) /= c%par) c%nmax = nlev - 1
           allocate (c%off(0:c%nmax + 1), c%b(0:c%nmax)); c%off = 0
           k = 0
           do nq = 0, c%nmax
@@ -695,7 +700,7 @@ contains
           !$omp end parallel do
           pcs(npc)%nk = nk; pcs(npc)%ngam = ngam
           allocate (pcs(npc)%kr(nk), pcs(npc)%kq(nk), pcs(npc)%r(nk, nk))
-          pcs(npc)%kr = kr; pcs(npc)%kq = kq; pcs(npc)%r = 0.5_dp * (rk + transpose(rk))
+          pcs(npc)%kr = kr(1:nk); pcs(npc)%kq = kq(1:nk); pcs(npc)%r = 0.5_dp * (rk + transpose(rk))
           deallocate (am, pos, rk)
         end do
       end do
@@ -781,7 +786,7 @@ contains
     type(piece), intent(in) :: pcs(:)
     real(dp), intent(in), contiguous :: x(:, :)
     real(dp), intent(out), contiguous :: y(:, :)
-    integer :: mc, dd, ir, cp, npq, nzr, chunk, j0, j1
+    integer :: mc, dd, ir, cp, npq, nzr, chunk, j0, j1, nt
     dd = size(x, 1); mc = size(x, 2)
     nzr = 0
     do ir = 1, b%ngrp
@@ -789,10 +794,24 @@ contains
       nzr = nzr + tw%lev(n - 1)%c(cp)%b(npq)%nrow
     end do
     chunk = max(16, int(2.5e8_dp / max(nzr, 1)))
-    do j0 = 1, mc, chunk
-      j1 = min(mc, j0 + chunk - 1)
-      call apply_p(tw, n, nq, b, pcs, npc, dd, j1 - j0 + 1, x(:, j0:j1), y(:, j0:j1))
-    end do
+    nt = omp_get_max_threads()
+    if (omp_in_parallel() .or. nt == 1) then
+      do j0 = 1, mc, chunk
+        j1 = min(mc, j0 + chunk - 1)
+        call apply_p(tw, n, nq, b, pcs, npc, dd, j1 - j0 + 1, x(:, j0:j1), y(:, j0:j1))
+      end do
+    else
+      ! large block, built alone: the column chunks in parallel, each with one thread in the matrix products
+      chunk = max(16, min(chunk / nt, (mc + 2 * nt - 1) / (2 * nt)))
+      call la_threads(1)
+      !$omp parallel do private(j0, j1) schedule(dynamic, 1)
+      do j0 = 1, mc, chunk
+        j1 = min(mc, j0 + chunk - 1)
+        call apply_p(tw, n, nq, b, pcs, npc, dd, j1 - j0 + 1, x(:, j0:j1), y(:, j0:j1))
+      end do
+      !$omp end parallel do
+      call la_threads(nt)
+    end if
     y = (x - real(n - 1, dp) * y) / n
   end subroutine apply_a
 
@@ -815,18 +834,23 @@ contains
     call mm(y, v, s)
   end subroutine orthonormalise
 
-  !> Orthonormalisation of the (nearly orthonormal, full-rank) columns of y by Cholesky: s = y R^-1, R^T R = y^T y
-  subroutine orth_chol(y, s, nkeep)
+  !> Orthonormalisation of the full-rank columns of y by Cholesky: s = y R^-1, R^T R = y^T y.  If the factorisation
+  !> fails: with ok, ok = .false. and s is not set; without ok, the eigenvectors of the Gram matrix (orthonormalise).
+  subroutine orth_chol(y, s, nkeep, ok)
     real(dp), intent(in) :: y(:, :)
     real(dp), allocatable, intent(out) :: s(:, :)
     integer, intent(out) :: nkeep
+    logical, intent(out), optional :: ok
     real(dp), allocatable :: g(:, :)
     integer(i8) :: m, dd, info
     dd = size(y, 1); m = size(y, 2)
     allocate (g(m, m), s(dd, m))
     call scipy_dsyrk_64('U', 'T', m, dd, 1.0_dp, y, dd, 0.0_dp, g, m)
     call scipy_dpotrf_64('U', m, g, m, info)
+    if (present(ok)) ok = info == 0
     if (info /= 0) then
+      nkeep = 0
+      if (present(ok)) return
       deallocate (s); call orthonormalise(y, s, nkeep); return
     end if
     s = y
@@ -843,9 +867,9 @@ contains
     type(piece), allocatable :: pcs(:)
     integer :: npc, dd, d4, m, ip, k, kp, ir, cp, npq, q, qp, i, j, u, nk1, nk2
     integer(int64) :: seed
-    real(dp), allocatable :: pm(:, :), ev(:), x(:, :), y(:, :), s1(:, :), s2(:, :)
+    real(dp), allocatable :: pm(:, :), ev(:), x(:, :), y(:, :), s1(:, :), s2(:, :), cc(:, :)
     real(dp) :: trp, d4f, dev
-    logical :: ex
+    logical :: ex, ok
     character(500) :: fn, tmpn
     integer(int64) :: t0, t1, t2, rate, ta, tb
     real(dp) :: tapp, tort
@@ -897,8 +921,9 @@ contains
       d4 = nint(d4f)
       dev = max(dev, abs(d4f - d4))
       if (d4 > 0) then
-        ! ---- antisymmetriser applied to d4 + 8 random vectors, orthonormalised, applied again
-        m = min(dd, d4 + 8)
+        ! ---- antisymmetriser applied to d4 random vectors, orthonormalised (Cholesky; if that fails, d4 + 8 vectors
+        !      and the eigenvectors of their Gram matrix), applied again, orthonormalised again
+        m = d4
         allocate (x(dd, m), y(dd, m))
         seed = 1 + mod(int(n, int64) * 1000003_int64 + int(twoJ, int64) * 10007_int64 + int(twoT, int64) * 101_int64 &
           + int(nq, int64) * 7_int64, 2147483646_int64)
@@ -913,19 +938,48 @@ contains
         call system_clock(tb); tapp = tapp + real(tb - ta, dp) / rate
         deallocate (x)
         call system_clock(ta)
-        call orthonormalise(y, s1, nk1)
+        call orth_chol(y, s1, nk1, ok)
         call system_clock(tb); tort = tort + real(tb - ta, dp) / rate
         deallocate (y)
+        if (.not. ok) then
+          deallocate (s1)
+          m = min(dd, d4 + 8)
+          allocate (x(dd, m), y(dd, m))
+          do j = 1, m
+            do i = 1, dd
+              seed = mod(seed * 48271_int64, 2147483647_int64)
+              x(i, j) = real(seed, dp) / 2147483647.0_dp - 0.5_dp
+            end do
+          end do
+          call apply_a(tw, n, nq, b, pcs, npc, x, y)
+          deallocate (x)
+          call orthonormalise(y, s1, nk1)
+          deallocate (y)
+        end if
         allocate (y(dd, nk1))
         call system_clock(ta)
         call apply_a(tw, n, nq, b, pcs, npc, s1, y)
         call system_clock(tb); tapp = tapp + real(tb - ta, dp) / rate
-        dev = max(dev, real(abs(nk1 - d4), dp), maxval(abs(y - s1)))
+        dev = max(dev, real(abs(nk1 - d4), dp))
         deallocate (s1)
         call system_clock(ta)
         call orth_chol(y, s2, nk2)
         call system_clock(tb); tort = tort + real(tb - ta, dp) / rate
         deallocate (y)
+        ! ---- check of the states: A v = v for 8 normalised random combinations v of them
+        m = min(8, nk2)
+        allocate (cc(nk2, m), x(dd, m), y(dd, m))
+        do j = 1, m
+          do i = 1, nk2
+            seed = mod(seed * 48271_int64, 2147483647_int64)
+            cc(i, j) = real(seed, dp) / 2147483647.0_dp - 0.5_dp
+          end do
+          cc(:, j) = cc(:, j) / sqrt(sum(cc(:, j)**2))
+        end do
+        call mm(s2, cc, x)
+        call apply_a(tw, n, nq, b, pcs, npc, x, y)
+        dev = max(dev, maxval(abs(y - x)))
+        deallocate (cc, x, y)
         call move_alloc(s2, b%B); b%ncol = nk2
       else
         allocate (b%B(dd, 0))

@@ -210,6 +210,39 @@ def test_osc6(threads):
             ('<T> from rho_3 (MeV)', number(t, r'<T> from rho_3:'), 4.75 * OMEGA, 1e-6, 'exact')] + consistency(t)
 
 
+def phin(name, threads, A, nact, twoJ, twoT, N, strength=1.0, v0=0.0, mode="mode='dense'"):
+    """phi3_solve for A nucleons bound by the oscillator force, split into nact active nucleons and A - nact
+    spectators -> text of the log"""
+    d, pre = os.path.join(ROOT, 'directphi'), os.path.join(OUT, name)
+    with open(pre + '_solve.nml', 'w') as f:
+        f.write("&run ma=%d, nact=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%.1f, wcoul=0.0, fpot='oscillator:%r:%r',\n"
+                " srg1='none', srg3='none', cfpdir='%s', towerdir='%s',\n out='%s', %s /\n"
+                % (A, nact, twoJ, N % 2, twoT, N, OMEGA, strength, v0, os.path.join(OUT, 'cfp'),
+                   os.path.join(OUT, 'tower'), pre, mode))
+    return run(name + '_solve', [os.path.join(d, 'phi3_solve'), pre + '_solve.nml'], d, threads)
+
+
+def test_oscn(threads):
+    """Other splits n | A - n with the oscillator force: 8 nucleons as 4 | 4, 6 as 4 | 2 against 3 | 3, 10 as 5 | 5"""
+    lanczos = "mode='lanczos', nlanc=200, tol=1.0e-9"
+    s = phin('osc8', threads, 8, 4, 0, 0, 4)
+    rows = [('4 | 4, N <= 4: E (MeV)', number(s, r'H on the space Q = 1 \(dimension\s+\d+\): lowest'), 14.5 * OMEGA, 1e-9, 'exact'),
+            # number of antisymmetric states of eight nucleons with J = 0+, T = 0 and N = 4
+            ('4 | 4: dimension of the space Q = 1', number(s, r'H on the space Q = 1 \(dimension', 0, r'(\d+)'), 5, 0, 'reference'),
+            ('4 | 4: eigenvalues of Q: distance to the Q_k', number(s, r'largest distance to these values'), 0.0, 1e-12, 'identity'),
+            ('4 | 4: |P^2 - P|', number(s, r'\|P\^2 - P\|'), 0.0, 1e-12, 'identity'),
+            ('4 | 4: projector with the exchange W - P', number(s, r'against P: largest difference'), 0.0, 1e-12, 'identity')]
+    # strength 1.44 mixes the shells, so that the cluster Hamiltonian of four nucleons is tested between them
+    e33 = number(phin('osc6_33', threads, 6, 3, 2, 0, 4, 1.44, 30.0, lanczos), r'E after\s+\d+ iterations:')
+    e42 = number(phin('osc6_42', threads, 6, 4, 2, 0, 4, 1.44, 30.0, lanczos), r'E after\s+\d+ iterations:')
+    rows.append(('6 nucleons, N <= 4: E of 4 | 2 - E of 3 | 3 (MeV)', e42 - e33, 0.0, 1e-7, 'identity'))
+    # ten nucleons, lowest shell only: tables of five nucleons with N <= 5, v0 = 15 MeV, E = 19.5 * 20 - 45 * 15
+    s = phin('osc10', threads, 10, 5, 6, 0, 6, 1.0, 15.0, lanczos)
+    rows += [('5 | 5, N <= 6: E (MeV)', number(s, r'E after\s+\d+ iterations:'), 19.5 * OMEGA - 675.0, 1e-8, 'exact'),
+             ('5 | 5: |Q phi - phi|', number(s, r'\|Q phi - phi\|:'), 0.0, 1e-11, 'identity')]
+    return rows
+
+
 OLD_FORTRAN = {      # construct of older Fortran -> regular expression for a statement in lower case, without strings
     'goto': r'\bgo *to\b', 'common block': r'^\s*common\b', 'equivalence': r'^\s*equivalence\b',
     'statement label': r'^\s*\d+\s+\w', 'implicit typing': r'^\s*implicit +(?!none)', 'data statement': r'^\s*data +\w',
@@ -270,7 +303,7 @@ def test_sources(threads):
 
 
 TESTS = {'mt13': test_mt13, 'mtv': test_mtv, 'rsc': test_rsc, 'tnf': test_tnf,
-         'osc3': test_osc3, 'osc4': test_osc4, 'osc6': test_osc6, 'sources': test_sources}
+         'osc3': test_osc3, 'osc4': test_osc4, 'osc6': test_osc6, 'oscn': test_oscn, 'sources': test_sources}
 
 
 def main():

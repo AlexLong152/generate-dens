@@ -7,14 +7,15 @@
 !> V_NN(3)(lambda) from a file of a3_srg_t where one exists for the channel (induced plus evolved
 !> three-nucleon force), otherwise 0.  Four-nucleon and higher induced forces are not included.
 module h3mod
-  use kinds, only: int32, dp
+  use kinds, only: int32, dp, i8
   use pairme, only: pairop, pair_kinetic, pair_oscillator, pair_coulomb, pair_from_file
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan
-  use jtower, only: tower
+  use jtower, only: tower, chan_dimn
+  use fastla, only: scipy_dgemm_64
   use clusterop, only: opset
   implicit none
   private
-  public :: h3_build
+  public :: h3_build, op_lift
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
 contains
 
@@ -107,4 +108,55 @@ contains
       end do
     end do
   end subroutine h3_build
+
+  !> Operator of m + 1 nucleons from the operator om of m nucleons, between the antisymmetric states of level m + 1:
+  !>   on(c) = fac B^T [om(parent channel) x 1(nucleon m + 1)] B
+  !> for every channel c of level m + 1 and all pairs of its quanta (the nucleon keeps its state).  With
+  !> fac = (m + 1)/(A - m) the sum of on over the clusters of m + 1 nucleons of a nucleus of A nucleons is the sum of
+  !> om over its clusters of m nucleons.
+  subroutine op_lift(tw, m, fac, om, on)
+    type(tower), intent(in) :: tw
+    integer, intent(in) :: m
+    real(dp), intent(in) :: fac
+    type(opset), intent(in) :: om
+    type(opset), intent(out) :: on
+    real(dp), allocatable :: w(:, :)
+    integer :: ic, nb, nk, g, gp, cp, npb, npk
+    on%n = m + 1
+    allocate (on%c(tw%lev(m + 1)%nch))
+    do ic = 1, tw%lev(m + 1)%nch
+      associate (c => tw%lev(m + 1)%c(ic))
+        allocate (on%c(ic)%m(c%d, c%d)); on%c(ic)%m = 0.0_dp
+        do nk = c%par, c%nmax, 2
+          if (chan_dimn(c, nk) == 0) cycle
+          do nb = c%par, c%nmax, 2
+            if (chan_dimn(c, nb) == 0) cycle
+            associate (bk => c%b(nk), bb => c%b(nb))
+              if (bk%ident .or. bb%ident) error stop 'op_lift: level without a table'
+              ! w = [om x 1] B of the ket block, in the rows of the bra block
+              allocate (w(bb%nrow, bk%ncol)); w = 0.0_dp
+              do gp = 1, bb%ngrp
+                do g = 1, bk%ngrp
+                  if (bk%gcp(g) /= bb%gcp(gp) .or. bk%gn(g) /= bb%gn(gp) .or. bk%gl(g) /= bb%gl(gp) &
+                      .or. bk%gj(g) /= bb%gj(gp)) cycle
+                  cp = bk%gcp(g)
+                  npk = nk - 2 * bk%gn(g) - bk%gl(g); npb = nb - 2 * bb%gn(gp) - bb%gl(gp)
+                  associate (pc => tw%lev(m)%c(cp))
+                    call scipy_dgemm_64('N', 'N', int(bb%gdim(gp), i8), int(bk%ncol, i8), int(bk%gdim(g), i8), 1.0_dp, &
+                                        om%c(cp)%m(pc%off(npb) + 1, pc%off(npk) + 1), int(pc%d, i8), &
+                                        bk%B(bk%goff(g) + 1, 1), int(bk%nrow, i8), 0.0_dp, w(bb%goff(gp) + 1, 1), &
+                                        int(bb%nrow, i8))
+                  end associate
+                end do
+              end do
+              call scipy_dgemm_64('T', 'N', int(bb%ncol, i8), int(bk%ncol, i8), int(bb%nrow, i8), fac, bb%B, &
+                                  int(bb%nrow, i8), w, int(bb%nrow, i8), 0.0_dp, on%c(ic)%m(c%off(nb) + 1, c%off(nk) + 1), &
+                                  int(c%d, i8))
+              deallocate (w)
+            end associate
+          end do
+        end do
+      end associate
+    end do
+  end subroutine op_lift
 end module h3mod

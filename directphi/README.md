@@ -6,7 +6,8 @@ Hamiltonian of the A nucleons; `phi3_dens` then gives ρ₃(q), Φ₂ = SᵀΦ�
 solved for; the other amplitudes are one transposed step each. The idea and its algebra are in `IDEA.md`.
 
 The folder was written for ⁶Li (J = 1⁺, T = 0), and most of this file is the record of that work. Since 8 Dec 2026
-the programs take 3 ≤ A ≤ 7 (Φ₂ and Φ₁: A ≤ 6); the section "⁴He and three nucleons" has what changed and the
+the programs take 3 ≤ A ≤ 7 (Φ₂ and Φ₁: A ≤ 6), and since 19 Dec 2026 the solver takes any A and any number of
+active nucleons (section "Any split n | A − n"); the section "⁴He and three nucleons" has what changed and the
 checks.
 
 The route it replaced on 5 Dec 2026 goes through the wave function of all six nucleons and the chain
@@ -35,7 +36,7 @@ made with them.
 | `src/phiamp.f90` | the amplitudes Φ_n: type, layout of the sectors, norm |
 | `src/step3.f90` | the step Φ_n → Φ_{n+1} and its transpose, in parallel, with the coefficients kept |
 | `src/clusterdens.f90` | ρ_n at q = 0 |
-| `src/phi3_solve.f90` | the solver for Φ₃ (3 ≤ A ≤ 7; run for ⁴He and ⁶Li) |
+| `src/phi3_solve.f90` | the solver for Φ_n (n = 3 by default; any split n \| A − n whose clusters have tables; densities for ⁴He and ⁶Li) |
 | `src/rhoq.f90`, `src/rhoq_stream.f90` | ρ_n(q) for all q as q-independent moments; the same written one channel after the other |
 | `src/phi3_dens.f90` | ρ₃, ρ₃(q), Φ₂, ρ₂(q), Φ₁ and ρ₁(q) from a Φ₃ file |
 | `src/rho3_export.f90` | natural states of ρ₃ with the SRG transformation undone, ρ₃(q) between them (files of `INTERFACE.md`) |
@@ -64,7 +65,8 @@ oscillator basis and the programs `a3_tnf` and `rho2_table` of `../hobasis`.
   output. Sᵀ uses the same coefficients and runs the contraction with the two tables in the opposite direction. The
   coefficients (lists, 6j/9j, rotation, isospin) are computed once and kept (`cache = .true.`, 22 MB at N ≤ 8, 0.58 GB at
   N ≤ 12). Without them 85 % of an application is spent recomputing them.
-- **Q, P, H.** Q = SᵀS, P = Q(1 − 2Q)(1 − 6Q)/5 (three applications of Q), H = 20 P (h₃ ⊗ 1) P. For other A:
+- **Q, P, H.** Q = SᵀS, P = Q(1 − 2Q)(1 − 6Q)/5 (three applications of Q; since 19 Dec 2026 one, section "One Q per
+  step" below), H = 20 P (h₃ ⊗ 1) P. For other A:
   Q has the eigenvalues Q_k = 1 − k(A − k + 1)/((n + 1)(A − n)), k = 0 … min(n, A − n), with n = 3. On a vector
   antisymmetric in the active nucleons and in the spectators, Q = (1 − X/(A − n))/(n + 1), with X the sum of the
   exchanges of an active nucleon and a spectator. X is fixed on each representation [2^k 1^(A−2k)] of S_A that occurs,
@@ -114,10 +116,16 @@ Namelist `&run`:
 | `refphi` | Φ₃ file to compare with |
 | `eref` | reference energy, only printed |
 | `cache` | keep the coefficients of the step |
+| `swap` | A = 6: P = (1 − W)/2 · (6Q − 1)/5 with the exchange W of the two triples (default `.true.`) |
+| `qrows` | Q with one projection per block of level 4 (default `.true.`; needs `cache`) |
+| `nact` | number n of active nucleons, 3 … A (default 3); section "Any split n \| A − n" |
+| `toptable` | build the table of level n + 1 also where only Q needs it (default `.false.`: mode `lanczos` with `cache` and `qrows` uses the product level, no table) |
+| `capn` | tables only up to the quanta that the model space can hold (default `.true.`) |
 | `nthreads` | number of threads |
 
 Paths are relative to this folder. The level-4 tables in `output/tower` take 4.0 GB for N ≤ 12 and 20 GB for
-N ≤ 14. They can be deleted and are rebuilt in 78 s and 14 min.
+N ≤ 14. They can be deleted and are rebuilt in 78 s and 14 min (34 s and 3 min 36 s since 19 Dec 2026). The solver
+for A = 4, 5, 6 reads them only with `toptable = .true.`; `phi3_dens` with `pair = .true.` needs them.
 
 ## Tests (ħω = 24 MeV, SRG 1.88 fm⁻¹ at the three-nucleon level; logs in `output/`)
 
@@ -460,6 +468,137 @@ in the basis of the tower, which `rho3_export` reads, as for ⁶Li ("What limits
 file, 6 s are `rho2_from3`, whose third-nucleon space (N ≤ 36) does not depend on the N cut. The moments of ρ₃(q) at
 N ≤ 14 took 15 s with the sums of `radpoly` in double precision.
 
+## One Q per step, Q per block, no four-nucleon table (19 Dec 2026)
+
+Four changes to the solver and the tables (`src/step3.f90`, `src/phi3_solve.f90`, `src/jtower.f90`). Each was run
+against the Φ₃ of the solver before it: the energies agree in all printed digits, the vectors to 5e-15 with the
+table and to 7e-11 without it (below the Lanczos tolerance).
+
+- **P with the exchange of the two triples** (`swap = .true.`, A = 6; `swap_apply`). W takes the sector
+  (c_s N_s, n_r l_r, G, c_a N_a) to (c_a N_a, n_r l_r, G′, c_s N_s), with the matrix transposed and the factor
+  (−1)^(l_r + T_s + T_a − T) Ĝ Ĝ′ {J_s l_r G′; J_a J G}. W commutes with Q; it is −1 on the nucleus and (−1)^(k+1) on
+  the representation k. So P = (1 − W)/2 · (6Q − 1)/5: (1 − W)/2 removes k = 1 and 3, the factor in Q removes
+  k = 2 (Q = 1/6). One application of Q per Lanczos step, not three. Dense test at N ≤ 4: |W² − 1| = 3e-15,
+  |W − Wᵀ| = 2e-15, |WQ − QW| = 2e-15, this P against Q(1 − 2Q)(1 − 6Q)/5: 1.4e-15.
+- **Q per block of level 4** (`qrows = .true.`; `qrows_apply`). The step is taken to the rows of level 4,
+  [three nucleons] × [nucleon], without the table. Every block of level 4 is then projected, X → B(BᵀX), as one
+  matrix with the columns of all its sectors, and the transposed step follows. The table of a block is read twice
+  per application and not once for every unit that ends in the block: S was limited by memory traffic (16 threads
+  6.5 times faster than one). Against SᵀS: 4e-16. Q at N ≤ 12: 0.43 s → 0.15 s.
+- **No table of four nucleons** (A = 5, 6 in mode `lanczos` with `cache` and `qrows`; `toptable = .true.` brings the
+  table back). B Bᵀ is the antisymmetriser (1 − 3 P₃₄)/4 of the block. `apply_a` of `src/jtower.f90` applies it to
+  the rows from the pieces of P₃₄ (`make_pieces`, the ones the table is built from), so level 4 is built as a product
+  level and no B is computed or stored. Kept instead: the pieces, 0.21, 0.86, 3.0, 9.2 GB at N ≤ 10, 12, 14, 16
+  (tables: 0.67, 4.0, 20.3 GB at N ≤ 10, 12, 14). A = 7 keeps the table (the spectators of Φ₃ are four nucleons),
+  and so does `phi3_dens` with `pair = .true.` (the spectators of Φ₂), which builds it when it is missing.
+- **Tables built faster** (`block_states`, `apply_a`). The antisymmetriser is applied to d₄ random vectors (before:
+  d₄ + 8) and the first orthonormalisation is by Cholesky (before: eigenvectors of the Gram matrix; still used when
+  the factorisation fails). For the large blocks, which are built one after the other, the column chunks of
+  `apply_a` run in parallel. The check of the states is now A v = v for 8 random combinations of the final states
+  of every block: 4.6e-13 at N ≤ 12, 9.1e-13 at N ≤ 14.
+
+⁶Li 1⁺, ħω = 24 MeV, `fpot` = `../hobasis/output/vnn_sms450_fine_4He_srg1.88.bin`, SRG files of `output/om24`,
+`tol` = 1e-7, 16 threads; wall time and peak resident memory of `phi3_solve`, the same machine and inputs for all
+columns ("before": the program of 18 Dec 2026):
+
+| N ≤ | E (MeV) | Lanczos steps | before, table cached | now with `toptable`, table cached | now, no table |
+|---|---|---|---|---|---|
+| 10 | −28.2549503678 | 55 (50 without table) | 13.3 s, 1.03 GB | 4.0 s, 1.05 GB | 3.8 s, 0.58 GB |
+| 12 | −28.8506194165 | 65 | 94.7 s, 5.6 GB | 18.7 s, 5.6 GB | 16.2 s, 2.4 GB |
+| 14 | −29.1987551970 | 70 | 9 min 56 s, 25.6 GB | 72 s, 26.0 GB | 58 s, 8.4 GB |
+| 16 | −29.4103356815 | 80 | — | — | 3 min 32 s, 26.5 GB |
+
+Building the table (levels 2–4) comes on top in the two columns that use it: before 78 s (N ≤ 12) and 14 min 4 s
+(N ≤ 14, from the table of costs above), now 34 s and 3 min 36 s.
+
+| N ≤ | dim V | rows of level 4 | coefficients of S | pieces of P₃₄ | one Q |
+|---|---|---|---|---|---|
+| 10 | 256 127 | 139 108 | 127 MB | 209 MB | 0.03 s |
+| 12 | 976 337 | 390 392 | 582 MB | 859 MB | 0.14 s |
+| 14 | 3 222 644 | 970 732 | 2237 MB | 2990 MB | 0.52 s |
+| 16 | 9 486 375 | 2 194 892 | 7519 MB | 9153 MB | 1.8 s |
+
+Other nuclei against the program before (N ≤ 10 for ⁴He, N ≤ 7 for A = 5 and 7, NN force only): ⁴He
+−29.8402623373, A = 5 (3/2⁻) −26.1410049316 (no table: 54 MB against 268 MB), A = 7 (3/2⁻, T = 1/2)
+−35.9548517327; all digits equal. `phi3_dens` with `pair` and `single` on the Φ₃ made without the table (N ≤ 8):
+E, ⟨T⟩ and the form factors of ρ₂ and ρ₁ equal to 1e-10.
+
+Tried, no gain: BLAS for the small products inside a unit of the step (six times slower without a size threshold,
+equal with one), allocator settings, pinning of the threads.
+## Any split n | A − n: the solver for general nuclei (19 Dec 2026)
+
+`phi3_solve` now solves for Φ_n with any number n = `nact` of active nucleons, 3 ≤ n ≤ A, and has no upper limit
+for A; ⁶Li as 3 | 3 is the default and one case of it. What was tied to n = 3 and A ≤ 7, and what replaced it:
+
+- **Hamiltonian.** H = C(A, n) P (h_n ⊗ 1) P. h_n follows from h₃ through the tables,
+  h_(m+1) = (m + 1)/(A − m) · Bᵀ (h_m ⊗ 1) B (`op_lift` of `src/h3mod.f90`), so that the sum of h_n over the clusters
+  of n nucleons is the sum of h₃ over the triples. The cut N_a + N_s + 2n_r + l_r ≤ N_cut is the same for every n.
+- **Projector.** Q_k = 1 − k(A − k + 1)/((n + 1)(A − n)), k = 0 … min(n, A − n), as before with n in place of 3.
+  For A = 2n the exchange W of the two clusters (`swap_apply`) is (−1)^(n+k) on k, so
+  P = (1 + (−1)^n W)/2 · ∏_(k even, ≥ 2) (Q − Q_k)/(1 − Q_k): one Q per Lanczos step for 3 | 3, two for 4 | 4 and
+  5 | 5, three for 6 | 6 and 7 | 7.
+- **Tables.** Antisymmetric states are needed for the two clusters only, levels n and A − n. Level n + 1, where it
+  lies above both (n ≥ A − n), is the product level and has no table (previous section; `toptable = .true.` builds
+  it). `capn`: the tables hold N ≤ N_cut − N₀ only, N₀ being the smallest number of quanta of the nucleons outside
+  the largest cluster with a table (0 up to four nucleons, then 1, 2, 3, 4 for five to eight). No state of the model
+  space has more; for ¹²C at N ≤ 8 this is 3 s and 1.1 GB against 3 min 15 s and 16 GB, with the same energy.
+- **Lanczos.** The iteration stops when the new vector is rounding noise relative to the energies (before: below
+  1e-12 absolute). With a degenerate lowest shell (oscillator force, N_max = 0) the Krylov space is exhausted after
+  one step, and a vector made of noise does not lie in P V, where alone P H is symmetric: without the relative
+  test the oscillator energy of ten nucleons came out at −207.06 instead of −207.
+
+Checks. The energy must not depend on the split (same model space and Hamiltonian, different clusters, tables and
+steps). SMS N⁴LO⁺ at 1.88 fm⁻¹, ħω = 24 MeV, Coulomb weight 1/3; "3N": with the three-nucleon SRG files:
+
+| nucleus (J^π, T) | N ≤ | force | splits | E (MeV), all splits |
+|---|---|---|---|---|
+| ⁴He (0⁺, 0) | 10 | NN | 3 \| 1, 4 \| 0 | −29.8402623373 |
+| A = 5 (3/2⁻, 1/2) | 7 | NN | 3 \| 2, 4 \| 1 | −26.1410049316 |
+| ⁶Li (1⁺, 0) | 8 | NN + 3N | 3 \| 3, 4 \| 2 | −27.1562908669 |
+| A = 7 (3/2⁻, 1/2) | 7 | NN | 3 \| 4, 4 \| 3 | −35.9548517327 |
+| ⁸Be (0⁺, 0) | 6 | NN | 4 \| 4, 6 \| 2 | −47.4199325224 |
+| ⁸Be (0⁺, 0) | 6 | NN + 3N | 3 \| 5, 4 \| 4, 5 \| 3 | −34.0189196261 |
+| ⁹Be (3/2⁻, 1/2) | 7 | NN + 3N | 4 \| 5, 5 \| 4 | −31.5426544882 |
+| ¹⁰B (3⁺, 0) | 6 | NN + 3N | 4 \| 6, 5 \| 5, 6 \| 4 | −18.9796390097 |
+
+- ⁸Be with the NN force against the prototype of `../bisection` (another code, exchange of quarters):
+  −33.8991401645 and −47.4199325224 at N ≤ 4 and 6, there −33.89914016 and −47.41993252 (49 s; here 0.3 s).
+- ⁸Be, 4 | 4, N ≤ 4 by matrices: Q has the eigenvalues 0, 0.1, 0.3, 0.6, 1 with the multiplicities 180, 258, 165,
+  31, 5 (largest distance 2.4e-15; 5 is the number of states of ⁸Be), |W² − 1| = 1.3e-15, |WQ − QW| = 8e-16, the
+  projector with W against the polynomial 5e-16.
+- Oscillator force (exact energy (N₀ + 3(A − 1)/2) ħω − V₀ A(A − 1)/2): 8 nucleons −72.0000000000 (N ≤ 4 and 6),
+  10 nucleons −207.0000000000 (N ≤ 6 and 8), 12 nucleons −402.0000000000 (N ≤ 8, with and without W).
+- `tests/run_tests.py --only oscn` runs 4 | 4, 4 | 2 against 3 | 3, and 5 | 5 with the oscillator force.
+
+Runs with NN + 3N (16 threads; wall time and peak memory with empty table folders except where noted). The
+energies are far from converged and leave out the induced forces of four and more nucleons, which grow with A;
+⁹Be has T = 1/2, for which the charge average of the forces is not exact. They show what runs, not what the
+nuclei are:
+
+| nucleus | split | N ≤ (N_max) | dim V | E (MeV) | Lanczos steps | time | memory |
+|---|---|---|---|---|---|---|---|
+| ⁸Be | 4 \| 4 | 8 (4) | 111 500 | −41.8201019036 | 35 | 1.7 s | 0.33 GB |
+| ⁸Be | 4 \| 4 | 10 (6) | 850 712 | −45.6806481172 | 45 | 20 s | 2.5 GB |
+| ⁸Be | 4 \| 4 | 12 (8) | 5 127 476 | −47.7164650296 | 50 | 2 min 49 s | 13.9 GB |
+| ¹⁰B | 5 \| 5 | 8 (2) | 673 778 | −36.1219896485 | 40 | 23 s | 1.5 GB |
+| ¹²C | 6 \| 6 | 8 (0) | 99 986 | −33.6011389721 | 5 | 3 s | 1.1 GB |
+| ¹²C | 6 \| 6 | 10 (2) | 2 257 661 | −54.0421975319 | 30 | 8 min 50 s | 18.3 GB |
+| ¹⁴N | 7 \| 7 | 10 (0) | 1 968 062 | −36.5499002342 | 3 | 1 min 37 s | 7.6 GB |
+
+Tables of the lower N cuts were in the folder from the runs before. Building the rest took 32 s for ⁸Be at N ≤ 12
+(four nucleons, N = 11 and 12), 155 s for ¹²C at N ≤ 10 (up to six nucleons, N = 7 and 8) and 41 s for ¹⁴N (seven
+nucleons, N ≤ 7); lifting h₃ to the cluster took 15, 37 and 8 s.
+
+What limits A: a cluster of m nucleons is built from its parents with m − 1, …, 4 nucleons, and each of them
+needs all its states up to the same N. For ¹²C at N_max = 2 these are the six-nucleon states with N ≤ 8 (their
+N_max 6) and the four-nucleon states with N ≤ 8. ¹⁶O as 8 | 8 at N_max = 0 (N ≤ 12) needs the states of five to
+eight nucleons with N ≤ 8. That run was stopped after 15 min at 43 GB of memory, before the seven-nucleon tables
+were complete: on disk 0.09, 1.7, 9.6 GB for four, five, six nucleons and 22 GB so far for seven, with the
+eight-nucleon tables still to come. It does not fit the 62 GB of this machine.
+
+Not general yet: the densities. `phi3_dens` reads Φ₃ and makes Φ₂ and Φ₁ for A ≤ 6. For a Φ_n with n > 3 the
+transposed steps down to Φ₃ exist in `step3` (with the spectators beyond the tables in the product basis), but
+the densities at q ≠ 0 have not been run or checked for A > 6.
 ## What limits the next N cut
 
 N ≤ 14 (N_max 12) fits: the four-nucleon tables take 20.3 GB in memory and the moments of ρ₃(q) in the basis of the
@@ -469,6 +608,10 @@ tower go to disk (130.7 GB; 0.68, 5.1, 29.3 GB at N ≤ 8, 10, 12). For N ≤ 16
   so roughly 100 GB at N ≤ 16, with a build time of more than an hour (1, 20, 78, 844 s);
 - moments of ρ₃(q) in the basis of the tower: roughly 600 GB; between the natural states 0.07, 0.48, 2.5, 10.5 GB;
 - dim V 3.2 million at N ≤ 14, roughly 10 million at N ≤ 16: 80 MB per vector, no limit.
+
+19 Dec 2026: the solver no longer needs the four-nucleon table (section above); N ≤ 16 ran in 3 min 32 s and
+26.5 GB. The table is still the limit for Φ₂ (`phi3_dens`, `pair = .true.`); the spectators of Φ₂ in the product
+basis of level 4, as for Φ₁ at level 5, would remove it and is not done.
 
 Ways around, not tried:
 - read the level-4 blocks from disk per application;
