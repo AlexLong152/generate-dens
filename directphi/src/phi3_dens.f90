@@ -8,20 +8,29 @@
 !>                (OUT_rhoq_n3.bin), with the modules clusterdens and rhoq.
 !>                stream = .true.: the same moments written one outgoing channel after the other (module
 !>                rhoq_stream), for model spaces whose moments do not fit into the memory.
+!>                natq = .true. (with stream): the moments are formed between the natural states of rho_3 (eigenvectors
+!>                of rho_3 at q = 0 per channel with weight > nateps, default 1e-12) and written as OUT_nat_rho3q.bin,
+!>                the file that rho3_export writes from OUT_rhoq_n3.bin; the states go to OUT_natvec.bin, which
+!>                rho3_export then reads in place of OUT_rhoq_n3.bin.  The moments in the basis of the tower are
+!>                not written (29 GB at N <= 12 against 2.6 GB).
 !> pair = .true.: Phi_2 = S^T Phi_3, where S is the step Phi_2 -> Phi_3 (S^T S = 1, so this is exact; module step3
 !>                with nfrom = 2).  Printed: norm of Phi_2, |S Phi_2 - Phi_3|, <T> from rho_2.  Files: OUT_phi2.bin
-!>                and OUT_rhoq_n2.bin.  This needs level 4 of the tower (the table of the four spectators); without
-!>                it the levels 2 and 3 are enough.
-!> single = .true. (needs pair): Phi_1 = S^T Phi_2, S the step Phi_1 -> Phi_2.  A = 6: with the five spectators in the
-!>                product basis [antisymmetric state of four nucleons] x [nucleon] (level 5 of the tower built with
-!>                product = .true.; the table of level 5 is then the unit matrix, ../src/jtower.f90).  The amplitudes
-!>                are those of the antisymmetric spectator basis multiplied by the (isometric) table of level 5, so
-!>                every density is the same; no antisymmetric five-nucleon states are computed.  Printed: norm,
-!>                |S Phi_1 - Phi_2|, <T> from Phi_1.  Files: OUT_phi1.bin (spectator index = product states of
-!>                level 5, in the order of the rows of a level-5 block) and OUT_rhoq_n1.bin.
-!> Nuclei: 3 <= A <= 7 for rho_3; Phi_2 and Phi_1 for A <= 6 (the spectators need the tables of at most four
-!> nucleons; A - 1 = 5 spectators take the product basis).  A = 3: Phi_3 is the wave function, rho_3 does not
-!> depend on q and its moments are not written.
+!>                and OUT_rhoq_n2.bin.  The A - 2 spectators are written in the product basis [antisymmetric state of
+!>                three nucleons] x [nucleon] x ... (levels A - 2 and up of the tower built as product levels, whose
+!>                tables are unit matrices; tower_build with nprod, ../src/jtower.f90).  Phi_3 is antisymmetric, so
+!>                S^T Phi_3 lies in the antisymmetric part of these rows by itself: the amplitudes are those of the
+!>                antisymmetric spectator basis multiplied by the (isometric) table, and every density summed over
+!>                the spectators is the same.  No table of four or more nucleons is built beyond the one of the
+!>                spectators of Phi_3 (A = 7), and Phi_2 no longer depends on the random vectors of such a table.
+!>                antispec = .true.: the spectators of Phi_2 in their antisymmetric basis instead, with the table of
+!>                level A - 2 (built when missing; A = 6: 4.0 GB at N <= 12), and those of Phi_1 as below.
+!> single = .true. (needs pair): Phi_1 = S^T Phi_2, S the step Phi_1 -> Phi_2, with the A - 1 spectators in the product
+!>                basis one nucleon further (A = 6: [three nucleons] x [nucleon] x [nucleon]; with antispec
+!>                [antisymmetric state of four nucleons] x [nucleon], level 5 alone as the product level).  Printed:
+!>                norm, |S Phi_1 - Phi_2|, <T> from Phi_1.  Files: OUT_phi1.bin (spectator index = product states of
+!>                level A - 1, in the order of the rows of its blocks) and OUT_rhoq_n1.bin.
+!> Nuclei: 3 <= A <= 7 for rho_3, Phi_2 and Phi_1 (antispec: Phi_2 and Phi_1 for A <= 6).  A = 3: Phi_3 is the wave
+!> function, rho_3 does not depend on q and its moments are not written.
 !> rho3_export, rho2_from3 and tools/rhoq_to_rd.py read these files (layouts: INTERFACE.md, tools/read_rhoq.py).
 program phi3_dens
   use, intrinsic :: iso_fortran_env, only: output_unit
@@ -34,7 +43,8 @@ program phi3_dens
   use clusterdens, only: rhoset, rho_from_phi, rho_iso, rho_expect
   use step3, only: vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply
   use rhoq, only: rqset, rhoq_moments, rhoq_eval, rhoq_write, rhoq_ff
-  use rhoq_stream, only: rhoq_to_file
+  use rhoq_stream, only: rhoq_to_file, natvec
+  use fastla, only: symeig
   use pairme, only: hb2m
   use omp_lib, only: omp_set_num_threads
   implicit none
@@ -42,9 +52,10 @@ program phi3_dens
   real(dp) :: omega = 24.0_dp, wcoul = 1.0_dp / 3.0_dp
   character(400) :: fpot = '', srg1 = 'none', srg3 = 'none', out = 'out', phi = ''
   character(400) :: cfpdir = 'output/cfp', towerdir = 'output/tower'
-  logical :: qmom = .true., pair = .false., stream = .false., single = .false.
+  logical :: qmom = .true., pair = .false., stream = .false., single = .false., natq = .false., antispec = .false.
+  real(dp) :: nateps = 1.0e-12_dp
   namelist /run/ ma, twoJ, par, twoT, twoMT, ntot, omega, wcoul, fpot, srg1, srg3, out, phi, cfpdir, towerdir, qmom, &
-                 pair, lmaxq, nthreads, stream, single
+                 pair, lmaxq, nthreads, stream, single, natq, nateps, antispec
   type(tower) :: tw
   type(opset) :: h3, t3, t2
   type(vspace) :: v3
@@ -56,7 +67,7 @@ program phi3_dens
   real(dp) :: bin3, alpha, e0, ekin, tr, x, dev
   integer(int32) :: h2(2), sh(2)
   integer(int32), allocatable :: lab(:, :)
-  integer :: u, nfile, k, ks, nplaced, ic, ib, i, nn, l, nblk, top
+  integer :: u, nfile, k, ks, nplaced, ic, ib, i, nn, l, nblk, top, nprod
   integer(int64) :: c0, c1, rate
   call get_command_argument(1, arg)
   open (newunit=u, file=trim(arg), status='old', action='read')
@@ -67,17 +78,23 @@ program phi3_dens
   call a3_set_cache(cfpdir); call tower_set_dir(towerdir)
   write (*, '(a,i2,a,i2,a,a,a,i2,a,i2,a,i3,a,f7.2,a)') ' A =', ma, ', J = ', twoJ, '/2', '+-'(par + 1:par + 1), ', T = ', twoT, &
     '/2, MT = ', twoMT, '/2, N <=', ntot, ', omega =', omega, ' MeV'
-  ! ---- tower: levels up to 3 (or 4 for Phi_2, and 5 as product level for Phi_1) with the isospins of the A-nucleon
-  !      tower, then A for the kinematics
+  ! ---- tower: levels up to 3, A - 2 for Phi_2 and A - 1 for Phi_1, with the isospins of the A-nucleon tower, then A
+  !      for the kinematics.  Antisymmetric tables up to the spectators of Phi_3 (level A - 3); the levels above are
+  !      product levels (antispec: level 5 only)
   if (single .and. .not. pair) error stop 'phi3_dens: single = .true. needs pair = .true. (Phi_1 = S^T Phi_2)'
   if (ma < 3 .or. ma > 7) error stop 'phi3_dens: A = 3 .. 7'
   ! highest level: the three active nucleons, the A - 2 spectators of Phi_2, the A - 1 spectators of Phi_1
   top = 3
   if (pair) top = max(top, ma - 2)
   if (single) top = max(top, ma - 1)
-  if (top > 5 .or. (top == 5 .and. .not. single)) error stop 'phi3_dens: Phi_2 and Phi_1 are made for A <= 6'
-  if (top == 5) then
-    call tower_build(tw, 5, twoT + ma - 5, ntot, .true., product=.true.)
+  if (antispec) then
+    if (top > 5 .or. (top == 5 .and. .not. single)) error stop 'phi3_dens: with antispec, Phi_2 and Phi_1 are made for A <= 6'
+    nprod = 5
+  else
+    nprod = max(4, ma - 2)
+  end if
+  if (top >= nprod) then
+    call tower_build(tw, top, twoT + ma - top, ntot, .true., nprod=nprod)
   else
     call tower_build(tw, top, twoT + ma - top, ntot, .true.)
   end if
@@ -191,6 +208,8 @@ program phi3_dens
   ! ---- density of the three active nucleons at q /= 0
   if (qmom .and. ma == 3) then
     write (*, '(a)') ' rho_3(q): three nucleons, no spectator; rho_3 does not depend on q (' // trim(out) // '_rho.bin)'
+  else if (qmom .and. stream .and. natq) then
+    call qnat(p3)
   else if (qmom .and. stream) then
     call qstream(p3)
   else if (qmom) then
@@ -221,8 +240,8 @@ contains
     call vs_unpack(cx1%v, x1)
     p1 = cx1%v%ps
     nrm = phi_norm(p1)
-    if (top == 5) then
-      write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2 (five spectators in the product basis):', p1%ns, &
+    if (ma - 1 >= nprod) then
+      write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2 (spectators in the product basis):', p1%ns, &
         ' sectors,', cx1%v%dim, ' amplitudes; norm - 1 =', nrm - 1.0_dp, '; largest |S Phi_1 - Phi_2|', dev
     else
       write (*, '(a,i8,a,i11,a,es9.2,a,es9.2)') ' Phi_1 = S^T Phi_2:', p1%ns, ' sectors,', cx1%v%dim, &
@@ -265,6 +284,65 @@ contains
     write (*, '(a,i1,a,5f15.10)') '    <exp(i q.(R_', p%n, ' - R))> at q = 0, 0.5, 1, 2, 3 fm^-1:', ff
     call tick('rho_' // tag(8:8) // '(q), ' // trim(out) // trim(tag) // '.bin')
   end subroutine qstream
+
+  !> Natural states of rho_3 as rho3_export forms them (sum of the blocks of all MT_a of a channel, symmetrised,
+  !> eigenvectors with weight > nateps, largest first; channels numbered by T_a, then by their place), written to
+  !> OUT_natvec.bin; then the moments of rho_3(q) between them (OUT_nat_rho3q.bin).
+  subroutine qnat(p)
+    type(phiset), intent(in) :: p
+    type(natvec), allocatable :: nv(:)
+    real(dp), allocatable :: r(:, :), w(:), occ(:)
+    real(dp) :: bosc, ff(5), gbmax, gbfile
+    integer :: nch3, nb, nused, it3, ic3, d, nst, i3
+    logical, allocatable :: used(:)
+    nch3 = tw%lev(3)%nch
+    allocate (nv(nch3), used(nch3)); used = .false.
+    do ib = 1, rho%nb
+      if (.not. any(rho%b(ib)%m /= 0.0_dp)) cycle
+      if (rho%b(ib)%cb /= rho%b(ib)%ck) error stop 'phi3_dens: natq needs a density diagonal in the channels'
+      used(rho%b(ib)%cb) = .true.
+    end do
+    nused = 0
+    do it3 = 1, 3, 2
+      do ic3 = 1, nch3
+        if (used(ic3) .and. tw%lev(3)%c(ic3)%twoT == it3) then
+          nused = nused + 1; nv(ic3)%newidx = nused
+        end if
+      end do
+    end do
+    open (newunit=u, file=trim(out) // '_natvec.bin', access='stream', form='unformatted', status='replace', action='write')
+    write (u) int([27185, nch3, nused], int32); write (u) nateps
+    do ic3 = 1, nch3
+      d = tw%lev(3)%c(ic3)%d; nst = 0
+      if (used(ic3)) then
+        allocate (r(d, d), w(d)); r = 0.0_dp
+        do ib = 1, rho%nb
+          if (rho%b(ib)%cb == ic3 .and. any(rho%b(ib)%m /= 0.0_dp)) r = r + rho%b(ib)%m
+        end do
+        r = 0.5_dp * (r + transpose(r))
+        call symeig(r, w)
+        nst = count(w > nateps)
+        allocate (nv(ic3)%v(d, nst), occ(nst))
+        do i3 = 1, nst
+          nv(ic3)%v(:, i3) = r(:, d + 1 - i3); occ(i3) = w(d + 1 - i3)
+        end do
+        deallocate (r, w)
+      else
+        allocate (nv(ic3)%v(d, 0), occ(0))
+      end if
+      write (u) int([d, nst, nv(ic3)%newidx], int32)
+      if (nst > 0) write (u) occ, nv(ic3)%v
+      deallocate (occ)
+    end do
+    close (u)
+    bosc = sqrt(hb2m / omega)
+    call rhoq_to_file(trim(out) // '_nat_rho3q.bin', tw, twoJ, par, twoT, twoMT, p, bosc, merge(lmaxq, 2 * ntot, lmaxq >= 0), &
+                      omega, e0, [0.0_dp, 0.5_dp, 1.0_dp, 2.0_dp, 3.0_dp], ff, gbmax, gbfile, nb, nv)
+    write (*, '(a,i6,a,i7,a,f9.3,a,f8.3,a)') '    rho_3(q) between', sum([(size(nv(ic3)%v, 2), ic3 = 1, nch3)]), &
+      ' natural states: ', nb, ' blocks written,', gbfile, ' GB; largest outgoing channel', gbmax, ' GB in memory'
+    write (*, '(a,5f15.10)') '    <exp(i q.(R_3 - R))> at q = 0, 0.5, 1, 2, 3 fm^-1:', ff
+    call tick('rho_3(q) between the natural states, ' // trim(out) // '_nat_rho3q.bin')
+  end subroutine qnat
 
   !> Moments of the density at momentum transfer q of Phi_n: q = 0 against rho(a', a) summed
   !> over MT_a, scalar form factor at a few q, file OUT_rhoq_n<n>.bin.

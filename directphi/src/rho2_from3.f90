@@ -21,9 +21,10 @@
 !>   g(L3 lam L2) = sqrt((2L3+1)(2lam+1)/(4 pi (2L2+1))) <L3 0 lam 0|L2 0>
 !> Isospin (T = 0): the pair has t' = t, its spectator isospin is t, and R2_{T_s = t} = sum_{T_s3} R3 (factor 1).
 program rho2_from3
-  use kinds, only: dp, pi
+  use kinds, only: dp, pi, i8
   use ho_lib, only: ho_init, cgc, sixj, ninej, phase
   use rhoq, only: radpoly
+  use fastla, only: la_threads, scipy_dgemm_64
   use omp_lib, only: omp_get_max_threads, omp_get_thread_num, omp_get_wtime
   implicit none
   type chn
@@ -31,6 +32,7 @@ program rho2_from3
     integer, allocatable :: n1(:), l1(:), s(:), j1(:), t(:), n2(:), l2(:), twoI(:)
     real(dp), allocatable :: c(:, :), a(:, :)                 ! c(dj, nst); a(nr, nst): rows with j1 <= jd
     integer, allocatable :: ip(:), it(:), cls(:), r0(:), r1(:)   ! per kept row: pair state, third state, class; class rows
+    integer, allocatable :: lp(:)                             ! per kept row: pair state counted inside its j
     integer, allocatable :: cj(:), cI(:)                      ! class: j1, twoI
     integer :: ncl
   end type chn
@@ -41,7 +43,10 @@ program rho2_from3
   real(dp) :: q, energy, angle, omega, b, scale, e0, hd(4), sy, yy, t0, x, ff
   integer, allocatable :: bl(:, :), pidx(:, :, :, :, :), tidx(:, :, :), pcl(:), prow(:), cl_j(:), cl_s(:), cl_par(:), &
     cl_t(:), cl_n(:)
-  integer, allocatable :: tn(:), tl(:), tI(:)
+  integer, allocatable :: tn(:), tl(:), tI(:), trad(:), pj0(:), pj1(:)
+  real(dp), allocatable :: rad(:, :, :)
+  integer :: nrad, mxj, ngrp
+  integer, allocatable :: gord(:), gbeg(:)
   real(dp), allocatable :: cm(:, :, :), ut(:, :, :), r2(:, :, :, :, :, :), d(:)
   type rb
     real(dp), allocatable :: m(:, :)
@@ -85,7 +90,8 @@ program rho2_from3
   allocate (pidx(0:nq / 2, 0:nq, 0:1, 0:jd, 0:1)); pidx = 0
   ncls = 0; npst = 0
   allocate (cl_j(64), cl_s(64), cl_par(64), cl_t(64), cl_n(64), pcl(100000), prow(100000))
-  do j = 0, jd; do s = 0, 1; do par = 0, 1; do t = 0, 1
+  allocate (pj0(0:jd), pj1(0:jd))
+  do j = 0, jd; pj0(j) = npst + 1; do s = 0, 1; do par = 0, 1; do t = 0, 1
     nwr = 0
     do l = abs(j - s), j + s
       if (mod(l, 2) /= par .or. mod(l + s + t, 2) == 0) cycle
@@ -99,14 +105,17 @@ program rho2_from3
         npst = npst + 1; nwr = nwr + 1; pidx(n, l, s, j, t) = npst; pcl(npst) = ncls; prow(npst) = nwr
       end do
     end do
-  end do; end do; end do; end do
+  end do; end do; end do; pj1(j) = npst; end do
+  mxj = maxval(pj1 - pj0 + 1)
   allocate (tidx(0:nq / 2, 0:nq, 2)); tidx = 0; ntst = 0
-  allocate (tn(4 * (nq + 1)**2), tl(4 * (nq + 1)**2), tI(4 * (nq + 1)**2))
+  allocate (tn(4 * (nq + 1)**2), tl(4 * (nq + 1)**2), tI(4 * (nq + 1)**2), trad(4 * (nq + 1)**2))
   do l2 = 0, nq; do i = 1, 2
     twoI = 2 * l2 + 2 * i - 3
     if (twoI < 1) cycle
     do n2 = 0, (nq - l2) / 2
       ntst = ntst + 1; tidx(n2, l2, i) = ntst; tn(ntst) = n2; tl(ntst) = l2; tI(ntst) = twoI
+      trad(ntst) = tidx(n2, l2, 1)                ! the radial integrals do not depend on I
+      if (trad(ntst) == 0) trad(ntst) = ntst
     end do
   end do; end do
 
@@ -114,7 +123,7 @@ program rho2_from3
   do c = 1, nch
     associate (h => ch(c))
       h%nr = count(h%j1 <= jd)
-      allocate (h%a(h%nr, h%nst), h%ip(h%nr), h%it(h%nr), h%cls(h%nr))
+      allocate (h%a(h%nr, h%nst), h%ip(h%nr), h%it(h%nr), h%cls(h%nr), h%lp(h%nr))
       allocate (h%cj(64), h%cI(64), h%r0(64), h%r1(64)); h%ncl = 0; nwr = 0
       do j = 0, jd
         do twoI = 1, 2 * nq + 1, 2
@@ -126,6 +135,7 @@ program rho2_from3
             h%ip(nwr) = pidx(h%n1(i), h%l1(i), h%s(i), h%j1(i), h%t(i))
             h%it(nwr) = tidx(h%n2(i), h%l2(i), (h%twoI(i) - 2 * h%l2(i) + 3) / 2)
             if (h%ip(nwr) == 0 .or. h%it(nwr) == 0) error stop 'rho2_from3: state outside the pair or third basis'
+            h%lp(nwr) = h%ip(nwr) - pj0(j) + 1
           end do
           h%r1(h%ncl) = nwr
         end do
@@ -166,69 +176,144 @@ program rho2_from3
   write (*, '(a,i6,a,f12.9,a,f8.5,a,f7.1,a)') ' rho3(q):', nb, ' blocks, q =', q, ' fm^-1, s = q scale =', sy, ' (', &
     omp_get_wtime() - t0, ' s)'
 
-  ! ---- reduced matrix elements of U^lam between third states:  ut(it', it, lam)
-  allocate (ut(ntst, ntst, 0:lammax)); ut = 0.0_dp
+  ! ---- reduced matrix elements of U^lam between third states:  ut(lam, it', it)
+  !      The radial integrals depend on (n2' l2', n2 l2, lam) only and are symmetric: computed once for the two
+  !      values of I and for both orders.
   sy = q * b / sqrt(6.0_dp); yy = sy * sy / 4.0_dp
-  !$omp parallel do private(i, ic, lam, d, np3, x, ff, n) schedule(dynamic)
+  nrad = 0
+  do i = 1, ntst
+    if (trad(i) == i) then
+      nrad = nrad + 1; trad(i) = -nrad
+    else
+      trad(i) = trad(trad(i))
+    end if
+  end do
+  trad(1:ntst) = -trad(1:ntst)
+  allocate (rad(0:lammax, nrad, nrad)); rad = 0.0_dp
+  !$omp parallel do private(i, ic, lam, d, np3, x, n) schedule(dynamic)
   do ic = 1, ntst
+    if (any(trad(1:ic - 1) == trad(ic))) cycle
     allocate (d(0:200))
     do i = 1, ntst
+      if (trad(i) > trad(ic)) cycle                                        ! symmetric in the two states
+      if (any(trad(1:i - 1) == trad(i))) cycle
       do lam = abs(tl(i) - tl(ic)), min(lammax, tl(i) + tl(ic)), 2
-        if (.not. tri2(tI(i), tI(ic), 2 * lam)) cycle
         call radpoly(tn(i), tl(i), tn(ic), tl(ic), lam, d, np3)
         x = 0.0_dp
         do n = np3 - 1, 0, -1
           x = x * yy + d(n)
         end do
-        x = x * exp(-yy) * sy**lam                                  ! (-1)^(n'+n) int R R j_lam x^2
-        ff = phase((tl(ic) - tl(i) - lam) / 2) * 4.0_dp * pi * x &
-             * phase(tl(i) + (1 + tI(ic)) / 2 + lam) * sqrt(real((tI(i) + 1) * (tI(ic) + 1), dp)) &
-             * sixj(2 * tl(i), tI(i), 1, tI(ic), 2 * tl(ic), 2 * lam) &
-             * phase(tl(i)) * sqrt(real((2 * tl(i) + 1) * (2 * tl(ic) + 1) * (2 * lam + 1), dp) / (4.0_dp * pi)) &
-             * threej0(tl(i), lam, tl(ic))
-        ut(i, ic, lam) = ff
+        rad(lam, trad(i), trad(ic)) = x * exp(-yy) * sy**lam               ! (-1)^(n'+n) int R R j_lam x^2
+        rad(lam, trad(ic), trad(i)) = rad(lam, trad(i), trad(ic))
       end do
     end do
     deallocate (d)
   end do
-  write (*, '(a,i5,a,i3,a,f8.5,a,f7.1,a)') ' third nucleon:', ntst, ' states, multipoles <=', lammax, ', s = q b/sqrt 6 =', sy, &
-    ' (', omp_get_wtime() - t0, ' s)'
+  allocate (ut(0:lammax, ntst, ntst)); ut = 0.0_dp
+  !$omp parallel do private(i, ic, lam, ff) schedule(dynamic)
+  do ic = 1, ntst
+    do i = 1, ntst
+      do lam = abs(tl(i) - tl(ic)), min(lammax, tl(i) + tl(ic)), 2
+        if (.not. tri2(tI(i), tI(ic), 2 * lam)) cycle
+        ff = phase((tl(ic) - tl(i) - lam) / 2) * 4.0_dp * pi * rad(lam, trad(i), trad(ic)) &
+             * phase(tl(i) + (1 + tI(ic)) / 2 + lam) * sqrt(real((tI(i) + 1) * (tI(ic) + 1), dp)) &
+             * sixj(2 * tl(i), tI(i), 1, tI(ic), 2 * tl(ic), 2 * lam) &
+             * phase(tl(i)) * sqrt(real((2 * tl(i) + 1) * (2 * tl(ic) + 1) * (2 * lam + 1), dp) / (4.0_dp * pi)) &
+             * threej0(tl(i), lam, tl(ic))
+        ut(lam, i, ic) = ff
+      end do
+    end do
+  end do
+  deallocate (rad)
+  write (*, '(a,i5,a,i4,a,i3,a,f8.5,a,f7.1,a)') ' third nucleon:', ntst, ' states (', nrad, ' radial), multipoles <=', lammax, &
+    ', s = q b/sqrt 6 =', sy, ' (', omp_get_wtime() - t0, ' s)'
 
-  ! ---- contraction
+  ! ---- contraction.  For every block of rho_3(q) and every pair of classes (j', I'), (j, I) of the kept rows:
+  !      D = A' R3 A^T on the rows of the two classes only (A: rows of the states with pair j <= jd), then
+  !      S_lam(p', p) = sum D(p' tau', p tau) <tau'||U^lam||tau> for the multipoles that can reach a pair
+  !      multipole K2 <= 2 jd and L2 <= lmx, and S added to the pair density of the j' x j block.
+  !      Pairs of classes with |I' - I| > lammax carry no multipole and are not formed.
   lmx = 2 * jd + twoJ
   nth = omp_get_max_threads()
+  call la_threads(1)
   allocate (r2(npst, npst, 0:2 * jd, 0:lmx, 0:twoJ, 0:nth - 1)); r2 = 0.0_dp
+  ! blocks grouped by (channel', channel, K3): the 9j symbols of a group are kept (w9m) and computed once
+  allocate (gord(nb), gbeg(nb + 1)); ngrp = 0
+  block
+    integer(i8), allocatable :: key(:)
+    integer :: ii, jj, itmp
+    allocate (key(nb))
+    do ib = 1, nb
+      key(ib) = (int(bl(1, ib), i8) * 4096 + bl(2, ib)) * 4096 + bl(3, ib); gord(ib) = ib
+    end do
+    do ii = 2, nb                                          ! insertion sort: the file is almost in this order
+      itmp = gord(ii); jj = ii - 1
+      do while (jj >= 1)
+        if (key(gord(jj)) <= key(itmp)) exit
+        gord(jj + 1) = gord(jj); jj = jj - 1
+      end do
+      gord(jj + 1) = itmp
+    end do
+    do ii = 1, nb
+      if (ii == 1) then
+        ngrp = 1; gbeg(1) = 1
+      else if (key(gord(ii)) /= key(gord(ii - 1))) then
+        ngrp = ngrp + 1; gbeg(ngrp) = ii
+      end if
+    end do
+    gbeg(ngrp + 1) = nb + 1
+  end block
   !$omp parallel private(ith, ib, cb, ck, K3, L3, kk, twoTs)
   ith = omp_get_thread_num()
   block
-    real(dp), allocatable :: dd(:, :), tmp(:, :), sm(:, :)
-    integer :: ia, ik, r, rp, lm, K2a, L2a, jpp, jk, twIp, twIk
-    real(dp) :: w9, f, g
+    real(dp), allocatable :: dd(:), tmp(:, :), sm(:, :, :), w9m(:, :, :, :, :, :)
+    integer :: ia, ik, r, rp, lm, K2a, L2a, jpp, jk, twIp, twIk, lo, hi, nia, nik, npp, npk, a0, k0, igr, ig, p1, p2, it2
+    real(dp) :: w9, f, g, v
+    allocate (sm(0:lammax, mxj, mxj), dd(1), w9m(0:lammax, 0:2 * jd, -jd:jd, -jd:jd, 0:jd, 0:jd))
     !$omp do schedule(dynamic, 1)
-    do ib = 1, nb
+    do igr = 1, ngrp
+      w9m = huge(1.0_dp)
+      do ig = gbeg(igr), gbeg(igr + 1) - 1
+      ib = gord(ig)
       cb = bl(1, ib); ck = bl(2, ib); K3 = bl(3, ib); L3 = bl(4, ib); kk = bl(5, ib)
       if (maxval(abs(r3(ib)%m)) < 1e-15_dp) cycle
       associate (hp => ch(cb), hk => ch(ck))
         if (hp%nr == 0 .or. hk%nr == 0) cycle
-        allocate (tmp(hp%nr, hk%nst), dd(hp%nr, hk%nr))
-        tmp = matmul(hp%a, r3(ib)%m); dd = matmul(tmp, transpose(hk%a))
-        allocate (sm(npst, npst))
+        allocate (tmp(hp%nr, hk%nst))
+        call scipy_dgemm_64('N', 'N', int(hp%nr, i8), int(hk%nst, i8), int(hp%nst, i8), 1.0_dp, hp%a, int(hp%nr, i8), &
+                            r3(ib)%m, int(hp%nst, i8), 0.0_dp, tmp, int(hp%nr, i8))
         do ia = 1, hp%ncl
-          jpp = hp%cj(ia); twIp = hp%cI(ia)
+          jpp = hp%cj(ia); twIp = hp%cI(ia); a0 = hp%r0(ia); nia = hp%r1(ia) - a0 + 1; npp = pj1(jpp) - pj0(jpp) + 1
           do ik = 1, hk%ncl
-            jk = hk%cj(ik); twIk = hk%cI(ik)
-            do lm = 0, lammax
-              if (.not. tri2(twIp, twIk, 2 * lm)) cycle
-              ! S(p', p) = sum D(r', r) <tau'||U^lam||tau>
-              sm = 0.0_dp
-              do r = hk%r0(ik), hk%r1(ik)
-                do rp = hp%r0(ia), hp%r1(ia)
-                  sm(hp%ip(rp), hk%ip(r)) = sm(hp%ip(rp), hk%ip(r)) + dd(rp, r) * ut(hp%it(rp), hk%it(r), lm)
-                end do
+            jk = hk%cj(ik); twIk = hk%cI(ik); k0 = hk%r0(ik); nik = hk%r1(ik) - k0 + 1; npk = pj1(jk) - pj0(jk) + 1
+            ! multipoles of the third nucleon that couple I' I, L3 to L2 <= lmx and K3 to K2 <= 2 jd
+            lo = max(abs(twIp - twIk) / 2, L3 - lmx, K3 - 2 * jd, 0)
+            hi = min(lammax, (twIp + twIk) / 2, L3 + lmx, K3 + 2 * jd)
+            if (lo > hi) cycle
+            if (size(dd) < nia * nik) then
+              deallocate (dd); allocate (dd(nia * nik))
+            end if
+            call scipy_dgemm_64('N', 'T', int(nia, i8), int(nik, i8), int(hk%nst, i8), 1.0_dp, tmp(a0, 1), int(hp%nr, i8), &
+                                hk%a(k0, 1), int(hk%nr, i8), 0.0_dp, dd, int(nia, i8))
+            ! S_lam(p', p) = sum D(r', r) <tau'||U^lam||tau>
+            sm(lo:hi, 1:npp, 1:npk) = 0.0_dp
+            do r = 1, nik
+              p2 = hk%lp(k0 + r - 1)
+              it2 = hk%it(k0 + r - 1)
+              do rp = 1, nia
+                v = dd(rp + (r - 1) * nia); p1 = hp%lp(a0 + rp - 1)
+                sm(lo:hi, p1, p2) = sm(lo:hi, p1, p2) + v * ut(lo:hi, hp%it(a0 + rp - 1), it2)
               end do
+            end do
+            do lm = lo, hi
               do K2a = abs(jpp - jk), min(jpp + jk, 2 * jd)
-                w9 = sqrt(real((hp%twoJ + 1) * (hk%twoJ + 1) * (2 * K3 + 1), dp)) &
-                     * ninej(2 * jpp, 2 * jk, 2 * K2a, twIp, twIk, 2 * lm, hp%twoJ, hk%twoJ, 2 * K3)
+                ! the 9j symbol depends on the block only through K3 (J_a = j + I: (twoJ - twoI) / 2 in -j .. j)
+                w9 = w9m(lm, K2a, (hp%twoJ - twIp) / 2, (hk%twoJ - twIk) / 2, jpp, jk)
+                if (w9 == huge(1.0_dp)) then
+                  w9 = sqrt(real((hp%twoJ + 1) * (hk%twoJ + 1) * (2 * K3 + 1), dp)) &
+                       * ninej(2 * jpp, 2 * jk, 2 * K2a, twIp, twIk, 2 * lm, hp%twoJ, hk%twoJ, 2 * K3)
+                  w9m(lm, K2a, (hp%twoJ - twIp) / 2, (hk%twoJ - twIk) / 2, jpp, jk) = w9
+                end if
                 if (w9 == 0.0_dp) cycle
                 do L2a = abs(L3 - lm), min(L3 + lm, lmx), 2
                   if (.not. tri2(2 * K2a, 2 * L2a, 2 * kk)) cycle
@@ -237,18 +322,24 @@ program rho2_from3
                   f = sqrt(real((2 * K2a + 1) * (2 * L2a + 1), dp)) * phase(K2a + L3 + kk) * g &
                       * sixj(2 * K2a, 2 * lm, 2 * K3, 2 * L3, 2 * kk, 2 * L2a) * w9 * real(qdir, dp)**L2a
                   if (f == 0.0_dp) cycle
-                  r2(:, :, K2a, L2a, kk, ith) = r2(:, :, K2a, L2a, kk, ith) + f * sm
+                  do p2 = 1, npk
+                    r2(pj0(jpp):pj1(jpp), pj0(jk) + p2 - 1, K2a, L2a, kk, ith) = &
+                      r2(pj0(jpp):pj1(jpp), pj0(jk) + p2 - 1, K2a, L2a, kk, ith) + f * sm(lm, 1:npp, p2)
+                  end do
                 end do
               end do
             end do
           end do
         end do
-        deallocate (tmp, dd, sm)
+        deallocate (tmp)
       end associate
+      end do
     end do
     !$omp end do
+    deallocate (sm, dd, w9m)
   end block
   !$omp end parallel
+  call la_threads(nth)
   do ith = 1, nth - 1
     r2(:, :, :, :, :, 0) = r2(:, :, :, :, :, 0) + r2(:, :, :, :, :, ith)
   end do

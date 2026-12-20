@@ -10,12 +10,12 @@ module h3mod
   use kinds, only: int32, dp, i8
   use pairme, only: pairop, pair_kinetic, pair_oscillator, pair_coulomb, pair_from_file
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan
-  use jtower, only: tower, chan_dimn
+  use jtower, only: tower, chan_dimn, sp, brows, bs_mm
   use fastla, only: scipy_dgemm_64
-  use clusterop, only: opset
+  use clusterop, only: dmat, opset, topset, opblk_mm
   implicit none
   private
-  public :: h3_build, op_lift
+  public :: h3_build, op_lift, op_need, op_tri, op_lift_tri
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
 contains
 
@@ -159,4 +159,122 @@ contains
       end associate
     end do
   end subroutine op_lift
+
+  !> Quanta needed at level m from those needed at level m + 1: needn(c) is the largest N of channel c of level m + 1
+  !> that is used (-1: none); a block (N, N') of level m + 1 is made from the blocks (N_p, N_p') of the parents with
+  !> N_p = N - 2 n_x - l_x, so that needm(cp) is the largest N_p of a group of parent cp in the used blocks.
+  subroutine op_need(tw, m, needn, needm)
+    type(tower), intent(in) :: tw
+    integer, intent(in) :: m, needn(:)
+    integer, intent(out) :: needm(:)
+    integer :: ic, nk, g
+    needm = -1
+    do ic = 1, tw%lev(m + 1)%nch
+      associate (c => tw%lev(m + 1)%c(ic))
+        do nk = c%par, min(needn(ic), c%nmax), 2
+          if (chan_dimn(c, nk) == 0) cycle
+          do g = 1, c%b(nk)%ngrp
+            needm(c%b(nk)%gcp(g)) = max(needm(c%b(nk)%gcp(g)), nk - 2 * c%b(nk)%gn(g) - c%b(nk)%gl(g))
+          end do
+        end do
+      end associate
+    end do
+  end subroutine op_need
+
+  !> Upper triangle of the blocks (N <= N' <= need(c)) of the symmetric operator om of level m.
+  subroutine op_tri(tw, m, om, need, ot)
+    type(tower), intent(in) :: tw
+    integer, intent(in) :: m, need(:)
+    type(opset), intent(in) :: om
+    type(topset), intent(out) :: ot
+    integer :: ic, nb, nk
+    ot%n = m
+    allocate (ot%c(tw%lev(m)%nch))
+    do ic = 1, tw%lev(m)%nch
+      associate (c => tw%lev(m)%c(ic), t => ot%c(ic))
+        t%nmx = min(need(ic), c%nmax)
+        if (t%nmx < 0) cycle
+        allocate (t%b(0:t%nmx, 0:t%nmx))
+        do nk = c%par, t%nmx, 2
+          do nb = c%par, nk, 2
+            t%b(nb, nk)%m = om%c(ic)%m(c%off(nb) + 1:c%off(nb + 1), c%off(nk) + 1:c%off(nk + 1))
+          end do
+        end do
+      end associate
+    end do
+  end subroutine op_tri
+
+  !> op_lift between upper triangles of blocks: on = fac B^T [om x 1] B for the blocks N <= N' <= need(c) of every
+  !> channel c of level m + 1.  A block (N_p, N_p') of om below the diagonal is the transpose of the kept one.  Half
+  !> the work of op_lift, and only the blocks that are used.  single = .true.: every block of on is kept in single
+  !> precision (s in place of m, as topset_single of clusterop) as soon as it is computed.  A table kept in single
+  !> precision (Bs) is converted to double precision by row groups of the ket block and by chunks of rows of the bra
+  !> block, so that the level is not held in double precision.
+  subroutine op_lift_tri(tw, m, fac, om, need, on, single)
+    type(tower), intent(in) :: tw
+    integer, intent(in) :: m, need(:)
+    real(dp), intent(in) :: fac
+    type(topset), intent(in) :: om
+    type(topset), intent(out) :: on
+    logical, intent(in), optional :: single
+    real(dp), allocatable :: w(:, :)
+    integer :: ic, nb, nk, g, gp, cp, npb, npk
+    logical :: sgl
+    sgl = .false.; if (present(single)) sgl = single
+    on%n = m + 1
+    allocate (on%c(tw%lev(m + 1)%nch))
+    do ic = 1, tw%lev(m + 1)%nch
+      associate (c => tw%lev(m + 1)%c(ic), t => on%c(ic))
+        t%nmx = min(need(ic), c%nmax)
+        if (t%nmx < 0) cycle
+        allocate (t%b(0:t%nmx, 0:t%nmx))
+        do nk = c%par, t%nmx, 2
+          do nb = c%par, nk, 2
+            allocate (t%b(nb, nk)%m(chan_dimn(c, nb), chan_dimn(c, nk))); t%b(nb, nk)%m = 0.0_dp
+            if (chan_dimn(c, nk) == 0 .or. chan_dimn(c, nb) == 0) then
+              if (sgl) call blk_single(t%b(nb, nk))
+              cycle
+            end if
+            associate (bk => c%b(nk), bb => c%b(nb))
+              if (bk%ident .or. bb%ident) error stop 'op_lift_tri: level without a table'
+              ! w = [om x 1] B of the ket block, in the rows of the bra block
+              allocate (w(bb%nrow, bk%ncol)); w = 0.0_dp
+              do gp = 1, bb%ngrp
+                do g = 1, bk%ngrp
+                  if (bk%gcp(g) /= bb%gcp(gp) .or. bk%gn(g) /= bb%gn(gp) .or. bk%gl(g) /= bb%gl(gp) &
+                      .or. bk%gj(g) /= bb%gj(gp)) cycle
+                  cp = bk%gcp(g)
+                  npk = nk - 2 * bk%gn(g) - bk%gl(g); npb = nb - 2 * bb%gn(gp) - bb%gl(gp)
+                  if (allocated(bk%Bs)) then
+                    call opblk_mm(om%c(cp), npb, npk, int(bb%gdim(gp), i8), int(bk%ncol, i8), int(bk%gdim(g), i8), &
+                                  brows(bk, bk%goff(g), bk%gdim(g)), int(bk%gdim(g), i8), w(bb%goff(gp) + 1, 1), &
+                                  int(bb%nrow, i8))
+                  else
+                    call opblk_mm(om%c(cp), npb, npk, int(bb%gdim(gp), i8), int(bk%ncol, i8), int(bk%gdim(g), i8), &
+                                  bk%B(bk%goff(g) + 1, 1), int(bk%nrow, i8), w(bb%goff(gp) + 1, 1), int(bb%nrow, i8))
+                  end if
+                end do
+              end do
+              if (allocated(bb%Bs)) then
+                call bs_mm(bb, 'T', int(bk%ncol, i8), fac, w, int(bb%nrow, i8), 0.0_dp, t%b(nb, nk)%m, int(bb%ncol, i8))
+              else
+                call scipy_dgemm_64('T', 'N', int(bb%ncol, i8), int(bk%ncol, i8), int(bb%nrow, i8), fac, bb%B, &
+                                    int(bb%nrow, i8), w, int(bb%nrow, i8), 0.0_dp, t%b(nb, nk)%m, int(bb%ncol, i8))
+              end if
+              deallocate (w)
+            end associate
+            if (sgl) call blk_single(t%b(nb, nk))
+          end do
+        end do
+      end associate
+    end do
+  contains
+
+    !> One block in single precision in place of double precision
+    subroutine blk_single(d)
+      type(dmat), intent(inout) :: d
+      d%s = real(d%m, sp); deallocate (d%m)
+    end subroutine blk_single
+  end subroutine op_lift_tri
+
 end module h3mod

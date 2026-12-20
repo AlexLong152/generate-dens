@@ -4,7 +4,8 @@
 # SRG transformation undone with three-nucleon clusters, q orientation of the downloaded files of the nucleus), in the
 # layout of the downloaded file of that angle.  Nothing is filed.
 #
-#   PREFIX  PREFIX_rho.bin, PREFIX_rhoq_n2.bin, PREFIX_rhoq_n3.bin (phi3_dens with pair = .true. and with qmom = .true.)
+#   PREFIX  PREFIX_rho.bin, PREFIX_rhoq_n2.bin, PREFIX_rhoq_n3.bin (phi3_dens with pair = .true. and with qmom = .true.);
+#           in place of PREFIX_rhoq_n3.bin: PREFIX_natvec.bin and PREFIX_nat_rho3q.bin (qmom, stream, natq = .true.)
 #   NTOT    N cut of these files (the name of the output carries it as Ntotmax)
 #   OUTDIR  default output/compton60;  CFPDIR  three-nucleon blocks for rho3_export (default output/cfp)
 #
@@ -44,7 +45,13 @@ export OMP_NUM_THREADS=${OMP_NUM_THREADS:-16}
 tm() { /usr/bin/time -f "%e s, %M kB: $1" -a -o $W/times.log "${@:2}"; }
 : > $W/times.log
 
-if [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_rhoq_n3.bin -nt ${PRE}_nat_states.bin ]; then
+if [ -f ${PRE}_natvec.bin ] && [ -f ${PRE}_nat_rho3q.bin ] && [ ! ${PRE}_natvec.bin -ot ${PRE}_rhoq_n3.bin ]; then
+  # phi3_dens with natq = .true. has written the moments between the natural states and the states themselves
+  if [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_natvec.bin -nt ${PRE}_nat_states.bin ]; then
+    ( cd $HERE && tm rho3_export ./rho3_export ${PRE}_rho.bin $SRGD/srg3_T1 $SRGD/srg3_T3 ${PRE}_nat nat 1e-12 \
+        "$CFP" ${PRE}_natvec.bin > $W/rho3_export.log )
+  fi
+elif [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_rhoq_n3.bin -nt ${PRE}_nat_states.bin ]; then
   ( cd $HERE && tm rho3_export ./rho3_export ${PRE}_rho.bin $SRGD/srg3_T1 $SRGD/srg3_T3 ${PRE}_nat nat 1e-12 \
       "$CFP" ${PRE}_rhoq_n3.bin > $W/rho3_export.log )
 fi

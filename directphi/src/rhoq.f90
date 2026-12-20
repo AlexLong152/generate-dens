@@ -35,6 +35,13 @@ module rhoq
     real(dp), allocatable :: c(:, :, :)        !< (d of channel cb, d of channel ck, 0:np-1)
   end type rqblk
 
+  !> Radial polynomials d_p of radpoly for all (n1 l1, n0 l0, L) with 2 n + l <= ntot (rp_make)
+  type rptab
+    integer, allocatable :: idx(:, :, :, :, :)  !< (n1, l1, n0, l0, L) -> column of d
+    integer, allocatable :: np(:)
+    real(dp), allocatable :: d(:, :)            !< (0:ntot, column)
+  end type rptab
+
   type rqset
     integer :: n = 0, A = 0, twoJ = 0, nb = 0
     real(dp) :: scale = 0.0_dp                 !< s = q * scale
@@ -91,6 +98,36 @@ contains
     end subroutine lagc
   end subroutine radpoly
 
+  !> Table of the radial polynomials of radpoly for all pairs of oscillator states with 2 n + l <= ntot, L <= lm.
+  subroutine rp_make(ntot, lm, t)
+    integer, intent(in) :: ntot, lm
+    type(rptab), intent(out) :: t
+    integer :: n1, l1, n0, l0, L, k, nk
+    integer, allocatable :: kn1(:), kl1(:), kn0(:), kl0(:), kL(:)
+    real(dp) :: d(0:64)
+    allocate (t%idx(0:ntot / 2, 0:ntot, 0:ntot / 2, 0:ntot, 0:max(lm, 0))); t%idx = 0
+    nk = 0
+    do k = 1, 2
+      nk = 0
+      do n1 = 0, ntot / 2; do l1 = 0, ntot - 2 * n1; do n0 = 0, ntot / 2; do l0 = 0, ntot - 2 * n0
+        do L = abs(l1 - l0), min(l1 + l0, lm), 2
+          nk = nk + 1
+          if (k == 2) then
+            t%idx(n1, l1, n0, l0, L) = nk; kn1(nk) = n1; kl1(nk) = l1; kn0(nk) = n0; kl0(nk) = l0; kL(nk) = L
+          end if
+        end do
+      end do; end do; end do; end do
+      if (k == 1) allocate (kn1(nk), kl1(nk), kn0(nk), kl0(nk), kL(nk), t%np(nk), t%d(0:ntot, nk))
+    end do
+    t%d = 0.0_dp
+    !$omp parallel do schedule(dynamic, 16) private(d)
+    do k = 1, nk
+      call radpoly(kn1(k), kl1(k), kn0(k), kl0(k), kL(k), d, t%np(k))
+      t%d(0:t%np(k) - 1, k) = d(0:t%np(k) - 1)
+    end do
+    !$omp end parallel do
+  end subroutine rp_make
+
   !> Moments C_p of R^{K L k}_{T_s} for multipoles L <= lmaxq.  b: oscillator length (fm).
   subroutine rhoq_moments(tw, twoJ, ps, b, lmaxq, rq)
     type(tower), intent(in) :: tw
@@ -108,6 +145,10 @@ contains
     integer, allocatable :: idx(:, :, :, :, :, :), npx(:)
     real(dp), allocatable :: pr(:, :)
     real(dp) :: d(0:64), ry, c1, c2, f
+    type(rptab) :: rpt
+    integer :: gmax, stamp, npool, ie, ir, lastk, nu, js0, js1, nul, ncx, dap, iu
+    integer, allocatable :: kst(:, :, :), k0(:, :, :), kn(:, :, :), pL(:), pkk(:), pK(:), uid(:), slot(:), ulist(:)
+    real(dp), allocatable :: pf(:), x(:, :, :, :)
     na = ps%n; ms = tw%amax - na; nch = tw%lev(na)%nch
     rq%n = na; rq%A = tw%amax; rq%twoJ = twoJ
     rq%scale = b * sqrt(real(tw%amax - na, dp) / (real(na, dp) * tw%amax))
@@ -194,8 +235,16 @@ contains
       end if
     end block
     t1 = omp_get_wtime()
-    ! pass 2 (parallel): every row range (channel, quanta of a') is written by the sectors with these labels only
-    allocate (g0(ps%ns), g1(ps%ns), perm(ps%ns), rkey(ps%ns))
+    ! pass 2 (parallel): every row range (channel, quanta of a') is written by the sectors with these labels only.
+    ! The factor of a pair of sectors is c1(G', G, J_s, k) c2(J_a', J_a, K, l_r', l_r, L, G', G, k) ry(l_r', L, l_r) d_p.
+    ! Only c1 depends on the spectators, so the sum over them is taken first: for one outgoing label
+    ! u' = (n_r', l_r', G', a') and every incoming label u = (n_r, l_r, G, a),
+    !   X_k,T_s(u', u) = sum over the spectator blocks (J_s, T_s, N_s) holding both of c1 Phi(u', s) Phi(u, s)^T,
+    ! and the moments follow from X with c2 ry d_p, once for every (u', u) and not for every spectator block.
+    ! c2 ry does not depend on n_r', n_r or the quanta of a: the outgoing labels of one row range are taken in the
+    ! order of (l_r', G', n_r'), and the list of (L, k, K, c2 ry) is made once for every (l_r, G, J_a) while (l_r', G')
+    ! stays the same (stamp).  The radial polynomials d_p come from a table made once (rp_make).
+    allocate (g0(ps%ns), g1(ps%ns), perm(ps%ns), rkey(ps%ns), uid(ps%ns))
     i0 = 1
     do while (i0 <= ps%ns)
       i1 = i0
@@ -206,8 +255,27 @@ contains
       g0(i0:i1) = i0; g1(i0:i1) = i1
       i0 = i1 + 1
     end do
+    ! labels u = (n_r, l_r, G, channel, quanta of a) without the spectators: uid(sector), numbered in sorted order
     do s1 = 1, ps%ns
-      rkey(s1) = int(ps%lab(6, s1), i8) * 1000 + ps%lab(7, s1); perm(s1) = s1
+      rkey(s1) = (((int(ps%lab(3, s1), i8) * 64 + ps%lab(4, s1)) * 512 + ps%lab(5, s1)) * 4096 + ps%lab(6, s1)) * 64 &
+                 + ps%lab(7, s1)
+      perm(s1) = s1
+    end do
+    call sort_perm(rkey, perm)
+    nu = 0
+    do js = 1, ps%ns
+      if (js == 1) then
+        nu = 1
+      else if (rkey(perm(js)) /= rkey(perm(js - 1))) then
+        nu = nu + 1
+      end if
+      uid(perm(js)) = nu
+    end do
+    ! outgoing sectors ordered by (channel, quanta of a', l_r', G', n_r', label): row ranges, then labels u'
+    do s1 = 1, ps%ns
+      rkey(s1) = (((int(ps%lab(6, s1), i8) * 64 + ps%lab(7, s1)) * 64 + ps%lab(4, s1)) * 512 + ps%lab(5, s1)) * 64 &
+                 + ps%lab(3, s1)
+      perm(s1) = s1
     end do
     call sort_perm(rkey, perm)
     nseg = 0
@@ -215,54 +283,117 @@ contains
     do s1 = 1, ps%ns
       if (s1 == 1) then
         nseg = 1; seg(1) = 1
-      else if (rkey(perm(s1)) /= rkey(perm(s1 - 1))) then
+      else if (rkey(perm(s1)) / (64 * 512 * 64) /= rkey(perm(s1 - 1)) / (64 * 512 * 64)) then
         nseg = nseg + 1; seg(nseg) = s1
       end if
     end do
     seg(nseg + 1) = ps%ns + 1
-    !$omp parallel do schedule(dynamic, 1) private(iseg, js, s1, s2, i0, i1, twoJs, its, nrp, lrp, twoGp, cap, twoJap, ob, nr, lr, &
-    !$omp   twoG, ca, twoJa, ok, pr, L, ry, d, np, kk, c1, K, c2, ib, f, ip)
+    call rp_make(tw%ntot, min(lmaxq, 2 * tw%ntot), rpt)
+    gmax = maxval(ps%lab(5, :))
+    !$omp parallel private(iseg, js, js0, js1, s1, s2, i0, i1, twoJs, its, nrp, lrp, twoGp, cap, twoJap, ob, nr, lr, twoG, ca, &
+    !$omp   twoJa, ok, pr, L, ry, np, kk, c1, K, c2, ib, f, ip, kst, k0, kn, pL, pkk, pK, pf, stamp, npool, ie, ir, lastk, &
+    !$omp   slot, ulist, nul, ncx, x, dap, iu)
+    allocate (kst(0:tw%ntot, 0:gmax, 0:kmax), k0(0:tw%ntot, 0:gmax, 0:kmax), kn(0:tw%ntot, 0:gmax, 0:kmax))
+    allocate (pL(1024), pkk(1024), pK(1024), pf(1024), slot(nu), ulist(nu))
+    kst = 0; stamp = 0; npool = 0; lastk = -1; slot = 0
+    !$omp do schedule(dynamic, 1)
     do iseg = 1, nseg
-      do js = seg(iseg), seg(iseg + 1) - 1
-        s1 = perm(js); i0 = g0(s1); i1 = g1(s1)
-        twoJs = tw%lev(ms)%c(ps%lab(1, i0))%twoJ; its = tw%lev(ms)%c(ps%lab(1, i0))%twoT
+      js0 = seg(iseg)
+      do while (js0 < seg(iseg + 1))
+        ! the outgoing sectors js0 .. js1 have the same label u' (and differ in the spectator block)
+        s1 = perm(js0); js1 = js0
+        do while (js1 + 1 < seg(iseg + 1))
+          if (uid(perm(js1 + 1)) /= uid(s1)) exit
+          js1 = js1 + 1
+        end do
         nrp = ps%lab(3, s1); lrp = ps%lab(4, s1); twoGp = ps%lab(5, s1); cap = ps%lab(6, s1)
-        twoJap = tw%lev(na)%c(cap)%twoJ; ob = tw%lev(na)%c(cap)%off(ps%lab(7, s1))
-        do s2 = i0, i1
-          nr = ps%lab(3, s2); lr = ps%lab(4, s2); twoG = ps%lab(5, s2); ca = ps%lab(6, s2)
-          twoJa = tw%lev(na)%c(ca)%twoJ; ok = tw%lev(na)%c(ca)%off(ps%lab(7, s2))
-          if (allocated(pr)) deallocate (pr)
-          allocate (pr(size(ps%s(s1)%m, 1), size(ps%s(s2)%m, 1)))
-          pr = matmul(ps%s(s1)%m, transpose(ps%s(s2)%m))
-          ! coupling order [J_s, (J_a l_r) G]
-          pr = pr * phase((2 * lrp + twoJap - twoGp) / 2 + (2 * lr + twoJa - twoG) / 2)
-          do L = abs(lrp - lr), min(lrp + lr, lmaxq), 2
-            ry = redy3(lrp, L, lr) * phase((lr - lrp - L) / 2)
-            if (ry == 0.0_dp) cycle
-            call radpoly(nrp, lrp, nr, lr, L, d, np)
+        twoJap = tw%lev(na)%c(cap)%twoJ; ob = tw%lev(na)%c(cap)%off(ps%lab(7, s1)); dap = size(ps%s(s1)%m, 1)
+        if (js0 == seg(iseg) .or. lrp * 512 + twoGp /= lastk) then
+          stamp = stamp + 1; npool = 0; lastk = lrp * 512 + twoGp
+        end if
+        ! columns of X: the incoming labels of all spectator blocks of u'
+        nul = 0; ncx = 0
+        do js = js0, js1
+          s1 = perm(js)
+          do s2 = g0(s1), g1(s1)
+            iu = uid(s2)
+            if (slot(iu) /= 0) cycle
+            nul = nul + 1; ulist(nul) = s2; slot(iu) = ncx + 1; ncx = ncx + size(ps%s(s2)%m, 1)
+          end do
+        end do
+        allocate (x(dap, ncx, 0:twoJ, 0:ntsmax)); x = 0.0_dp
+        do js = js0, js1
+          s1 = perm(js)
+          twoJs = tw%lev(ms)%c(ps%lab(1, s1))%twoJ; its = tw%lev(ms)%c(ps%lab(1, s1))%twoT
+          do s2 = g0(s1), g1(s1)
+            twoG = ps%lab(5, s2); twoJa = tw%lev(na)%c(ps%lab(6, s2))%twoJ; lr = ps%lab(4, s2)
+            if (.not. tri(2 * lr, twoJa, twoG)) cycle
+            if (allocated(pr)) deallocate (pr)
+            allocate (pr(dap, size(ps%s(s2)%m, 1)))
+            pr = matmul(ps%s(s1)%m, transpose(ps%s(s2)%m))
+            iu = slot(uid(s2))
             do kk = 0, twoJ
               if (.not. tri(twoGp, twoG, 2 * kk)) cycle
               c1 = phase((twoJs + twoG + twoJ + 2 * kk) / 2) * (twoJ + 1) * sixj(twoGp, twoJ, twoJs, twoJ, twoG, 2 * kk) &
                    * sqrt(real((twoGp + 1) * (2 * kk + 1) * (twoG + 1), dp))
               if (c1 == 0.0_dp) cycle
-              do K = abs(twoJap - twoJa) / 2, (twoJap + twoJa) / 2
-                if (.not. tri(2 * K, 2 * L, 2 * kk)) cycle
-                c2 = ninej(twoJap, twoJa, 2 * K, 2 * lrp, 2 * lr, 2 * L, twoGp, twoG, 2 * kk) * sqrt(2.0_dp * K + 1.0_dp)
-                if (c2 == 0.0_dp) cycle
-                ib = idx(cap, ca, K, L, kk, its)
-                f = c1 * c2 * ry
-                do ip = 0, np - 1
-                  if (d(ip) == 0.0_dp) cycle
-                  rq%b(ib)%c(ob + 1:ob + size(pr, 1), ok + 1:ok + size(pr, 2), ip) = &
-                    rq%b(ib)%c(ob + 1:ob + size(pr, 1), ok + 1:ok + size(pr, 2), ip) + (f * d(ip)) * pr
+              x(:, iu:iu + size(pr, 2) - 1, kk, its) = x(:, iu:iu + size(pr, 2) - 1, kk, its) + c1 * pr
+            end do
+          end do
+        end do
+        ! moments from X
+        do iu = 1, nul
+          s2 = ulist(iu)
+          nr = ps%lab(3, s2); lr = ps%lab(4, s2); twoG = ps%lab(5, s2); ca = ps%lab(6, s2)
+          twoJa = tw%lev(na)%c(ca)%twoJ; ok = tw%lev(na)%c(ca)%off(ps%lab(7, s2))
+          if (kst(lr, twoG, twoJa) /= stamp) then
+            kst(lr, twoG, twoJa) = stamp; k0(lr, twoG, twoJa) = npool
+            do L = abs(lrp - lr), min(lrp + lr, lmaxq), 2
+              ry = redy3(lrp, L, lr) * phase((lr - lrp - L) / 2)
+              if (ry == 0.0_dp) cycle
+              do kk = 0, twoJ
+                if (.not. tri(twoGp, twoG, 2 * kk)) cycle
+                do K = abs(twoJap - twoJa) / 2, (twoJap + twoJa) / 2
+                  if (.not. tri(2 * K, 2 * L, 2 * kk)) cycle
+                  c2 = ninej(twoJap, twoJa, 2 * K, 2 * lrp, 2 * lr, 2 * L, twoGp, twoG, 2 * kk) * sqrt(2.0_dp * K + 1.0_dp)
+                  if (c2 == 0.0_dp) cycle
+                  npool = npool + 1
+                  if (npool > size(pf)) then
+                    pL = [pL, pL]; pkk = [pkk, pkk]; pK = [pK, pK]; pf = [pf, pf]
+                  end if
+                  ! with the phase of the coupling order [J_s, (J_a l_r) G]
+                  pL(npool) = L; pkk(npool) = kk; pK(npool) = K
+                  pf(npool) = c2 * ry * phase((2 * lrp + twoJap - twoGp) / 2 + (2 * lr + twoJa - twoG) / 2)
                 end do
+              end do
+            end do
+            kn(lr, twoG, twoJa) = npool - k0(lr, twoG, twoJa)
+          end if
+          i0 = slot(uid(s2)); i1 = i0 + size(ps%s(s2)%m, 1) - 1
+          do ie = k0(lr, twoG, twoJa) + 1, k0(lr, twoG, twoJa) + kn(lr, twoG, twoJa)
+            L = pL(ie); kk = pkk(ie); ir = rpt%idx(nrp, lrp, nr, lr, L); np = rpt%np(ir)
+            do its = 0, ntsmax
+              if (.not. any(x(:, i0:i1, kk, its) /= 0.0_dp)) cycle
+              ib = idx(cap, ca, pK(ie), L, kk, its)
+              do ip = 0, np - 1
+                if (rpt%d(ip, ir) == 0.0_dp) cycle
+                f = pf(ie) * rpt%d(ip, ir)
+                rq%b(ib)%c(ob + 1:ob + dap, ok + 1:ok + i1 - i0 + 1, ip) = &
+                  rq%b(ib)%c(ob + 1:ob + dap, ok + 1:ok + i1 - i0 + 1, ip) + f * x(:, i0:i1, kk, its)
               end do
             end do
           end do
         end do
+        do iu = 1, nul
+          slot(uid(ulist(iu))) = 0
+        end do
+        deallocate (x)
+        js0 = js1 + 1
       end do
     end do
-    !$omp end parallel do
+    !$omp end do
+    deallocate (kst, k0, kn, pL, pkk, pK, pf, slot, ulist)
+    !$omp end parallel
     t2 = omp_get_wtime()
     nel = 0
     do ib = 1, rq%nb

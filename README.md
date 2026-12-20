@@ -68,17 +68,20 @@ Before the first ⁴He or ⁶Li calculation on a computer the forces are evolved
 hour with 10 threads (NN potential 12 min, three-nucleon force 19 min). It is done once for a potential and ħω; the
 files are kept in `hobasis/output/` and `directphi/output/` and are used for both nuclei and every N_max.
 
-The calculation itself then takes the following times and memory (10 to 16 threads). `Ntotmax` = N_max + 2 is
-the number in the name of the density file.
+The calculation itself then takes the following times and memory (16 threads, measured on 20 Dec 2026).
+`Ntotmax` = N_max + 2 is the number in the name of the density file.
 
 | N_max (`Ntotmax`) | Φ₃ | Φ₂, Φ₁, moments of ρ₁(q), ρ₂(q) | moments of ρ₃(q) | density file, one angle | disk space during the run | total time without the SRG evolution |
 |---|---|---|---|---|---|---|
-| 6 (08) | 2 s, 0.5 GB | 2 s | 5 s | 40 s, 1.2 GB | 0.8 GB | 50 s |
-| 8 (10) | 20 s, 1.8 GB | 6 s | 26 s | 50 s, 2.0 GB | 5.8 GB | 1.7 min |
-| 10 (12) | 160 s, 5.8 GB | 25 s, 4.6 GB | 118 s, 2.9 GB | 67 s, 2.5 GB | 34 GB | 6.5 min |
+| 6 (08) | 1 s, 0.1 GB | 1 s, 0.1 GB | 3 s, 0.1 GB | 11 s, 0.6 GB | 0.1 GB | 15 s |
+| 8 (10) | 3 s, 0.2 GB | 2 s, 0.4 GB | 12 s, 0.2 GB | 15 s, 0.7 GB | 0.6 GB | 31 s |
+| 10 (12) | 11 s, 0.9 GB | 5 s, 1.4 GB | 104 s, 0.6 GB | 20 s, 0.9 GB | 2.6 GB | 2.3 min |
+| 12 (14) | 39 s, 3.1 GB | 12 s, 3.7 GB | 19 min, 1.8 GB | 28 s, 1.7 GB | 11 GB | 20 min |
 
-The total is the time from nothing to the first density file. At N_max = 10 it includes 22 s for the natural
-states of ρ₃, which are made once. Φ₃, Φ₂, Φ₁ and the moments are also made once for an N_max, so a further angle
+The total is the time from nothing to the first density file. The moments of ρ₃(q) are those between the natural
+states of ρ₃, which is all a density file needs (`--rho3` writes them for all states: 0.7, 5, 29, 131 GB). At
+N_max = 10 the density file includes 2 s for the natural states with the SRG transformation undone, which are made
+once. Φ₃, Φ₂, Φ₁ and the moments are also made once for an N_max, so a further angle
 or energy needs only the density file. The
 downloaded ⁶Li file of the same energy and angle has to be in `DENSITIES_ROOT/densities-6Li/2Ndensities/60MeV/`.
 For the command above the output is
@@ -122,12 +125,12 @@ The lowest configuration of ⁴He has no oscillator quanta, so `Ntotmax` = N_max
 
 | N_max (`Ntotmax`) | Φ₃ | Φ₂, Φ₁, moments of ρ₁(q), ρ₂(q) | moments of ρ₃(q) | density file, one angle | disk space during the run | total time without the SRG evolution |
 |---|---|---|---|---|---|---|
-| 10 (10) | 0.3 s, 0.1 GB | 0.5 s | 1 s | 11 s, 1.8 GB | 0.5 GB | 13 s |
-| 12 (12) | 0.6 s, 0.1 GB | 1 s | 4 s | 13 s, 1.8 GB | 2.5 GB | 19 s |
-| 14 (14) | 1.2 s, 0.2 GB | 3 s | 17 s, 1.2 GB | 17 s, 1.8 GB | 11.2 GB | 38 s |
+| 10 (10) | 0.3 s, 0.1 GB | 1 s | 1 s | 11 s, 1.8 GB | 0.02 GB | 13 s |
+| 12 (12) | 1 s, 0.1 GB | 1 s | 1 s | 14 s, 1.8 GB | 0.03 GB | 17 s |
+| 14 (14) | 3 s, 0.2 GB | 3 s | 3 s | 10 s, 1.8 GB | 0.07 GB | 19 s |
 
-Φ₃ of ⁴He alone is cheap up to N_max = 20 (17 s and 2.4 GB; Φ₂ and Φ₁ 47 s). What limits a density file is the disk space for the
-moments of ρ₃(q), which grows by a factor 4 to 5 for every step of N_max (about 50 GB at N_max = 16).
+Φ₃ of ⁴He alone is cheap up to N_max = 20 (17 s and 2.4 GB; Φ₂ and Φ₁ 47 s). Before 20 Dec 2026 the disk space for the
+moments of ρ₃(q) limited a density file (11 GB at N_max = 14); between the natural states they take 0.07 GB there.
 
 ## Usage
 

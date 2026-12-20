@@ -17,6 +17,8 @@
 !> the tower; with MODE = nat it is written between the same states, OUT_rho3q.bin (layout of INTERFACE.md):
 !>   C_p(i', i) = v_i'^T C_p v_i.  At every q the density lies in the space of the natural states of q = 0
 !>   (rho(q) = sum_beta Phi_beta' <beta'|exp(i q.R)|beta> Phi_beta^T); printed: the largest part outside.
+!> RHOQ may instead be OUT_natvec.bin of phi3_dens (natq = .true.): the natural states are then taken from it, so that
+!> they are those between which phi3_dens has written OUT_nat_rho3q.bin, and no density at q is read or written.
 program rho3_export
   use kinds, only: int32, int64, dp
   use fastla, only: mm, mmt, tmm, symeig
@@ -31,7 +33,8 @@ program rho3_export
   type cdat
     integer :: twoJ = 0, par = 0, twoT = 0, d = 0, nst = 0, dj = 0, nfull = 0, isrg = 0, newidx = 0
     logical :: used = .false.
-    real(dp), allocatable :: v(:, :), occ(:), c(:, :)
+    real(dp), allocatable :: v(:, :), occ(:), c(:, :), vf(:, :), occf(:)
+    integer :: nvf = 0
     integer, allocatable :: lab(:, :)
   end type cdat
   character(500) :: frho, pre(2), fout, mode, arg, cfpdir, fn, frq
@@ -44,7 +47,9 @@ program rho3_export
   integer(int32), allocatable :: slab(:)
   real(dp), allocatable :: r(:, :), w(:), uu(:, :), tmp(:, :), skip(:), g(:, :)
   integer :: u, nchan, nblk, ic, ib, i, k, ntot, nm, nused, nstat, twoT, lmax
-  logical :: nat, ex
+  logical :: nat, ex, vfile
+  integer(int32) :: vh(3), v3(3)
+  integer :: uv
   integer(int64) :: c0, c1, rate
   call get_command_argument(1, frho); call get_command_argument(2, pre(1)); call get_command_argument(3, pre(2))
   call get_command_argument(4, fout)
@@ -112,6 +117,30 @@ program rho3_export
     end do
     if (.not. nat) write (*, '(a)') ' the density is not the same for all MT_a: full matrices are written'
   end if
+  ! ---- natural states from phi3_dens?
+  vfile = .false.
+  if (trim(frq) /= 'none') then
+    open (newunit=uv, file=trim(frq), access='stream', form='unformatted', status='old', action='read')
+    read (uv) vh(1)
+    vfile = vh(1) == 27185
+    if (vfile) then
+      if (.not. nat) error stop 'rho3_export: natural states from a file need MODE = nat and a density diagonal in the channels'
+      read (uv, pos=1) vh; read (uv) x
+      if (vh(2) /= nchan) error stop 'rho3_export: channels of the file of the natural states differ'
+      write (*, '(a,a,a,es9.2,a)') ' natural states from ', trim(frq), ' (weight cut', x, ')'
+      do ic = 1, nchan
+        read (uv) v3
+        if (v3(1) /= cd(ic)%d) error stop 'rho3_export: dimension of a channel of the natural states differs'
+        if ((v3(3) > 0) .neqv. cd(ic)%used) error stop 'rho3_export: channels of the natural states differ'
+        cd(ic)%nvf = v3(2)
+        allocate (cd(ic)%vf(v3(1), v3(2)), cd(ic)%occf(v3(2)))
+        if (v3(2) > 0) read (uv) cd(ic)%occf, cd(ic)%vf
+      end do
+      close (uv)
+    else
+      close (uv)
+    end if
+  end if
   ! ---- states
   tr = 0.0_dp; trk = 0.0_dp; nused = 0; nstat = 0; lambda = 0.0_dp; dev = 0.0_dp; devn = 0.0_dp
   do twoT = 1, 3, 2
@@ -120,7 +149,17 @@ program rho3_export
         if (.not. c%used .or. c%twoT /= twoT) cycle
         nused = nused + 1; c%newidx = nused
         ! transformation of the states: v(d, nst), weights occ
-        if (nat) then
+        if (nat .and. vfile) then
+          allocate (r(c%d, c%d), w(c%d)); r = 0.0_dp
+          do ib = 1, nblk
+            if (bl(ib)%cb == ic) r = r + bl(ib)%m
+          end do
+          tr = tr + sum([(r(i, i), i = 1, c%d)])
+          deallocate (r, w)
+          c%nst = c%nvf; allocate (c%v(c%d, c%nst), c%occ(c%nst))
+          c%v = c%vf; c%occ = c%occf
+          trk = trk + sum(c%occ)
+        else if (nat) then
           allocate (r(c%d, c%d), w(c%d)); r = 0.0_dp
           do ib = 1, nblk
             if (bl(ib)%cb == ic) r = r + bl(ib)%m
@@ -255,7 +294,7 @@ program rho3_export
   call system_clock(c1)
   write (*, '(a,a,a,a,a,f8.1,a)') ' wrote ', trim(fout) // '_states.bin', ', ', trim(fout) // '_rho3.bin', ' (', &
     real(c1 - c0, dp) / rate, ' s)'
-  if (trim(frq) /= 'none') then
+  if (trim(frq) /= 'none' .and. .not. vfile) then
     if (.not. nat) error stop 'rho3_export: the density at q is written between natural states only (MODE = nat)'
     call export_q()
   end if

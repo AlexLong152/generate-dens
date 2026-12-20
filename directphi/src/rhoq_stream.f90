@@ -10,7 +10,14 @@ module rhoq_stream
   use rhoq, only: radpoly
   implicit none
   private
-  public :: rhoq_to_file
+  public :: rhoq_to_file, natvec
+
+  !> Natural states of one channel of rho_3 (columns of v, in the basis of the tower) and the number of the channel
+  !> in the files of the natural states (0: channel not written).
+  type natvec
+    real(dp), allocatable :: v(:, :)
+    integer :: newidx = 0
+  end type natvec
 
   type blk3
     integer :: ca = 0, K = 0, L = 0, kk = 0, its = 0, np = 0
@@ -21,7 +28,11 @@ contains
   !> fn: file; b: oscillator length; lmaxq: largest multipole.  ffq(:): momentum transfers at which the scalar form
   !> factor <exp(i q.(R_a - R))> is returned in ff(:) (from the traces of the blocks K = L = k = 0, as rhoq_ff).
   !> gbmax: largest memory of the blocks of one outgoing channel, in GB;  gbfile: size of the moments written.
-  subroutine rhoq_to_file(fn, tw, twoJ, par, twoT, twoMT, ps, b, lmaxq, omega, e0, ffq, ff, gbmax, gbfile, nbw)
+  !> nat (optional, one per channel): the moments are formed and written between the natural states v of every channel
+  !> (layout of OUT_rho3q.bin of rho3_export, INTERFACE.md): the sectors of Phi are first projected,
+  !> v^T Phi(a | s), so the blocks have the dimensions of the natural states.  Exact: rho(q) lies in the space of the
+  !> natural states of q = 0 (rho3_export), C(i', i) = v_i'^T C v_i is the same number.
+  subroutine rhoq_to_file(fn, tw, twoJ, par, twoT, twoMT, ps, b, lmaxq, omega, e0, ffq, ff, gbmax, gbfile, nbw, nat)
     character(*), intent(in) :: fn
     type(tower), intent(in) :: tw
     integer, intent(in) :: twoJ, par, twoT, twoMT, lmaxq
@@ -29,6 +40,7 @@ contains
     real(dp), intent(in) :: b, omega, e0, ffq(:)
     real(dp), intent(out) :: ff(:), gbmax, gbfile
     integer, intent(out) :: nbw
+    type(natvec), intent(in), optional :: nat(:)
     integer, allocatable :: npx(:, :, :, :, :, :), lidx(:, :, :, :, :), g0(:), g1(:), grp(:), gptr(:, :), gsec(:), s1l(:)
     type(blk3), allocatable :: bl(:)
     real(dp), allocatable :: pr(:, :), trp(:)
@@ -36,8 +48,42 @@ contains
     integer :: na, ms, nch, kmax, ntsmax, cap, ca, K, L, kk, its, np, i0, i1, s1, s2, ng, ig, nl, il, js, ib, nbl, ip, u, iq
     integer :: nrp, lrp, twoGp, twoJap, ob, nr, lr, twoG, twoJa, ok, twoJs, i
     integer(i8) :: nel, nelcap
+    integer, allocatable :: dimc(:)
+    type sec
+      real(dp), allocatable :: m(:, :)
+    end type sec
+    type(sec), allocatable :: am(:)
+    integer :: nused, ks
+    logical :: isnat
     na = ps%n; ms = tw%amax - na; nch = tw%lev(na)%nch
     scale = b * sqrt(real(tw%amax - na, dp) / (real(na, dp) * tw%amax))
+    ! amplitudes of the sectors: as they are, or projected on the natural states of their channel
+    isnat = present(nat)
+    allocate (dimc(tw%lev(na)%nch), am(ps%ns))
+    do ca = 1, tw%lev(na)%nch
+      dimc(ca) = tw%lev(na)%c(ca)%d
+      if (isnat) dimc(ca) = size(nat(ca)%v, 2)
+    end do
+    ! The projected sectors of one channel with the same spectator state (cs, N_s, n_r, l_r, G) and different N_a
+    ! are added into the first of them (the natural states mix N_a); the others are left empty and skipped.
+    do ks = 1, ps%ns
+      if (isnat) then
+        ca = ps%lab(6, ks); ob = tw%lev(na)%c(ca)%off(ps%lab(7, ks))
+        am(ks)%m = matmul(transpose(nat(ca)%v(ob + 1:ob + size(ps%s(ks)%m, 1), :)), ps%s(ks)%m)
+        i = ks - 1
+        do while (i >= 1)
+          if (any(ps%lab(1:2, i) /= ps%lab(1:2, ks))) exit
+          if (all(ps%lab(3:6, i) == ps%lab(3:6, ks)) .and. size(am(i)%m, 1) > 0) then
+            am(i)%m = am(i)%m + am(ks)%m
+            deallocate (am(ks)%m); allocate (am(ks)%m(0, size(ps%s(ks)%m, 2)))
+            exit
+          end if
+          i = i - 1
+        end do
+      else
+        am(ks)%m = ps%s(ks)%m
+      end if
+    end do
     kmax = 0
     do ca = 1, nch
       kmax = max(kmax, tw%lev(na)%c(ca)%twoJ)
@@ -108,16 +154,30 @@ contains
     end do
     ! ---- file
     open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
-    write (u) int([27183, 1, tw%amax, na, twoJ, par, twoT, twoMT, tw%ntot, nch, 0], int32)
-    write (u) omega, b, scale, e0
-    do ca = 1, nch
-      write (u) int([tw%lev(na)%c(ca)%twoJ, tw%lev(na)%c(ca)%par, tw%lev(na)%c(ca)%twoT, tw%lev(na)%c(ca)%d], int32)
-    end do
+    if (isnat) then
+      ! channels in the order of the files of the natural states (newidx), each with its number of states
+      nused = count(nat%newidx > 0)
+      write (u) int([27184, 1, tw%amax, na, twoJ, par, twoT, twoMT, tw%ntot, nused, 0], int32)
+      write (u) omega, b, scale, e0
+      do ks = 1, nused
+        do ca = 1, nch
+          if (nat(ca)%newidx == ks) write (u) int([tw%lev(na)%c(ca)%twoJ, tw%lev(na)%c(ca)%par, tw%lev(na)%c(ca)%twoT, &
+                                                   dimc(ca)], int32)
+        end do
+      end do
+    else
+      write (u) int([27183, 1, tw%amax, na, twoJ, par, twoT, twoMT, tw%ntot, nch, 0], int32)
+      write (u) omega, b, scale, e0
+      do ca = 1, nch
+        write (u) int([tw%lev(na)%c(ca)%twoJ, tw%lev(na)%c(ca)%par, tw%lev(na)%c(ca)%twoT, tw%lev(na)%c(ca)%d], int32)
+      end do
+    end if
     allocate (lidx(nch, 0:kmax, 0:lmaxq, 0:twoJ, 0:ntsmax), s1l(ps%ns), trp(0:tw%ntot + 2))
     trp = 0.0_dp; nbw = 0; nel = 0; gbmax = 0.0_dp
     ! ---- pass 2, one outgoing channel after the other
     do cap = 1, nch
       twoJap = tw%lev(na)%c(cap)%twoJ
+      if (dimc(cap) == 0) cycle
       lidx = 0; nbl = 0; nelcap = 0
       do ca = 1, nch; do K = 0, kmax; do L = 0, lmaxq; do kk = 0, twoJ; do its = 0, ntsmax
         if (npx(cap, ca, K, L, kk, its) > 0) then
@@ -130,7 +190,7 @@ contains
         ib = lidx(ca, K, L, kk, its)
         if (ib == 0) cycle
         bl(ib)%ca = ca; bl(ib)%K = K; bl(ib)%L = L; bl(ib)%kk = kk; bl(ib)%its = its; bl(ib)%np = npx(cap, ca, K, L, kk, its)
-        allocate (bl(ib)%c(tw%lev(na)%c(cap)%d, tw%lev(na)%c(ca)%d, 0:bl(ib)%np - 1))
+        allocate (bl(ib)%c(dimc(cap), dimc(ca), 0:bl(ib)%np - 1))
         nelcap = nelcap + size(bl(ib)%c, kind=i8)
       end do; end do; end do; end do; end do
       gbmax = max(gbmax, nelcap * 8.0e-9_dp)
@@ -152,17 +212,21 @@ contains
         twoJa = tw%lev(na)%c(ca)%twoJ
         do il = 1, nl
           s1 = s1l(il); ig = grp(s1)
+          if (size(am(s1)%m, 1) == 0) cycle
           if (gptr(ca + 1, ig) == gptr(ca, ig)) cycle
           twoJs = tw%lev(ms)%c(ps%lab(1, s1))%twoJ; its = tw%lev(ms)%c(ps%lab(1, s1))%twoT
           nrp = ps%lab(3, s1); lrp = ps%lab(4, s1); twoGp = ps%lab(5, s1)
           ob = tw%lev(na)%c(cap)%off(ps%lab(7, s1))
+          if (isnat) ob = 0
           do js = gptr(ca, ig) + 1, gptr(ca + 1, ig)
             s2 = gsec(js)
+            if (size(am(s2)%m, 1) == 0) cycle
             nr = ps%lab(3, s2); lr = ps%lab(4, s2); twoG = ps%lab(5, s2)
             ok = tw%lev(na)%c(ca)%off(ps%lab(7, s2))
+            if (isnat) ok = 0
             if (allocated(pr)) deallocate (pr)
-            allocate (pr(size(ps%s(s1)%m, 1), size(ps%s(s2)%m, 1)))
-            pr = matmul(ps%s(s1)%m, transpose(ps%s(s2)%m))
+            allocate (pr(size(am(s1)%m, 1), size(am(s2)%m, 1)))
+            pr = matmul(am(s1)%m, transpose(am(s2)%m))
             ! coupling order [J_s, (J_a l_r) G]
             pr = pr * phase((2 * lrp + twoJap - twoGp) / 2 + (2 * lr + twoJa - twoG) / 2)
             do L = abs(lrp - lr), min(lrp + lr, lmaxq), 2
@@ -202,7 +266,12 @@ contains
         if (np == 1) then
           if (.not. any(bl(ib)%c(:, :, 0) /= 0.0_dp)) cycle
         end if
-        write (u) int([cap, bl(ib)%ca, bl(ib)%K, bl(ib)%L, bl(ib)%kk, bl(ib)%its, np], int32)
+        if (isnat) then
+          if (dimc(cap) == 0 .or. dimc(bl(ib)%ca) == 0) cycle
+          write (u) int([nat(cap)%newidx, nat(bl(ib)%ca)%newidx, bl(ib)%K, bl(ib)%L, bl(ib)%kk, bl(ib)%its, np], int32)
+        else
+          write (u) int([cap, bl(ib)%ca, bl(ib)%K, bl(ib)%L, bl(ib)%kk, bl(ib)%its, np], int32)
+        end if
         write (u) bl(ib)%c(:, :, 0:np - 1)
         nbw = nbw + 1; nel = nel + size(bl(ib)%c(:, :, 0:np - 1), kind=i8)
         if (bl(ib)%ca == cap .and. bl(ib)%K == 0 .and. bl(ib)%L == 0 .and. bl(ib)%kk == 0) then

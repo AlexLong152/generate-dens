@@ -25,8 +25,9 @@
 module step3
   use kinds, only: dp, i8
   use ho_lib, only: tri, phase
-  use jtower, only: jblock, tower, rotset, rot_make, w6, w9, hat, chan_dimn, bsel_right, piece, make_pieces, apply_a
-  use clusterop, only: dmat, opset
+  use jtower, only: jblock, tower, rotset, rot_make, w6, w9, hat, chan_dimn, bsel_right, piece, make_pieces, apply_a_ip, &
+                    brows, sp, bs_mm
+  use clusterop, only: dmat, topset, opblk_mm
   use phiamp, only: phiset, phi_alloc, phi_find
   use fastla, only: la_threads, scipy_dgemm_64
   use omp_lib, only: omp_get_max_threads
@@ -48,10 +49,12 @@ module step3
     integer :: nk = 0, nkp = 0
     integer, allocatable :: kin(:, :), kout(:, :)
     real(dp), allocatable :: km(:, :)
+    real(sp), allocatable :: ks(:, :)        !< km rounded to single precision (ctx_cache with csingle); km then not kept
   end type upiece
 
   type ucache
     integer :: np = 0
+    logical :: single = .false.               !< keep the coefficients in single precision (ks), set by ctx_cache
     type(upiece), allocatable :: p(:)
   end type ucache
 
@@ -70,6 +73,7 @@ module step3
     integer(i8), allocatable :: soff(:)             !< (sectors of W) offset of the sector in the vector
     integer(i8) :: dim = 0
     type(pieceset), allocatable :: pc(:)            !< (nb) product level: the antisymmetriser of every block
+    type(rotset) :: rs                              !< product level: rotation of the last two nucleons (pieces)
   end type rowspace
 
   type stepctx
@@ -81,6 +85,7 @@ module step3
     integer, allocatable :: frc(:), frn(:), acc(:), acn(:)   !< frames (s', N_s'), active blocks (a, N_a)
     integer :: nunit = 0
     integer, allocatable :: ufr(:), uac(:), uord(:)   !< units (frame, active block), order largest first
+    real(dp), allocatable :: ucost(:)                 !< estimate of the work of every unit
     logical :: cached = .false.
     type(ucache), allocatable :: uc(:)       !< (nunit) coefficients of the units (ctx_cache)
     type(rowspace) :: wr                     !< layout of W on the rows of level n + 1 (ctx_cache)
@@ -187,6 +192,7 @@ contains
       cx%nunit = nu
       allocate (cx%uord(nu))
       call order_desc(cost(1:nu), cx%uord)
+      cx%ucost = cost(1:nu)
     end block
   contains
 
@@ -311,15 +317,17 @@ contains
   end subroutine st_apply
 
   !> Coefficients of all units, kept in cx%uc; afterwards s_apply and st_apply use them.  mbytes: their size.
-  subroutine ctx_cache(tw, cx, mbytes, mpieces)
+  subroutine ctx_cache(tw, cx, mbytes, mpieces, csingle)
     type(tower), intent(in) :: tw
     type(stepctx), intent(inout) :: cx
     real(dp), intent(out) :: mbytes
     real(dp), intent(out), optional :: mpieces   !< product level n + 1: size of its antisymmetrisers in MB
+    logical, intent(in), optional :: csingle     !< keep the coefficients in single precision (ks in place of km)
     real(dp) :: dum(1)
     integer :: iu, j, ip
     integer(i8) :: nb
     allocate (cx%uc(cx%nunit))
+    if (present(csingle)) cx%uc(:)%single = csingle
     !$omp parallel do schedule(dynamic, 1) private(j)
     do iu = 1, cx%nunit
       j = cx%uord(iu)
@@ -330,8 +338,9 @@ contains
     nb = 0
     do j = 1, cx%nunit
       do ip = 1, cx%uc(j)%np
-        nb = nb + 8_i8 * size(cx%uc(j)%p(ip)%km, kind=i8) + 4_i8 * (size(cx%uc(j)%p(ip)%kin, kind=i8) &
-             + size(cx%uc(j)%p(ip)%kout, kind=i8))
+        if (allocated(cx%uc(j)%p(ip)%km)) nb = nb + 8_i8 * size(cx%uc(j)%p(ip)%km, kind=i8)
+        if (allocated(cx%uc(j)%p(ip)%ks)) nb = nb + 4_i8 * size(cx%uc(j)%p(ip)%ks, kind=i8)
+        nb = nb + 4_i8 * (size(cx%uc(j)%p(ip)%kin, kind=i8) + size(cx%uc(j)%p(ip)%kout, kind=i8))
       end do
     end do
     mbytes = nb / 1048576.0_dp
@@ -342,7 +351,12 @@ contains
       if (allocated(cx%wr%pc)) then
         do j = 1, cx%wr%nb
           do ip = 1, cx%wr%pc(j)%np
-            nb = nb + 8_i8 * size(cx%wr%pc(j)%p(ip)%r, kind=i8)
+            associate (p => cx%wr%pc(j)%p(ip))
+              if (allocated(p%r)) nb = nb + 8_i8 * size(p%r, kind=i8)
+              if (allocated(p%am_v)) nb = nb + 16_i8 * size(p%am_v, kind=i8) + 4_i8 * (size(p%pos, kind=i8) &
+                                               + size(p%aoff, kind=i8) + size(p%soff, kind=i8) + size(p%sp, kind=i8)) &
+                                               + 8_i8 * size(p%u, kind=i8)
+            end associate
           end do
         end do
       end if
@@ -357,7 +371,6 @@ contains
     integer, allocatable :: idx(:, :)
     integer(i8), allocatable :: cur(:)
     real(dp), allocatable :: work(:)
-    type(rotset) :: rs
     integer :: io, i, ib, n1, nb
     n1 = cx%w%ps%n
     allocate (idx(tw%lev(n1)%nch, 0:tw%ntot)); idx = 0
@@ -394,13 +407,14 @@ contains
       ! product level: the exchange of the last two nucleons of every block, for its antisymmetriser
       if (nb > 0) then
         if (tw%lev(n1)%c(wr%bc(1))%b(wr%bn(1))%ident) then
-          call rot_make(rs, atan2(sqrt(real(n1 * (n1 - 2), dp)), 1.0_dp), tw%ntot, .true.)
+          call rot_make(wr%rs, atan2(sqrt(real(n1 * (n1 - 2), dp)), 1.0_dp), tw%ntot, .true.)
           allocate (wr%pc(nb))
           !$omp parallel do private(ib, i) schedule(dynamic, 1)
           do ib = 1, nb
             i = wr%bord(ib)
             associate (c => tw%lev(n1)%c(wr%bc(i)))
-              call make_pieces(tw, n1, c%twoJ, c%twoT, wr%bn(i), c%b(wr%bn(i)), rs, wr%pc(i)%p, wr%pc(i)%np)
+              call make_pieces(tw, n1, c%twoJ, c%twoT, wr%bn(i), c%b(wr%bn(i)), wr%rs, wr%pc(i)%p, wr%pc(i)%np, &
+                               compact=1)
             end associate
           end do
           !$omp end parallel do
@@ -409,18 +423,17 @@ contains
     end associate
   end subroutine rows_make
 
-  !> xb <- A xb for the rows of one block of a product level (A: antisymmetriser of the block, apply_a of jtower)
-  subroutine block_anti(tw, n, nq, b, pc, nr, m, xb)
+  !> xb <- A xb for the rows of one block of a product level (A: antisymmetriser of the block, apply_a_ip of jtower,
+  !> in place; rs: rotation of its compact pieces)
+  subroutine block_anti(tw, n, nq, b, pc, rs, nr, m, xb)
     type(tower), intent(in) :: tw
     integer, intent(in) :: n, nq
     type(jblock), intent(in) :: b
     type(pieceset), intent(in) :: pc
+    type(rotset), intent(in) :: rs
     integer(i8), intent(in) :: nr, m
     real(dp), intent(inout) :: xb(nr, m)
-    real(dp), allocatable :: yb(:, :)
-    allocate (yb(nr, m))
-    call apply_a(tw, n, nq, b, pc%p, pc%np, xb, yb)
-    xb = yb
+    call apply_a_ip(tw, n, nq, b, pc%p, pc%np, xb, rs)
   end subroutine block_anti
 
   !> y = Q x = S^T S x on V, with the kept coefficients (ctx_cache).  The step is taken to the rows of level n + 1,
@@ -434,16 +447,32 @@ contains
     type(stepctx), intent(inout) :: cx
     real(dp), intent(in) :: x(:)
     real(dp), intent(out) :: y(:)
-    real(dp), allocatable :: xr(:), buf(:), t(:, :)
+    real(dp), allocatable :: xr(:), t(:, :), acost(:)
     real(dp) :: dum(1)
     integer :: iu, j, ib, i, nth, n1
+    integer, allocatable :: aoff(:), alist(:), aord(:), cur(:)
     integer(i8) :: nr, nc, m
     if (.not. cx%cached) error stop 'qrows_apply: needs the coefficients of the step (ctx_cache)'
+    ! units by active block, in the order of their cost; the blocks by the sum of these costs
+    allocate (aoff(cx%nact + 1), alist(cx%nunit), aord(cx%nact), cur(cx%nact), acost(cx%nact))
+    cur = 0; acost = 0.0_dp
+    do iu = 1, cx%nunit
+      j = cx%uord(iu); i = cx%uac(j); cur(i) = cur(i) + 1; acost(i) = acost(i) + cx%ucost(j)
+    end do
+    aoff(1) = 0
+    do i = 1, cx%nact
+      aoff(i + 1) = aoff(i) + cur(i)
+    end do
+    cur = 0
+    do iu = 1, cx%nunit
+      j = cx%uord(iu); i = cx%uac(j); cur(i) = cur(i) + 1; alist(aoff(i) + cur(i)) = j
+    end do
+    call order_desc(acost, aord)
     nth = omp_get_max_threads(); call la_threads(1)
     n1 = cx%w%ps%n
     call vs_unpack(cx%v, x)
     allocate (xr(cx%wr%dim))
-    !$omp parallel private(buf, iu, j, ib, i, nr, nc, m, t)
+    !$omp parallel private(iu, j, ib, i, nr, nc, m, t)
     !$omp do schedule(static)
     do ib = 1, cx%wr%nb
       xr(cx%wr%boff(ib) + 1:cx%wr%boff(ib + 1)) = 0.0_dp
@@ -463,34 +492,88 @@ contains
       associate (b => tw%lev(n1)%c(cx%wr%bc(i))%b(cx%wr%bn(i)))
         nr = b%nrow; nc = b%ncol; m = cx%wr%bcol(i)
         if (b%ident) then
-          call block_anti(tw, n1, cx%wr%bn(i), b, cx%wr%pc(i), nr, m, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)))
+          call block_anti(tw, n1, cx%wr%bn(i), b, cx%wr%pc(i), cx%wr%rs, nr, m, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)))
         else
           allocate (t(nc, m))
-          call scipy_dgemm_64('T', 'N', nc, m, nr, 1.0_dp, b%B, nr, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)), nr, 0.0_dp, t, nc)
-          call scipy_dgemm_64('N', 'N', nr, m, nc, 1.0_dp, b%B, nr, t, nc, 0.0_dp, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)), nr)
+          if (allocated(b%Bs)) then
+            ! single-precision table: t = B^T xb, xb = B t with the rows of B converted in chunks
+            call bs_mm(b, 'T', m, 1.0_dp, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)), nr, 0.0_dp, t, nc)
+            call bs_mm(b, 'N', m, 1.0_dp, t, nc, 0.0_dp, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)), nr)
+          else
+            call block_proj(b%B, nr, nc, m, t, xr(cx%wr%boff(i) + 1:cx%wr%boff(i + 1)))
+          end if
           deallocate (t)
         end if
       end associate
     end do
     !$omp end do
-    !$omp single
-    y = 0.0_dp
-    !$omp end single
-    allocate (buf(cx%v%dim)); buf = 0.0_dp
-    !$omp do schedule(dynamic, 1)
-    do iu = 1, cx%nunit
-      j = cx%uord(iu)
-      call unit_rows(tw, cx%uc(j), cx%wr, cx%frc(cx%ufr(j)), cx%frn(cx%ufr(j)), cx%acc(cx%uac(j)), cx%acn(cx%uac(j)), &
-                     cx%v%ps, .true., xr, buf, cx%v%off)
+    ! transposed step: the units of one active block (a, N_a) write to the sectors of V with that block only, so that
+    ! the active blocks run in parallel into y itself, without a copy of V for every thread
+    !$omp do schedule(static)
+    do ib = 1, cx%v%ps%ns
+      y(cx%v%off(ib) + 1:cx%v%off(ib + 1)) = 0.0_dp
     end do
     !$omp end do
-    !$omp critical (q_reduce)
-    y = y + buf
-    !$omp end critical (q_reduce)
-    deallocate (buf)
+    !$omp do schedule(dynamic, 1)
+    do ib = 1, cx%nact
+      i = aord(ib)
+      do iu = aoff(i) + 1, aoff(i + 1)
+        j = alist(iu)
+        call unit_rows(tw, cx%uc(j), cx%wr, cx%frc(cx%ufr(j)), cx%frn(cx%ufr(j)), cx%acc(cx%uac(j)), &
+                       cx%acn(cx%uac(j)), cx%v%ps, .true., xr, y, cx%v%off)
+      end do
+    end do
+    !$omp end do
     !$omp end parallel
     call la_threads(nth)
   end subroutine qrows_apply
+
+  !> xb <- B (B^T xb) for the rows of one block of level n + 1 (bm: its matrix B, nr x nc; xb: nr x m; t: nc x m work)
+  subroutine block_proj(bm, nr, nc, m, t, xb)
+    integer(i8), intent(in) :: nr, nc, m
+    real(dp), intent(in) :: bm(nr, nc)
+    real(dp), intent(out) :: t(nc, m)
+    real(dp), intent(inout) :: xb(nr, m)
+    call scipy_dgemm_64('T', 'N', nc, m, nr, 1.0_dp, bm, nr, xb, nr, 0.0_dp, t, nc)
+    call scipy_dgemm_64('N', 'N', nr, m, nc, 1.0_dp, bm, nr, t, nc, 0.0_dp, xb, nr)
+  end subroutine block_proj
+
+  !> B(g0+1 : g0+nr, :)^T y for the matrix B of the block b (kept in double or in single precision)
+  function bsel_left(b, g0, nr, y) result(x)
+    type(jblock), intent(in) :: b
+    integer, intent(in) :: g0, nr
+    real(dp), intent(in) :: y(:, :)
+    real(dp), allocatable :: x(:, :)
+    if (allocated(b%Bs)) then
+      x = matmul(transpose(brows(b, g0, nr)), y)
+    else
+      x = matmul(transpose(b%B(g0 + 1:g0 + nr, :)), y)
+    end if
+  end function bsel_left
+
+  !> B(g0+1 : g0+nr, :) m for the matrix B of the block b (kept in double or in single precision)
+  function bsel_rows(b, g0, nr, m) result(x)
+    type(jblock), intent(in) :: b
+    integer, intent(in) :: g0, nr
+    real(dp), intent(in) :: m(:, :)
+    real(dp), allocatable :: x(:, :)
+    if (allocated(b%Bs)) then
+      x = matmul(brows(b, g0, nr), m)
+    else
+      x = matmul(b%B(g0 + 1:g0 + nr, :), m)
+    end if
+  end function bsel_rows
+
+  !> Coefficient (kp, k) of a piece of the step, from km or from its single-precision copy ks
+  pure real(dp) function kmv(pc, kp, k)
+    type(upiece), intent(in) :: pc
+    integer, intent(in) :: kp, k
+    if (allocated(pc%km)) then
+      kmv = pc%km(kp, k)
+    else
+      kmv = real(pc%ks(kp, k), dp)
+    end if
+  end function kmv
 
   !> One unit with its stored coefficients between V and the rows of level n + 1 (layout wr, vector xr).
   !> adj = .false.: xr += (step of pin) on the rows of the unit;  adj = .true.: buf (V, layout boff) += transposed step
@@ -505,6 +588,7 @@ contains
     real(dp), intent(inout) :: xr(:), buf(:)
     integer(i8), intent(in) :: boff(:)
     integer :: na, ms, msp, ip, k, kp, is, da, dsp, g0, c
+    real(dp) :: cf
     integer(i8) :: o, nr
     real(dp), allocatable :: xx(:, :, :), yy(:, :)
     na = pin%n; ms = tw%amax - na; msp = ms - 1
@@ -523,7 +607,7 @@ contains
           do kp = 1, pc%nkp
             yy = 0.0_dp
             do k = 1, pc%nk
-              if (pc%km(kp, k) /= 0.0_dp) yy = yy + pc%km(kp, k) * xx(:, :, k)
+              cf = kmv(pc, kp, k); if (cf /= 0.0_dp) yy = yy + cf * xx(:, :, k)
             end do
             associate (ba => tw%lev(na + 1)%c(pc%kout(2, kp))%b(pc%kout(3, kp)))
               g0 = ba%goff(pc%kout(4, kp)); nr = ba%nrow
@@ -547,7 +631,7 @@ contains
           do k = 1, pc%nk
             yy = 0.0_dp
             do kp = 1, pc%nkp
-              if (pc%km(kp, k) /= 0.0_dp) yy = yy + pc%km(kp, k) * xx(:, :, kp)
+              cf = kmv(pc, kp, k); if (cf /= 0.0_dp) yy = yy + cf * xx(:, :, kp)
             end do
             is = pc%kin(1, k)
             associate (bs => tw%lev(ms)%c(pc%kin(2, k))%b(pc%kin(3, k)))
@@ -571,6 +655,7 @@ contains
     real(dp), intent(inout) :: buf(:)
     integer(i8), intent(in) :: boff(:)
     integer :: na, ms, msp, ip, k, kp, is, io, da, dsp, g0
+    real(dp) :: cf
     real(dp), allocatable :: xx(:, :, :), yy(:, :)
     na = pin%n; ms = tw%amax - na; msp = ms - 1
     dsp = chan_dimn(tw%lev(msp)%c(csp), nsp); da = chan_dimn(tw%lev(na)%c(ca), naq)
@@ -588,13 +673,13 @@ contains
           do kp = 1, pc%nkp
             yy = 0.0_dp
             do k = 1, pc%nk
-              if (pc%km(kp, k) /= 0.0_dp) yy = yy + pc%km(kp, k) * xx(:, :, k)
+              cf = kmv(pc, kp, k); if (cf /= 0.0_dp) yy = yy + cf * xx(:, :, k)
             end do
             io = pc%kout(1, kp)
             associate (ba => tw%lev(na + 1)%c(pc%kout(2, kp))%b(pc%kout(3, kp)))
               g0 = ba%goff(pc%kout(4, kp))
               buf(boff(io) + 1:boff(io + 1)) = buf(boff(io) + 1:boff(io + 1)) &
-                + reshape(matmul(transpose(ba%B(g0 + 1:g0 + da, :)), yy), [boff(io + 1) - boff(io)])
+                + reshape(bsel_left(ba, g0, da, yy), [boff(io + 1) - boff(io)])
             end associate
           end do
         else
@@ -602,13 +687,13 @@ contains
           do kp = 1, pc%nkp
             associate (ba => tw%lev(na + 1)%c(pc%kout(2, kp))%b(pc%kout(3, kp)))
               g0 = ba%goff(pc%kout(4, kp))
-              xx(:, :, kp) = matmul(ba%B(g0 + 1:g0 + da, :), pout%s(pc%kout(1, kp))%m)
+              xx(:, :, kp) = bsel_rows(ba, g0, da, pout%s(pc%kout(1, kp))%m)
             end associate
           end do
           do k = 1, pc%nk
             yy = 0.0_dp
             do kp = 1, pc%nkp
-              if (pc%km(kp, k) /= 0.0_dp) yy = yy + pc%km(kp, k) * xx(:, :, kp)
+              cf = kmv(pc, kp, k); if (cf /= 0.0_dp) yy = yy + cf * xx(:, :, kp)
             end do
             is = pc%kin(1, k)
             associate (bs => tw%lev(ms)%c(pc%kin(2, k))%b(pc%kin(3, k)))
@@ -635,43 +720,126 @@ contains
       i0 = boff0 + int(g0, i8) * da
       buf(i0 + 1:i0 + int(dsp, i8) * da) = buf(i0 + 1:i0 + int(dsp, i8) * da) + reshape(yy, [int(dsp, i8) * da])
     else
-      buf(boff0 + 1:boff1) = buf(boff0 + 1:boff1) + reshape(matmul(yy, bs%B(g0 + 1:g0 + dsp, :)), [boff1 - boff0])
+      if (allocated(bs%Bs)) then
+        buf(boff0 + 1:boff1) = buf(boff0 + 1:boff1) + reshape(matmul(yy, brows(bs, g0, dsp)), [boff1 - boff0])
+      else
+        buf(boff0 + 1:boff1) = buf(boff0 + 1:boff1) + reshape(matmul(yy, bs%B(g0 + 1:g0 + dsp, :)), [boff1 - boff0])
+      end if
     end if
   end subroutine add_spec
 
-  !> y = fac (h3 x 1) x on V: h3 (matrix of channel ca of the level of the active cluster, N <= ntot; for more than
-  !> three active nucleons the lifted operator, op_lift of h3mod) on the active index, between the sectors that
-  !> differ only in N_a.  The truncation N_a + N_s + 2 n_r + l_r <= ntot is that of V.
-  subroutine h_apply(tw, cx, h3, fac, x, y)
+  !> y = fac (h x 1) x on V, h symmetric and kept as upper triangles of blocks (N_a, N_a') per channel (topset):
+  !> h acts on the active index between the sectors of a group, which differ only in N_a.  The truncation
+  !> N_a + N_s + 2 n_r + l_r <= ntot is that of V.  Two cases by the level of h:
+  !>   h%n = n (h_3, or the lifted operator h_n of op_lift_tri): y_i += fac h(N_i, N_j) x_j for N_i <= N_j, and the
+  !>                transposed block gives y_j += fac h(N_i, N_j)^T x_i.
+  !>   h%n = n - 1: the last lift is not made, h_n = B^T (h_(n-1) x 1) B with the table B of level n is applied as
+  !>                u_j = B x_j (rows [state of n - 1 nucleons] x [nucleon]), w_i = sum_j (h_(n-1) x 1) u_j,
+  !>                y_i = fac B^T w_i; fac then contains the factor n/(A - n + 1) of the lift.
+  subroutine h_apply(tw, cx, h, fac, x, y)
     type(tower), intent(in) :: tw
     type(stepctx), intent(in) :: cx
-    type(opset), intent(in) :: h3
+    type(topset), intent(in) :: h
     real(dp), intent(in) :: fac, x(*)
     real(dp), intent(inout) :: y(*)
-    integer :: ig, ki, kj, ca, oi, oj
-    integer(i8) :: da, ds, db, ldh
+    integer :: ig, ki, kj, ca, ni, nj, na
+    integer(i8) :: da, ds, db
     integer :: nth
+    integer(i8) :: q0, q1, qc
+    real(dp), allocatable :: hb(:, :)
+    na = cx%v%ps%n
+    if (h%n /= na .and. h%n /= na - 1) error stop 'h_apply: operator of neither level n nor n - 1'
     nth = omp_get_max_threads(); call la_threads(1)
-    !$omp parallel do schedule(dynamic, 1) private(ki, kj, ca, da, ds, db, oi, oj, ldh)
+    !$omp parallel do schedule(dynamic, 1) private(ki, kj, ca, da, ds, db, ni, nj, hb, q0, q1, qc)
     do ig = 1, size(cx%hgrp) - 1
       do ki = cx%hgrp(ig), cx%hgrp(ig + 1) - 1
         y(cx%v%off(ki) + 1:cx%v%off(ki + 1)) = 0.0_dp
       end do
+      if (h%n == na - 1) then
+        call lazy_group(cx%hgrp(ig), cx%hgrp(ig + 1) - 1)
+        cycle
+      end if
       do ki = cx%hgrp(ig), cx%hgrp(ig + 1) - 1
-        ca = cx%v%ps%lab(6, ki)
+        ca = cx%v%ps%lab(6, ki); ni = cx%v%ps%lab(7, ki)
         da = size(cx%v%ps%s(ki)%m, 1); ds = size(cx%v%ps%s(ki)%m, 2)
-        oi = tw%lev(cx%v%ps%n)%c(ca)%off(cx%v%ps%lab(7, ki))
-        ldh = size(h3%c(ca)%m, 1)
         do kj = cx%hgrp(ig), cx%hgrp(ig + 1) - 1
+          nj = cx%v%ps%lab(7, kj)
+          if (nj < ni) cycle
           db = size(cx%v%ps%s(kj)%m, 1)
-          oj = tw%lev(cx%v%ps%n)%c(ca)%off(cx%v%ps%lab(7, kj))
-          call scipy_dgemm_64('N', 'N', da, ds, db, fac, h3%c(ca)%m(oi + 1, oj + 1), ldh, x(cx%v%off(kj) + 1), db, &
+          if (allocated(h%c(ca)%b(ni, nj)%s)) then
+            ! single-precision h: the rows of the block in chunks, each converted to double precision for its two products
+            qc = max(1_i8, 262144_i8 / max(1_i8, db))
+            do q0 = 0, da - 1, qc
+              q1 = min(da, q0 + qc)
+              hb = real(h%c(ca)%b(ni, nj)%s(q0 + 1:q1, :), dp)
+              call scipy_dgemm_64('N', 'N', q1 - q0, ds, db, fac, hb, q1 - q0, x(cx%v%off(kj) + 1), db, 1.0_dp, &
+                                  y(cx%v%off(ki) + 1 + q0), da)
+              if (nj > ni) call scipy_dgemm_64('T', 'N', db, ds, q1 - q0, fac, hb, q1 - q0, x(cx%v%off(ki) + 1 + q0), da, &
+                                               1.0_dp, y(cx%v%off(kj) + 1), db)
+            end do
+            cycle
+          end if
+          call scipy_dgemm_64('N', 'N', da, ds, db, fac, h%c(ca)%b(ni, nj)%m, da, x(cx%v%off(kj) + 1), db, &
                               1.0_dp, y(cx%v%off(ki) + 1), da)
+          if (nj > ni) call scipy_dgemm_64('T', 'N', db, ds, da, fac, h%c(ca)%b(ni, nj)%m, da, x(cx%v%off(ki) + 1), da, &
+                                           1.0_dp, y(cx%v%off(kj) + 1), db)
         end do
       end do
     end do
     !$omp end parallel do
     call la_threads(nth)
+  contains
+
+    !> Sectors k0 .. k1 of one group with h_n = B^T (h_(n-1) x 1) B
+    subroutine lazy_group(k0, k1)
+      integer, intent(in) :: k0, k1
+      type(dmat), allocatable :: u(:), w(:)
+      integer :: i, j, g, gp, cp, ch, n_i, n_j
+      integer(i8) :: dsg
+      ch = cx%v%ps%lab(6, k0); dsg = size(cx%v%ps%s(k0)%m, 2)
+      allocate (u(k0:k1), w(k0:k1))
+      associate (c => tw%lev(na)%c(ch))
+        do i = k0, k1
+          associate (bb => c%b(cx%v%ps%lab(7, i)))
+            allocate (u(i)%m(bb%nrow, dsg), w(i)%m(bb%nrow, dsg)); w(i)%m = 0.0_dp
+            if (allocated(bb%Bs)) then
+              call bs_mm(bb, 'N', dsg, 1.0_dp, x(cx%v%off(i) + 1), int(bb%ncol, i8), 0.0_dp, u(i)%m, int(bb%nrow, i8))
+            else
+              call scipy_dgemm_64('N', 'N', int(bb%nrow, i8), dsg, int(bb%ncol, i8), 1.0_dp, bb%B, int(bb%nrow, i8), &
+                                  x(cx%v%off(i) + 1), int(bb%ncol, i8), 0.0_dp, u(i)%m, int(bb%nrow, i8))
+            end if
+          end associate
+        end do
+        do i = k0, k1
+          n_i = cx%v%ps%lab(7, i)
+          do j = k0, k1
+            n_j = cx%v%ps%lab(7, j)
+            associate (bb => c%b(n_i), bk => c%b(n_j))
+              do gp = 1, bb%ngrp
+                do g = 1, bk%ngrp
+                  if (bk%gcp(g) /= bb%gcp(gp) .or. bk%gn(g) /= bb%gn(gp) .or. bk%gl(g) /= bb%gl(gp) &
+                      .or. bk%gj(g) /= bb%gj(gp)) cycle
+                  cp = bk%gcp(g)
+                  call opblk_mm(h%c(cp), n_i - 2 * bb%gn(gp) - bb%gl(gp), n_j - 2 * bk%gn(g) - bk%gl(g), &
+                                int(bb%gdim(gp), i8), dsg, int(bk%gdim(g), i8), u(j)%m(bk%goff(g) + 1, 1), &
+                                int(bk%nrow, i8), w(i)%m(bb%goff(gp) + 1, 1), int(bb%nrow, i8))
+                end do
+              end do
+            end associate
+          end do
+        end do
+        do i = k0, k1
+          associate (bb => c%b(cx%v%ps%lab(7, i)))
+            if (allocated(bb%Bs)) then
+              call bs_mm(bb, 'T', dsg, fac, w(i)%m, int(bb%nrow, i8), 0.0_dp, y(cx%v%off(i) + 1), int(bb%ncol, i8))
+            else
+              call scipy_dgemm_64('T', 'N', int(bb%ncol, i8), dsg, int(bb%nrow, i8), fac, bb%B, int(bb%nrow, i8), &
+                                  w(i)%m, int(bb%nrow, i8), 0.0_dp, y(cx%v%off(i) + 1), int(bb%ncol, i8))
+            end if
+          end associate
+        end do
+      end associate
+    end subroutine lazy_group
   end subroutine h_apply
 
   !> y = W x on V for A = 2 n: the exchange of the active cluster with the spectators as a whole.  The sector
@@ -884,8 +1052,13 @@ contains
           uc%np = uc%np + 1
           associate (pc => uc%p(uc%np))
             pc%nk = nk; pc%nkp = nkp
-            allocate (pc%kin(4, nk), pc%kout(4, nkp), pc%km(nkp, nk))
-            pc%kin = ki([1, 2, 3, 4], 1:nk); pc%kout = pi_([1, 2, 3, 4], 1:nkp); pc%km = km
+            allocate (pc%kin(4, nk), pc%kout(4, nkp))
+            pc%kin = ki([1, 2, 3, 4], 1:nk); pc%kout = pi_([1, 2, 3, 4], 1:nkp)
+            if (uc%single) then
+              pc%ks = real(km, sp)
+            else
+              pc%km = km
+            end if
           end associate
           deallocate (c1, c2, c4, posk, posp, km)
           cycle
@@ -906,15 +1079,14 @@ contains
             associate (ba => tw%lev(na + 1)%c(pi_(2, kp))%b(pi_(3, kp)))
               io = pi_(1, kp)
               buf(boff(io) + 1:boff(io + 1)) = buf(boff(io) + 1:boff(io + 1)) &
-                + reshape(matmul(transpose(ba%B(ba%goff(pi_(4, kp)) + 1:ba%goff(pi_(4, kp)) + da, :)), yy), &
-                [boff(io + 1) - boff(io)])
+                + reshape(bsel_left(ba, ba%goff(pi_(4, kp)), da, yy), [boff(io + 1) - boff(io)])
             end associate
           end do
         else
           allocate (xx(da, dsp, nkp), yy(da, dsp))
           do kp = 1, nkp
             associate (ba => tw%lev(na + 1)%c(pi_(2, kp))%b(pi_(3, kp)))
-              xx(:, :, kp) = matmul(ba%B(ba%goff(pi_(4, kp)) + 1:ba%goff(pi_(4, kp)) + da, :), pout%s(pi_(1, kp))%m)
+              xx(:, :, kp) = bsel_rows(ba, ba%goff(pi_(4, kp)), da, pout%s(pi_(1, kp))%m)
             end associate
           end do
           do k = 1, nk

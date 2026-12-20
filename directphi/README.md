@@ -97,7 +97,7 @@ route; `sstep` without the step is now `clusterdens`.
     ./phi3_solve NAMELIST                             # by hand
 
 `generateDens.py` keeps its namelists and logs in `6Li-output/work/<parameters>/` (`solve.nml`, `dens12.nml`,
-`dens3.nml`); they are the examples for runs by hand. The namelists `input/…` named in the sections below were
+`dens3.nml`, `dens3nat.nml`); they are the examples for runs by hand. The namelists `input/…` named in the sections below were
 removed.
 
 Namelist `&run`:
@@ -121,11 +121,16 @@ Namelist `&run`:
 | `nact` | number n of active nucleons, 3 … A (default 3); section "Any split n \| A − n" |
 | `toptable` | build the table of level n + 1 also where only Q needs it (default `.false.`: mode `lanczos` with `cache` and `qrows` uses the product level, no table) |
 | `capn` | tables only up to the quanta that the model space can hold (default `.true.`) |
+| `capch` | with `capn`: that limit for every channel of the tables separately (default `.true.`) |
+| `hlazy` | h_n not lifted beyond level n − 1; the last lift is done inside every application of H (default `.false.`; little gain) |
+| `pcut`, `pclean` | P inside the iteration with the roots k ≤ 3 only (default `.true.`); first interval in steps between the cleanings of the other roots (6); section "Memory of the solver" |
+| `lbasis` | Lanczos vectors: `'disk'` (default; file `OUT_lanczos.tmp`, deleted at the end), `'memory'` (all kept, full reorthogonalisation), `'twopass'` (no file, the iteration twice) |
+| `single` | storage in single precision, arithmetic in double precision; letters `t` tables (converted where a level is loaded for the iteration; the files stay in double precision), `h` cluster Hamiltonian h_n, `c` coefficients of the step, `l` Lanczos basis with `lbasis = 'memory'` (the eigenvector gets P once more), `a` accepted, no effect. E moves by a few 10⁻⁶ MeV, \|Qφ − φ\| rises to about 10⁻⁸; with `t` or `c` the Lanczos iteration stops at a residual of max(`tol`, 10⁻⁵ MeV) (default `''`: all double precision) |
 | `nthreads` | number of threads |
 
 Paths are relative to this folder. The level-4 tables in `output/tower` take 4.0 GB for N ≤ 12 and 20 GB for
 N ≤ 14. They can be deleted and are rebuilt in 78 s and 14 min (34 s and 3 min 36 s since 19 Dec 2026). The solver
-for A = 4, 5, 6 reads them only with `toptable = .true.`; `phi3_dens` with `pair = .true.` needs them.
+for A = 4, 5, 6 reads them only with `toptable = .true.`; `phi3_dens` reads them only with `antispec = .true.`.
 
 ## Tests (ħω = 24 MeV, SRG 1.88 fm⁻¹ at the three-nucleon level; logs in `output/`)
 
@@ -243,6 +248,11 @@ modules `clusterdens` and `rhoq`:
     so only the blocks of one outgoing channel are in memory. The file holds the same blocks in another order.
   - Test at N ≤ 10 (`checks/compare_rhoq_any.py`): all 8651 blocks equal bit for bit, 0.7 GB in place of 10.9 GB;
     `rho3_export` and `rho2_from3` on that file give the two-nucleon table to 1e-16.
+  - With `natq = .true.` (and `stream`; since 20 Dec 2026) the moments are formed between the natural states of ρ₃
+    (eigenvectors per channel with weight > `nateps`, default 1e-12) and written as `OUT_nat_rho3q.bin`, the file
+    that `rho3_export` makes from `OUT_rhoq_n3.bin`; the states go to `OUT_natvec.bin`, which `rho3_export` reads
+    in place of `OUT_rhoq_n3.bin`. `OUT_rhoq_n3.bin` is then not written. `run_rho2.sh` takes this route when
+    `PREFIX_natvec.bin` is there and not older than `PREFIX_rhoq_n3.bin`.
 - `OUT_phi2.bin`, `OUT_rhoq_n2.bin` (`pair`): Φ₂ = SᵀΦ₃ with S the step Φ₂ → Φ₃ (SᵀS = 1; `ctx_make` of
   `src/step3.f90` with `nfrom = 2`, which needs the level-4 table for the four spectators), and ρ₂(q) as moments.
 - `OUT_phi1.bin`, `OUT_rhoq_n1.bin` (`single`, with `pair`): Φ₁ = SᵀΦ₂, with S the step Φ₁ → Φ₂. Its spectators
@@ -490,7 +500,7 @@ table and to 7e-11 without it (below the Lanczos tolerance).
   the rows from the pieces of P₃₄ (`make_pieces`, the ones the table is built from), so level 4 is built as a product
   level and no B is computed or stored. Kept instead: the pieces, 0.21, 0.86, 3.0, 9.2 GB at N ≤ 10, 12, 14, 16
   (tables: 0.67, 4.0, 20.3 GB at N ≤ 10, 12, 14). A = 7 keeps the table (the spectators of Φ₃ are four nucleons),
-  and so does `phi3_dens` with `pair = .true.` (the spectators of Φ₂), which builds it when it is missing.
+  and so did `phi3_dens` with `pair = .true.` (the spectators of Φ₂; since 20 Dec 2026 only with `antispec`).
 - **Tables built faster** (`block_states`, `apply_a`). The antisymmetriser is applied to d₄ random vectors (before:
   d₄ + 8) and the first orthonormalisation is by Cholesky (before: eigenvectors of the Gram matrix; still used when
   the factorisation fails). For the large blocks, which are built one after the other, the column chunks of
@@ -537,11 +547,33 @@ for A; ⁶Li as 3 | 3 is the default and one case of it. What was tied to n = 3 
   For A = 2n the exchange W of the two clusters (`swap_apply`) is (−1)^(n+k) on k, so
   P = (1 + (−1)^n W)/2 · ∏_(k even, ≥ 2) (Q − Q_k)/(1 − Q_k): one Q per Lanczos step for 3 | 3, two for 4 | 4 and
   5 | 5, three for 6 | 6 and 7 | 7.
+  Inside the iteration fewer roots suffice (`pcut`, default): h_n ⊗ 1 is a sum of operators on the triples of the
+  active cluster, the functions on the triples of A nucleons carry the representations [A − k, k] of S_A with k ≤ 3
+  only, and times the antisymmetric state these are [2^k 1^(A−2k)]. So (h_n ⊗ 1) P x has no part with k > 3, and P
+  needs the roots of k ≤ 3: one Q per step for every A = 2n, three instead of four for 4 | 5. Rounding puts parts of
+  size 1e-16 into k > 3, which (h_n ⊗ 1) grows by about 3.6 per step (⁸Be); the last two Lanczos vectors are
+  cleaned by the factors of k > 3 at intervals that keep these parts below 1e-12 (every 6 to 8 steps), and the
+  eigenvector gets the full P. ⁸Be N ≤ 10: 61 applications of Q instead of 92, the same energy to 1e-10 MeV and the
+  same Φ_n to 5e-14. Without the cleaning the iteration runs into the spurious states of k = 4 (−153.6 MeV at
+  N ≤ 8 after 35 steps).
+- **Lanczos vectors.** `lbasis = 'disk'` (default) writes them to `OUT_lanczos.tmp` and reads them once for the
+  eigenvector; each new vector is orthogonalised against the last two only (the lowest Ritz pair converges before
+  the loss of orthogonality matters). Four vectors of V in memory instead of all of them (⁸Be N ≤ 12: 2.1 GB).
+  `'memory'`: the old full reorthogonalisation; `'twopass'`: no file, the iteration twice.
 - **Tables.** Antisymmetric states are needed for the two clusters only, levels n and A − n. Level n + 1, where it
   lies above both (n ≥ A − n), is the product level and has no table (previous section; `toptable = .true.` builds
   it). `capn`: the tables hold N ≤ N_cut − N₀ only, N₀ being the smallest number of quanta of the nucleons outside
   the largest cluster with a table (0 up to four nucleons, then 1, 2, 3, 4 for five to eight). No state of the model
   space has more; for ¹²C at N ≤ 8 this is 3 s and 1.1 GB against 3 min 15 s and 16 GB, with the same energy.
+  `capch` (default): the limit for every channel (J^π, T) of a table level separately. A block (c, N_a) of a
+  cluster has a sector of V only with a channel c′ of the other cluster and a relative motion n_r l_r that couple
+  to the J^π, T of the nucleus, so N_a ≤ N_cut − min_c′ (N_min(c′) + l_r,min); N_min(c′), the lowest N at which c′
+  has a state, follows from counting Slater determinants with the c.m. motion taken out (`chan_nmin` of
+  `src/jtower.f90`), and the parents are kept as far as these blocks need them (`tower_caps`). V, W and the
+  energy do not change; the four-nucleon tables of ⁸Be at N ≤ 12 have 33 500 instead of 116 258 states (0.69
+  instead of 4.6 GB, h₄ 0.37 instead of 2.4 GB): only 0⁺, T = 0 has a state at N = 0, so the blocks of the other
+  channels at large N have no partner. For seven and eight nucleons (¹⁴N, ¹⁶O) nearly every channel of the other
+  cluster starts at N₀ already, and the gain is 8 to 12 %.
 - **Lanczos.** The iteration stops when the new vector is rounding noise relative to the energies (before: below
   1e-12 absolute). With a degenerate lowest shell (oscillator force, N_max = 0) the Krylov space is exhausted after
   one step, and a vector made of noise does not lie in P V, where alone P H is symmetric: without the relative
@@ -594,7 +626,8 @@ needs all its states up to the same N. For ¹²C at N_max = 2 these are the six-
 N_max 6) and the four-nucleon states with N ≤ 8. ¹⁶O as 8 | 8 at N_max = 0 (N ≤ 12) needs the states of five to
 eight nucleons with N ≤ 8. That run was stopped after 15 min at 43 GB of memory, before the seven-nucleon tables
 were complete: on disk 0.09, 1.7, 9.6 GB for four, five, six nucleons and 22 GB so far for seven, with the
-eight-nucleon tables still to come. It does not fit the 62 GB of this machine.
+eight-nucleon tables still to come. It did not fit the 62 GB of this machine. 20 Dec 2026: with the tables per
+channel and on disk between their uses it runs (section "Memory of the solver and of the density chain").
 
 Not general yet: the densities. `phi3_dens` reads Φ₃ and makes Φ₂ and Φ₁ for A ≤ 6. For a Φ_n with n > 3 the
 transposed steps down to Φ₃ exist in `step3` (with the spectators beyond the tables in the product basis), but
@@ -610,15 +643,127 @@ tower go to disk (130.7 GB; 0.68, 5.1, 29.3 GB at N ≤ 8, 10, 12). For N ≤ 16
 - dim V 3.2 million at N ≤ 14, roughly 10 million at N ≤ 16: 80 MB per vector, no limit.
 
 19 Dec 2026: the solver no longer needs the four-nucleon table (section above); N ≤ 16 ran in 3 min 32 s and
-26.5 GB. The table is still the limit for Φ₂ (`phi3_dens`, `pair = .true.`); the spectators of Φ₂ in the product
-basis of level 4, as for Φ₁ at level 5, would remove it and is not done.
+26.5 GB. 20 Dec 2026: Φ₂ no longer needs it either (next section), the solver takes 9.4 GB at N ≤ 16, and Φ₂ and Φ₁
+are made there in 58 s and 9.6 GB. What limits N ≤ 16 now is the time and the file of ρ₃(q) between the natural
+states (19 min and 10.5 GB at N ≤ 14).
 
-Ways around, not tried:
-- read the level-4 blocks from disk per application;
-- keep only the column blocks that the step touches;
-- the direct exchange P₃₄ between the triples (`IDEA.md`, folder `exchange/`), which needs three-nucleon tables only;
-- the moments of ρ₃(q) between the natural states directly, block by block, without the file in the basis of the
-  tower.
+## Φ₂ and Φ₁ without the four-nucleon table, moments of ρ₂(q) by the spectator sum first (20 Dec 2026)
+
+- **Spectators of Φ₂ in the product basis** (`phi3_dens`, `tower_build(..., nprod)` of `src/jtower.f90`). The
+  levels above the spectators of Φ₃ are product levels: the four spectators of Φ₂ (⁶Li) are [three nucleons] ×
+  [nucleon], the five of Φ₁ [three nucleons] × [nucleon] × [nucleon]. SᵀΦ₃ is then BΦ₂ with B the level-4 table (an
+  isometry), because Φ₃ is antisymmetric; nothing is projected, and every density summed over the spectators is
+  the same. Φ₂ and Φ₁ have 4 times more amplitudes (N ≤ 12: 2.9 and 5.9 million) but no longer depend on the random
+  vectors of the four-nucleon table. Pauli-forbidden rows carry rounding noise, so the file of ρ₂(q) has some
+  blocks of size 1e-17 in addition. `antispec = .true.` restores the old basis. A = 7 now works as well (Φ₃ with
+  its four-nucleon table, Φ₂ and Φ₁ on product levels 5 and 6).
+- **Moments of ρ₂(q)** (`rhoq_moments` of `src/rhoq.f90`). The radial polynomials come from a table made once
+  (`rp_make`), not from the sums in real(qp) for every pair of sectors. Only the 6j symbol c1 depends on the
+  spectators, so for every outgoing label u′ = (n_r′, l_r′, G′, a′) the sum over the spectator blocks is taken first,
+  X_k(u′, u) = Σ c1 Φ(u′, s) Φ(u, s)ᵀ, and the 9j symbols, the radial factors and the scatter into the moments follow
+  once per (u′, u). The 9j list of (l_r, G, J_a) is kept while (l_r′, G′) stays the same.
+
+⁶Li, the chain of the tests (`phi3_dens` with `pair` and `single`, Φ₃ given); wall time and peak resident memory:
+
+| N ≤ | threads | before | antispec (table built), new moments | now |
+|---|---|---|---|---|
+| 8 | 3 | 6.4 s, 0.25 GB | 1.7 s, 0.14 GB | 1.7 s, 0.05 GB |
+| 10 | 3 | 35.3 s, 0.94 GB | | 5.4 s, 0.14 GB |
+| 12 | 8 | (16 threads: 63 s, 5.6 GB) | 80.4 s, 4.90 GB (table 72 s) | 8.0 s, 0.82 GB |
+
+The moments of ρ₃ (q = 0), ρ₂(q) and ρ₁(q) agree with those before to 3e-15 of the largest element (N ≤ 8, 10)
+and with `antispec` to 2e-16 (N ≤ 12). Of the 0.82 GB at N ≤ 12, 0.4 GB are the copies of Φ₁ of the threads
+in `st_apply`.
+
+Not tried: the direct exchange P₃₄ between the triples (`IDEA.md`, folder `exchange/`), which needs
+three-nucleon tables only. The moments of ρ₃(q) between the natural states directly are `natq` (next section).
+
+## Memory of the solver and of the density chain (20 Dec 2026)
+
+Before, the peak of the solver was made of the tables (30 to 65 %), the cluster Hamiltonian h_n, which stayed
+allocated twice after the lift (25 to 35 %), the antisymmetrisers of the product level and the Lanczos vectors.
+What changed; the results did not (energies to the 1e-10 MeV printed, Φ_n to 1e-13, density files to the rounding
+of their single precision):
+
+- **Tables per channel** (`capch`; section "Any split n | A − n").
+- **Tables on disk between their uses** (`tower_build` with `release`, `tower_load`, `tower_free` of
+  `src/jtower.f90`). A level is written to `towerdir` when it is built and leaves the memory when the next level is
+  complete. The lift of h₃ loads the levels one after the other. The iteration reads two levels, that of the
+  spectators and that of the active cluster (n, or n + 1 where the top level has a table); only these stay.
+- **h_n once, as the upper triangles of the blocks that V contains** (`op_need`, `op_tri`, `op_lift_tri` of
+  `src/h3mod.f90`). ⁸Be N ≤ 12: h₄ 0.26 GB in place of 4.65 GB.
+- **Antisymmetrisers of the product level as products of their factors** (`piece_apply` of `src/jtower.f90`), not
+  as one matrix per block. ⁸Be N ≤ 12: 86 MB in place of 1.1 GB.
+- **Lanczos vectors on disk and fewer applications of Q** (`lbasis`, `pcut`; section "Any split n | A − n"). The
+  vectors of the dimension of W for the test of the transpose are allocated only where that test runs.
+- **Densities** (`phi3_dens`, `rho2_from3`). Φ₂ and Φ₁ with the spectators in the product basis (section above): no
+  four-nucleon table. ρ₃(q) directly between the natural states of ρ₃ (`natq`): a tenth of the file and of the
+  memory, and `rho3_export` reads the states (1 MB) instead of the moments in the basis of the tower. ρ₃(q) lies in
+  the column space of Φ₃, which is the range of ρ₃ at q = 0, so nothing is cut. `rho2_from3`: the product
+  A′ R₃ Aᵀ per pair of classes of the kept rows, without the pairs of classes that reach no pair multipole; the
+  radial integrals once per pair (n l); the 9j symbols once per group of blocks.
+- **`single`** (off by default): tables, h_n and coefficients of the step stored in single precision and converted
+  block by block for the products, sums in double precision. E moves by 1e-6 to 3e-6 MeV (¹⁴N: 2e-5),
+  |Qφ − φ| is 1e-9 to 5e-8. With Q in single precision P is a projector to 1e-7 only. The residual then does not
+  fall below about 1e-7 of the matrix elements of h_n ⊗ 1 to the states that are not antisymmetric, so the iteration
+  stops at max(`tol`, 1e-5 MeV). Where the Krylov space ends early (¹³C N ≤ 9: 5 steps, residual 0.04 MeV) the next
+  vectors are rounding and leave P V, where H has states far below the ground state (−303 MeV there). A Ritz value
+  that falls by more than ten times the smallest residual so far marks this, and the vector of that step is taken.
+  A vector that fails the two final checks (|Qφ − φ| > 1e-5 or |P H φ − E φ| > 0.01 MeV) stops the program.
+
+`phi3_solve`, 16 threads, wall time and peak resident memory, `towerdir` empty at the start; "before" is the
+program of 19 Dec 2026 on the same machine and inputs. All energies of "now" equal those of "before" (the last
+digit of ⁸Be N ≤ 12 differs by one).
+
+| nucleus | split | N ≤ (N_max) | dim V | E (MeV) | before | now | `single = 'thc'` | E(single) − E (MeV) |
+|---|---|---|---|---|---|---|---|---|
+| ⁶Li | 3 \| 3 | 10 (8) | 256 127 | −28.2549503678 | 4.1 s, 0.55 GB | 3.2 s, 0.25 GB | 2.9 s, 0.19 GB | +2.0e-6 |
+| ⁶Li | 3 \| 3 | 12 (10) | 976 337 | −28.8506194165 | 17 s, 2.30 GB | 11 s, 0.89 GB | 10 s, 0.61 GB | +1.7e-6 |
+| ⁶Li | 3 \| 3 | 14 (12) | 3 222 644 | −29.1987551970 | 60 s, 8.03 GB | 42 s, 3.02 GB | 37 s, 1.94 GB | +1.9e-6 |
+| ⁶Li | 3 \| 3 | 16 (14) | 9 486 375 | −29.4103356816 | 3 min 32 s, 26.5 GB | 9.4 GB | | |
+| ⁸Be | 4 \| 4 | 8 (4) | 111 500 | −41.8201019036 | 2.2 s, 0.62 GB | 1.1 s, 0.15 GB | 1.3 s, 0.15 GB | −9.4e-7 |
+| ⁸Be | 4 \| 4 | 10 (6) | 850 712 | −45.6806481172 | 20 s, 2.51 GB | 9.1 s, 0.77 GB | 9.0 s, 0.74 GB | −9.2e-7 |
+| ⁸Be | 4 \| 4 | 12 (8) | 5 127 476 | −47.7164650297 | 174 s, 13.85 GB | 78 s, 2.75 GB | 71 s, 2.22 GB | −1.1e-6 |
+| ⁸Be | 4 \| 4 | 14 (10) | 25 761 790 | −48.8594317325 | | 9 min 25 s, 9.70 GB | | |
+| ⁹Be | 4 \| 5 | 7 (2) | 233 090 | −31.5426544882 | 11 s, 1.23 GB | 10 s, 0.61 GB | 11 s, 0.66 GB | −2.2e-6 |
+| ¹⁰B | 5 \| 5 | 8 (2) | 673 778 | −36.1219896485 | 21 s, 1.37 GB | 19 s, 0.86 GB | 23 s, 0.70 GB | −3.1e-6 |
+| ¹²C | 6 \| 6 | 8 (0) | 99 986 | −33.6011389721 | 3.4 s, 1.05 GB | 2.2 s, 0.56 GB | 2.5 s, 0.55 GB | +1.2e-6 |
+| ¹²C | 6 \| 6 | 10 (2) | 2 257 661 | −54.0421975319 | 518 s, 17.42 GB | 287 s, 7.24 GB | 413 s, 4.94 GB | +1.7e-6 |
+| ¹³C | 6 \| 7 | 9 (0) | 878 060 | −32.2944080852 | 34 s, 4.89 GB | 29 s, 2.06 GB | 70 s, 2.07 GB | +1.1e-6 |
+| ¹⁴N | 7 \| 7 | 10 (0) | 1 968 062 | −36.5499002342 | 114 s, 6.98 GB | 115 s, 3.99 GB | 138 s, 3.34 GB | +2.3e-5 |
+| ¹⁶O | 8 \| 8 | 12 (0) | 3 564 139 | −34.79648 (single) | stopped at 43 GB | | 1 h 24 min, 27.0 GB | |
+
+The time of ⁶Li N ≤ 16 was taken with another run on the machine (5 min 35 s) and is left out. ⁸Be at N ≤ 14 and
+¹⁶O are new. ¹⁶O, N_max = 0: tables 67 min (64 GB in `towerdir`, peak 25.5 GB), lift of h₃ to h₈ 5 min, 12
+applications of Q at 35 s (beside another run), one Lanczos step because P V has one state. With the tables there
+and all in double precision the oscillator test (`fpot = 'oscillator:1:15'`) gives −972.0000000000 MeV, the exact
+value, with |Qφ − φ| = 8e-16 in 9 min 27 s and 26.3 GB (19 s per Q). ¹²C at N ≤ 12 (N_max 4) does not fit: stopped
+at 45 GB after 4 min, in the tables. In the small cases
+the peak is now the build of the tables, which `single` does not change. In ¹²C N ≤ 10 it is the table of six
+nucleons (about 4.4 GB of the 7.2 GB), which Q reads in every step; `single` halves it and costs time in the conversions.
+
+The ⁶Li chain to the first density file (60 MeV, 125°), 16 threads, tables from an empty `towerdir`; time, peak
+resident memory, and for ρ₃(q) the size of its file. "now" is the route of `generateDens.py` (`natq`):
+
+| N_max (N ≤) | | Φ₃ | Φ₂, Φ₁, ρ₂(q), ρ₁(q) | ρ₃(q) | density file | total | peak | disk |
+|---|---|---|---|---|---|---|---|---|
+| 6 (8) | before | 1.0 s, 0.13 GB | 2.2 s, 0.63 GB | 6.3 s, 0.12 GB, 0.65 GB | 48 s, 1.76 GB | 57 s | 1.76 GB | 0.76 GB |
+| | now | 0.8 s, 0.08 GB | 0.6 s, 0.09 GB | 2.5 s, 0.06 GB, 0.07 GB | 11 s, 0.57 GB | 15 s | 0.57 GB | 0.12 GB |
+| 8 (10) | before | 3.9 s, 0.55 GB | 12 s, 1.67 GB | 32 s, 0.64 GB, 4.9 GB | 67 s, 1.91 GB | 115 s | 1.91 GB | 5.4 GB |
+| | now | 2.6 s, 0.24 GB | 1.7 s, 0.38 GB | 12 s, 0.17 GB, 0.49 GB | 15 s, 0.65 GB | 31 s | 0.65 GB | 0.56 GB |
+| 10 (12) | before | 16 s, 2.30 GB | 65 s, 5.34 GB | 122 s, 2.75 GB, 28 GB | 87 s, 2.25 GB | 4 min 49 s | 5.34 GB | 30 GB |
+| | now | 11 s, 0.89 GB | 4.6 s, 1.37 GB | 104 s, 0.57 GB, 2.5 GB | 20 s, 0.92 GB | 2 min 19 s | 1.37 GB | 2.6 GB |
+| 12 (14) | now | 39 s, 3.06 GB | 12 s, 3.69 GB | 18 min 55 s, 1.80 GB, 10.5 GB | 28 s, 1.72 GB | 20 min 15 s | 3.69 GB | 11 GB |
+| 14 (16) | now | 9.4 GB | 58 s, 9.62 GB | not run | | | | |
+
+The density files of "now" and "before" agree to the rounding of their single precision (largest difference
+1.3e-10 of the largest element at N ≤ 8, 10, 12; none of the 8.5 million elements differs by more than 1e-6 of it),
+ρ₂[U₃] to 1e-13 and the moments of ρ₂(q) and ρ₁(q) to 1e-13. At N_max = 12 the four-nucleon table (20 GB) and the
+moments of ρ₃(q) in the basis of the tower (131 GB) were needed before.
+
+These comparisons need the three-nucleon blocks of the SRG files (section "The folder of three-nucleon blocks must
+be the one of the SRG files"): with blocks made anew, the blocks with N ≥ 14 come out rotated, ρ₂[U₃] changes by
+4e-4 already at N ≤ 10 (through the transformation up to N = 36), and ⁶Li at N ≤ 16 gives −97.3 MeV.
 
 ## What is not done
 

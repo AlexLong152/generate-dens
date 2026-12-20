@@ -93,8 +93,8 @@ VENV = os.path.join(ROOT, '.venv')
 # density file whose layout a density file takes and the direction of q in those files (directphi/run_rho2.sh);
 # 'energy': photon energy in MeV if --energy is not given; 'cost': peak memory in GB and wall time of Phi_3 with its
 # tables for N_max (16 threads, measured up to 'measured', directphi/README.md; beyond it an extrapolation); 'rho3':
-# size in GB of the moments of rho_3(q) for N_max, which a density file needs on disk during the run; 'suggest': the
-# largest N_max that is proposed.
+# size in GB of the moments of rho_3(q) for N_max (--rho3); a density file needs them between the natural states
+# only, a tenth of it on disk during the run; 'suggest': the largest N_max that is proposed.
 SRG_LAMBDA = 1.88
 NUCLEI = {
     '3H': dict(A=3, Z=1, twoJ=1, parity=0, twoT=1, solver='faddeev'),
@@ -106,8 +106,8 @@ NUCLEI = {
                 rho3={8: 0.06, 10: 0.45, 12: 2.5, 14: 11.1}, suggest=14),
     '6Li': dict(A=6, Z=3, twoJ=2, parity=0, twoT=0, solver='oscillator', prefix='li6',
                 template='chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH18', qdir=-1, energy=60,
-                cost={2: (0.1, '1 s'), 4: (0.2, '1 s'), 6: (0.6, '2 s'), 8: (1.8, '1 min'), 10: (5.8, '4 min'),
-                      12: (26.5, '26 min'), 14: (100.0, '3.5 h')}, measured=12,
+                cost={2: (0.1, '1 s'), 4: (0.1, '1 s'), 6: (0.1, '2 s'), 8: (0.4, '5 s'), 10: (1.4, '15 s'),
+                      12: (3.7, '1 min'), 14: (9.6, '5 min')}, measured=14,
                 rho3={6: 0.7, 8: 5.1, 10: 29.3, 12: 131.0}, suggest=12),
 }
 
@@ -896,7 +896,7 @@ def oscillator_inputs(s, env, om, user, label):
 
 
 def oscillator_namelists(nuc, w, pre, nt, omega, inp):
-    """Writes the namelists of phi3_solve and phi3_dens (solve, dens12, dens3) into the folder w."""
+    """Writes the namelists of phi3_solve and phi3_dens (solve, dens12, dens3, dens3nat) into the folder w."""
     n = NUCLEI[nuc]
     # wcoul: share of the proton pairs among the pairs with isospin 1 (T = 0)
     common = ("ma=%d, twoJ=%d, par=%d, twoT=%d, ntot=%d, omega=%s, wcoul=0.3333333333333333,\n fpot='%s',\n srg1='%s',\n"
@@ -906,7 +906,8 @@ def oscillator_namelists(nuc, w, pre, nt, omega, inp):
     dens = "&run %s,\n twoMT=%d, phi='%s_phi.bin', out='%s', " % (common, 2 * n['Z'] - n['A'], pre, pre)
     nml = {'solve': "&run %s,\n out='%s', mode='lanczos', nlanc=400, tol=1.0e-7 /\n" % (common, pre),
            'dens12': dens + "qmom=.false., pair=.true., single=.true. /\n",
-           'dens3': dens + "qmom=.true., stream=.true. /\n"}
+           'dens3': dens + "qmom=.true., stream=.true. /\n",
+           'dens3nat': dens + "qmom=.true., stream=.true., natq=.true. /\n"}
     os.makedirs(w, exist_ok=True)
     for k, text in nml.items():
         if any(len(x) > 380 for x in text.split("'")):
@@ -959,7 +960,8 @@ def oscillator_phi(s, a):
         ('twoT', n['twoT']), ('twoMT', 2 * n['Z'] - n['A']),
         ('method', 'direct solution for Phi_3: lowest eigenvector of %d P (h_3 x 1) P (directphi/phi3_solve); '
                    'Phi_2 = S^T Phi_3, Phi_1 = S^T Phi_2 (directphi/phi3_dens)' % (n['A'] * (n['A'] - 1) * (n['A'] - 2) // 6)),
-        ('basis', 'Jacobi oscillator states, antisymmetric among the active and among the spectator nucleons'),
+        ('basis', 'Jacobi oscillator states, antisymmetric among the active nucleons; spectators of Phi_3: antisymmetric '
+                  'states, of Phi_2 and Phi_1: [antisymmetric state of three nucleons] x [nucleon] (x [nucleon])'),
         ('N_max', a.Nmax), ('N_total_max', nt), ('omega_MeV', float(a.omega)),
         ('nn_potential', inp['desc']), ('nn_potential_label', inp['label']), ('Lambda_MeV', inp['lam']),
         ('nn_potential_file', rel(inp['bare'])), ('nn_potential_sha256', sha256(inp['bare'])),
@@ -1035,7 +1037,11 @@ def oscillator_density(s, a, rec):
     pre = os.path.join(w, n['prefix'])
     extract(rec, 'phi3.bin', pre + '_phi.bin')
     oscillator_namelists(nuc, w, pre, nt, omega, inp)
-    rho3 = a.rho3 or bool(a.angles)
+    # The moments of rho_3(q) in the basis of the tower are a product of their own (--rho3).  A density file needs
+    # them only between the natural states of rho_3 (natq of phi3_dens: a tenth of the disk space, less time and
+    # memory); the full moments are used for it when they are asked for or already there.
+    rho3 = a.rho3 or (bool(a.angles) and os.path.exists(pre + '_rhoq_n3.bin'))
+    nat = bool(a.angles) and not rho3
     f = a.force
     # kinematic points of the density files, checked before the long steps
     points = []
@@ -1055,8 +1061,8 @@ def oscillator_density(s, a, rec):
                      'It gives the momenta, the partial waves and the kinematics of the density file.  Found: %s.'
                      % (nuc, ', '.join('%d MeV %d deg' % k for k in miss), nuc, n['template'],
                         os.path.join(s['DENSITIES_ROOT'], 'densities-' + nuc, '2Ndensities'), listed))
-    if rho3 and not os.path.exists(pre + '_rhoq_n3.bin'):
-        need, free = rho3_size(nuc, int(p['N_max'])), shutil.disk_usage(w).free / 1e9
+    if (rho3 and not os.path.exists(pre + '_rhoq_n3.bin')) or (nat and not os.path.exists(pre + '_nat_rho3q.bin')):
+        need, free = rho3_size(nuc, int(p['N_max'])) * (1.0 if rho3 else 0.1), shutil.disk_usage(w).free / 1e9
         if need > 0.9 * free and not a.force:
             sys.exit('The moments of rho_3(q) for N_max = %d take about %.0f GB in %s; %.0f GB are free.\n'
                      'Use a smaller N_max or another PHI_DIR (--force starts anyway).' % (p['N_max'], need, rel(w), free))
@@ -1064,6 +1070,9 @@ def oscillator_density(s, a, rec):
          [pre + x for x in ('_rhoq_n2.bin', '_rhoq_n1.bin', '_rho.bin')], env, f)
     if rho3:
         step('rho_3(q)', ['./phi3_dens', os.path.join(w, 'dens3.nml')], d, os.path.join(w, 'dens3.log'), [pre + '_rhoq_n3.bin'], env, f)
+    if nat:
+        step('rho_3(q), natural', ['./phi3_dens', os.path.join(w, 'dens3nat.nml')], d, os.path.join(w, 'dens3nat.log'),
+             [pre + '_natvec.bin', pre + '_nat_rho3q.bin'], env, f)
     products = [('_rhoq_n1.bin', 'rho-n=1-%s.bin', 'moments of rho_1(q): every momentum transfer (format: directphi/README.md)'),
                 ('_rhoq_n2.bin', 'rho-n=2-%s.bin', 'moments of rho_2(q): every momentum transfer (format: directphi/README.md)')]
     if rho3:
