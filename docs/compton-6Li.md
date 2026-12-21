@@ -40,16 +40,16 @@ Each of these was varied; none comes near the size of the disagreement, and none
 
 | changed | effect on the cross section |
 |---|---|
-| model space of the two-nucleon density, N_max 12 → 14 | at most 0.34 % at 60 MeV; 0.11 % (40°) and 0.78 % (159°) at 86 MeV |
-| our two-nucleon density against the downloaded one | −1.2 to −1.7 % at 60 MeV, −1.8 to −2.6 % at 86 MeV |
+| model space of the two-nucleon density, N_max 12 → 14 | at most 0.34 % at 60 MeV; 0.11 % (40°) and 0.78 % (159°) at 86 MeV (kernel at O(e²δ²)) |
+| our two-nucleon density against the downloaded one | −1.4 to −2.2 % at 60 MeV; with the kernel at O(e²δ²) −1.2 to −1.7 % at 60 MeV and −1.8 to −2.6 % at 86 MeV |
 | SRG undone at the pair level instead of the three-nucleon level | +0.9 % (60 MeV, 40°) |
 | two-nucleon kernel O(e²δ²) → O(e²δ⁴) | +0.9 to +6.3 % at 60 MeV, −0.2 to +4.5 % at 86 MeV |
 | α_E1 of both nucleons by ±2 × 10⁻⁴ fm³ | ∓3.3 to 3.8 % at 60 MeV, ∓6.7 to 9.2 % at 86 MeV |
 | β_M1 of both nucleons by ±2 × 10⁻⁴ fm³ | ∓3.6 % (40°) to ±3.3 % (159°) at 60 MeV, ∓8.6 % to ±6.8 % at 86 MeV |
 | three-nucleon kernel | below 0.1 % |
 
-To close the gap with the polarisabilities alone, α_E1 would have to rise by about 12 units at 60 MeV and fall by
-about 20 at 86 MeV. Its value is about 11.
+By proportion, α_E1 alone would have to rise by about 7 units to remove the 13 % at 60 MeV (12 units for the point at
+40°), and fall by 7 to 10 units to remove the 33 % at 86 MeV (about 20 for the point at 90°). Its value is about 11.
 
 ## 86 MeV: the data are probably not purely elastic
 
@@ -82,7 +82,8 @@ structure of ⁶Li hardly enters there. What remains:
   factor A/Z = 2. The power counting suppresses it above about 50 MeV [3]; how much is left at 60 MeV in ⁶Li is not known.
 - The two-nucleon currents are large: they raise the cross section by a factor 2.4 to 2.6 at 60 MeV. An error of 10 % in
   their amplitude is 7 % in the cross section.
-- The normalisation of the experiment. Ref. [2] quotes 3.0 % for the photon flux and 3.7 % for the acceptance.
+- The normalisation of the experiment. Ref. [1] quotes 2.0 % for the number of photons and 2.4 % for the solid angle
+  (Ref. [2] at 86 MeV: 3.0 % and 3.7 %).
 
 An inelastic contribution at 60 MeV would lower the elastic data and make the difference larger.
 

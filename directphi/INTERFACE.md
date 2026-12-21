@@ -22,11 +22,12 @@ Stream binary, little endian, `int32` and `float64`, matrices in Fortran order (
       float64 c(dj, nst)
 
 State a of the channel: |a> = Σ_g c(g, a) |g>, g = |(n1 (l1 s) j1 t), (n2 (l2 1/2) I); J>, isospin (t 1/2) T,
-(−1)^(l1+s+t) = −1. `j1`, `s`, `t` are the quantum numbers themselves, `twoI` = 2I. The states are antisymmetric
-and orthonormal (2.5e-12). `nfull`: the jj states have 2 n1 + l1 + 2 n2 + l2 ≤ nfull. `isrg` = 1: the state of the
-evolved Hamiltonian has been transformed back with the three-nucleon U (|a, bare> = Σ U(a, ã)|ã>); 0: channel
-without a transformation file (J_a ≥ 11/2), written as it is. `occ`: weight of a natural state summed over MT_a
-(mode `nat`), or −1 (mode `full`).
+(−1)^(l1+s+t) = −1. `j1`, `s`, `t` are the quantum numbers themselves, `twoI` = 2I. The states are antisymmetric and
+orthonormal (2.5e-12 in version 1; in version 2 as far as the source space holds them, `rho3_export` prints the
+deviation). `nfull`: the jj states have 2 n1 + l1 + 2 n2 + l2 ≤ nfull. `isrg` = 1: the state of the evolved
+Hamiltonian has been transformed back with the three-nucleon U (|a, bare> = Σ U(a, ã)|ã>); 0: channel without a
+transformation file (J_a ≥ 11/2), written as it is. `occ`: weight of a natural state summed over MT_a (mode `nat`), or
+−1 (mode `full`).
 
 `omega` and `b` are those of the jj states. In version 1 they are also those of the density (`PREFIX_rho3q.bin`).
 Version 2 is written when the SRG files were converted from another oscillator energy (`a3_freqconv`): the bare

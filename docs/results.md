@@ -6,8 +6,9 @@ the READMEs of the code folders.
 
 ## ³H and ³He
 
-Two sets of constants are used. `pub` has the published values (c_E = −0.38595). In `fit`, c_E is changed by 0.3 %
-to −0.384809, so that E(³He) equals the energy quoted with the reference densities.
+Two sets of constants are used. `pub` has the published values (c_E = −0.38595). In `fit`, c_E is changed by 0.3 % to
+−0.384809, so that E(³He) equals the energy quoted with the reference densities. `fit` is the default of
+`generateDens.py`.
 
 | | ³He pub | ³He fit | ³He reference | ³H pub | ³H fit | ³H reference |
 |---|---|---|---|---|---|---|
@@ -97,10 +98,11 @@ pair-level density files (U₂ only), and the last row from the files of `densit
 | A, back3N | | −11.274 | −11.398 | −11.432 | −11.430 | | |
 
 The last energy steps are −0.122 and −0.062 MeV. At 24 MeV with the stock SRG files they are about twice as large
-(−0.212 and −0.133 MeV; A: +0.7 % per step). The conversion carries the three-nucleon part on the source states
-with N ≤ 20 (`directphi/run_freqconv.sh`); with the source states up to N = 36, E is 1.4 and 3.7 keV higher at
-N_max 14 and 16. ⁴He with the same SRG set does not depend on ħω to 1 keV over 16–24 MeV (−28.267 to −28.268 MeV at
-N_max 16). N_max 16 takes 6 min and 15.7 GB for Φ₃ (16 threads, `single = 'thc'` of `phi3_solve`).
+(−0.212 and −0.133 MeV; A, back3N: +0.9 % from N_max 12 to 14). The conversion carries the three-nucleon part on the
+source states with N ≤ 20 (`directphi/run_freqconv.sh`); with the source states up to N = 36, where the cut of the
+channel allows it, E is 1.4 and 3.7 keV higher at N_max 14 and 16. ⁴He with the same SRG set does not depend on ħω to
+1 keV over 16–24 MeV (−28.267 to −28.268 MeV at N_max 16). N_max 16 takes 6 min and 15.7 GB for Φ₃ (16 threads,
+`single = 'thc'` of `phi3_solve`).
 
 The cross section of Compton scattering with these densities is compared with experiment in
 [compton-6Li.md](compton-6Li.md).
@@ -114,11 +116,12 @@ This was the default until 21 Dec 2026. The three-nucleon SRG runs at 24 MeV its
 | E (MeV) | −27.1563 | −28.2550 | −28.8506 | −29.1988 | −31.994 |
 
 The energy is not converged at N_max = 12, which takes 5 min and 3.7 GB up to the first density file
-([timings.md](timings.md)). N_max = 14 gives −29.4103 MeV (`directphi/README.md`) and N_max = 16 −29.54 MeV. The
-space of the three-nucleon SRG is too small in this set-up, and the energies are about 1.7 MeV too high
+([timings.md](timings.md)). N_max = 14 gives −29.4103 MeV (`directphi/README.md`) and N_max = 16 −29.54 MeV. The space
+of the three-nucleon SRG is too small in this set-up, and the energies are 1.8 to 1.9 MeV too high
 ([fc-srg.md](fc-srg.md)).
 
 At N_max = 6 and 8 the energy, Φ₃ and the densities agree to 3e-10 or better with a calculation through the
-six-nucleon wave function (`directphi/README.md`). At N_max = 8 that calculation takes 19.5 min and 54 GB, and the
-solution for Φ₃ takes 2.6 s and 0.24 GB. For N_max = 10 and 12 we have filed the two-nucleon densities at 60 MeV
-for ten angles, Φ₃, Φ₂ and the three-nucleon density between its natural states (1834 and 3293 states).
+six-nucleon wave function (`directphi/README.md`). At N_max = 8 that calculation takes 19.5 min and 54 GB. Φ₃ with its
+tables took 51 s and 1.7 GB on 6 Dec 2026, and the eigenvalue problem alone now takes 2.6 s and 0.24 GB. For N_max =
+10 and 12 we have filed the two-nucleon densities at 60 MeV for ten angles, Φ₃, Φ₂ and the three-nucleon density
+between its natural states (1834 and 3293 states).

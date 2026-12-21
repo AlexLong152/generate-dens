@@ -100,8 +100,8 @@ N_max = 10 (976 337 amplitudes in Φ₃):
 | total to the first density file | 6.6 min | 1.4 min |
 | Φ₃ at N_max = 12 | 26 min, 26 GB | 39 s, 3.0 GB |
 
-What changed is in `directphi/README.md`, sections of 19 and 20 Dec 2026. The density file of ⁶Li has 9 MB. For ³He
-it is the ρ₂ row above, 138 s per point.
+What changed is in `directphi/README.md`, sections of 19 and 20 Dec 2026. The density file of ⁶Li has 9 to 10 MB. For
+³He it is the ρ₂ row above, 138 s per point.
 
 Only Φ₃ has to be kept. Its file (8 MB at N_max = 10) is enough to make Φ₂, Φ₁ and all densities again with
 `directphi/phi3_dens`, so the moments of ρ₃(q) (1.2 GB between the natural states) need not be stored. For ⁶Li

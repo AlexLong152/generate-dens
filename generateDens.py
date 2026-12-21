@@ -109,7 +109,7 @@ VENV = os.path.join(ROOT, '.venv')
 #   oscillator  A >= 4.  Phi_3 is the lowest eigenvector of C(A,3) P (h_3 x 1) P in the Jacobi oscillator basis
 #               (directphi/), with the forces evolved by the SRG (SRG_LAMBDA); the transformation is undone in the
 #               density files.  The chain averages the charge dependence of the forces over the pairs, which is exact
-#               for T = 0.  phi3_solve takes 3 <= A <= 7 and phi3_dens makes Phi_2 and Phi_1 for A <= 6: a further
+#               for T = 0.  phi3_solve takes any A >= 3 and phi3_dens makes Phi_2 and Phi_1 for A <= 6: a further
 #               nucleus with T = 0 within these limits is a further entry.
 # Entries of an oscillator nucleus: prefix of the work files; 'omega' and 'srg_omega': its set-up if no option names
 # one (srg_setup): the oscillator energy in MeV, and the oscillator energy at which the three-nucleon SRG is evolved
@@ -133,8 +133,8 @@ SRG_CUTS = {'stock': dict(N='36 33 27 26 26 25 25 24 24 23', omega=SRG_OMEGA,
 # Frequency-converted SRG (FC-SRG, docs/fc-srg.md): the three-nucleon SRG is evolved once at the oscillator energy
 # 'srg_omega' with the large cuts for its whole space (directphi/run_srg_om.sh ... full), and its three-nucleon part
 # and its transformation are converted to the oscillator energy of the run (directphi/run_freqconv.sh).  FC_SRG is
-# the set-up of the nuclei with A >= 6, written FC-SRG 32->16: the nucleus is solved at 16 MeV, where it converges
-# fastest in N_max and where an SRG evolved at that energy itself would run in too small a space.
+# the set-up of the nuclei with A >= 6, written FC-SRG 32->16: the nucleus is solved at 16 MeV, where its energy is
+# lowest from N_max 10 on and where an SRG evolved at that energy itself would run in too small a space.
 FC_SRG = dict(omega=16.0, srg_omega=32.0)
 NUCLEI = {
     '3H': dict(A=3, Z=1, twoJ=1, parity=0, twoT=1, solver='faddeev'),

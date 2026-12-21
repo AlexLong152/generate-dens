@@ -2,8 +2,11 @@
 
 ## Settings
 
-`generateDens.py setup` writes these to `local.env` in the top folder, one `KEY=value` per line without blanks.
-The Makefiles and the run scripts read this file.
+`generateDens.py setup` writes the variables from `FC` to `THREADS`, `MANTLE` and `DENSITIES_ROOT` to `local.env` in
+the top folder, one `KEY=value` per line without blanks, and with them `SETUP_HOST`, the name of the computer: on
+another computer the set-up runs again. `NN_POTENTIAL_*` are added to the file by hand. The Makefiles,
+`generateDens.py` and `directphi/run_rho2.sh` read it. `RESULTS_ROOT`, `DENS_SAVED` and `GENDENS_WFDIR` are
+environment variables, and `file_generated.py` takes `DENSITIES_ROOT` from the environment as well.
 
 | variable | meaning | default |
 |---|---|---|
@@ -15,7 +18,7 @@ The Makefiles and the run scripts read this file.
 | `THREADS` | threads of a run of `generateDens.py` | number of cores, at most 16 |
 | `NN_POTENTIAL_FINE`, `NN_POTENTIAL_FADDEEV` | NN potential files used instead of the tables of `nn/` (as `--potential`) | none |
 | `MANTLE` | checkout of DensityScattering | `DensityScattering` next to this repository |
-| `DENSITIES_ROOT` | folder that holds the downloaded densities, `densities-<nucleus>/` | the folder that contains this repository |
+| `DENSITIES_ROOT` | folder that holds the downloaded densities, `densities-<nucleus>/` | the one the set-up finds or is given, else none |
 | `RESULTS_ROOT` | folder that holds the stored results (used by `file_generated.py`) | `~/Dropbox` |
 | `DENS_SAVED` | store of `construct` (`--save`) | `~/.dens-saved` |
 | `GENDENS_WFDIR` | wave functions read by `construct` | `run/output` |
@@ -44,8 +47,9 @@ repository. Each density file carries the parameters of its Φ and its kinematic
 
 The ⁴He and ⁶Li amplitudes are coefficients in the antisymmetric three-nucleon states stored in
 `directphi/output/cfp`. These states are eigenvectors of a degenerate eigenvalue and can come out differently on
-another computer. The Φ file therefore records the sha256 of every table, and `density` refuses a Φ whose tables
-are not those on disk. To use such a Φ file on another computer, copy the `cfp` folder with it.
+another computer. The Φ file therefore records the sha256 of every table, and `density` refuses a Φ whose tables are
+not those on disk. To use such a Φ file on another computer, copy the `cfp` folder and the SRG folder (`show FILE`
+names it) with it; `density` compares the SRG files as well.
 
 The script does not yet write the one-nucleon density of ⁴He and ⁶Li in the downloaded layout. For ³He and ³H it writes
 the densities in the format of `construct/`; `construct/write_densfiles.py` converts them and needs the downloaded
@@ -63,14 +67,14 @@ python3 generateDens.py build
 python3 tests/run_tests.py
 ```
 
-runs in 20 s and needs no input files. It solves the Faddeev equation for the Malfliet–Tjon I-III and V potentials
-and for the Reid soft-core potential, computes the matrix of the three-nucleon force in the oscillator basis in
-two ways, and solves for Φ₃ of three, four and six nucleons bound by an oscillator force, for which the energy and
-the form factors of Φ₃, Φ₂ and Φ₁ are known in closed form. One test reads the sources instead (see below). Each
-number is compared with the value this code gave
-before (to the digits a change of compiler or thread number may move), with the published value where there is
-one [11], with the exact value, or with an identity (⟨H⟩ = E, both routes give one matrix). The exit status is the
-number of failed comparisons. The comparisons with the downloaded densities need those files and are in
+runs in 20 s and needs no input files; use the `PYTHON` of `local.env` if that is not `python3`. It solves the Faddeev
+equation for the Malfliet–Tjon I-III and V potentials and for the Reid soft-core potential, computes the matrix of the
+three-nucleon force in the oscillator basis in two ways, and solves for Φ₃ of three, four, six, eight and ten nucleons
+bound by an oscillator force, for which the energy is known in closed form, and for three and four nucleons also the
+form factors of Φ₃, Φ₂ and Φ₁. One test reads the sources instead (see below). Each number is compared with the value
+this code gave before (to the digits a change of compiler or thread number may move), with the published value where
+there is one [11], with the exact value, or with an identity (⟨H⟩ = E, both routes give one matrix). The exit status
+is the number of failed comparisons. The comparisons with the downloaded densities need those files and are in
 `VALIDATION.md`.
 
 The Fortran sources are free-form Fortran 2018: modules with `implicit none`, explicit interfaces and `intent` for

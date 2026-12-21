@@ -11,7 +11,7 @@ Hamiltonian (Λ = 450 MeV; Λ = 500 MeV as a second case):
   Λ = 450: c_D = 0.8918, c_E = −0.38595; Λ = 500: c_D = −1.2788, c_E = −0.38214; Λ_χ = 700 MeV, F_π = 92.4 MeV;
 - nonrelativistic kinetic energy with the averaged mass m_N = 938.918 MeV; total isospin T = 1/2 and T = 3/2.
 
-Literature: the references of `README.md`. The np-only Python port of the SMS potential (BUQEYE, MIT licence) is
+Literature: `docs/references.md`. The np-only Python port of the SMS potential (BUQEYE, MIT licence) is
 kept unmodified in `nn/port/`.
 
 ## 1. Units and constants
@@ -116,8 +116,9 @@ No NN-only ³H/³He energies are published for N4LO+.
 
 ## 7. Working rules
 
-- Fortran 90 (gfortran 13, OpenMP, LAPACK), one Makefile per folder; Python (numpy, scipy, sympy, h5py) for tables,
+- Fortran 2018 (gfortran 13 with `-std=f2018`, OpenMP, LAPACK), one Makefile per folder; Python (numpy, scipy, sympy, h5py) for tables,
   fits and checks.
 - Each part lives in its own folder (`nn/`, `faddeev/`, `tnf/`, `dens/`, ...) and is run from there; modules taken
-  from another project are copied, not linked.
-- Every number quoted in a README comes from a run whose command and log are kept in the folder.
+  from another project are copied, except the two files `construct/` compiles from the checkout of DensityScattering.
+- Every number quoted in a README comes from a run whose command and log are kept in the folder (git ignores the
+  logs).

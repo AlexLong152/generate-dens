@@ -6,8 +6,7 @@ a paper: terse, complete, and dated. The corresponding records for the other par
 folders. Paths that start with `inductiveN/checks/`, `inductiveN/testSuite/`, `inductiveN/test-densGeneration/` or
 `DensityScattering/` point into two companion projects that are not part of this repository.
 
-Since 7 Dec 2026 the repository holds only the programs of the two density chains (`README.md`, "What is in the
-repository"). Programs, scripts and inputs named below that are not in it (`dens/he3dens`, the Python scripts of
+Since 7 Dec 2026 the repository holds only the programs of the two density chains (`README.md`, "Directory layout"). Programs, scripts and inputs named below that are not in it (`dens/he3dens`, the Python scripts of
 `dens/`, `densfiles/`, `run/inputs/sens_*`, the code `inductiveN/` of the inductive route, the ⁴He programs, the
 tests of every folder) are in its history: `git log --diff-filter=D --name-only`.
 
@@ -269,7 +268,7 @@ entries).
 
 ## Sources of the Hamiltonian (as of 1 Dec 2026)
 
-Full references: `README.md`.
+Full references: `docs/references.md`.
 
 - NN potential: no complete public implementation was found. The `scattering-emulators` repository of BUQEYE
   (MIT licence, companion of arXiv:2301.05093) contains `emulate/emulate_kvp/sms_chiral_potential.py`, a
@@ -355,7 +354,7 @@ The ⁶Li density files and the Compton results that were filed before this date
 ## One method for ³H, ³He, ⁴He and ⁶Li (8 Dec 2026)
 
 The oscillator programs of `directphi/` were generalised from A = 5, 6, 7 to 3 ≤ A ≤ 7, ⁴He was added to
-`generateDens.py`, and the script now takes the way to Φ₃ from one table of nuclei (`README.md`, Method;
+`generateDens.py`, and the script now takes the way to Φ₃ from one table of nuclei (`docs/method.md`;
 `directphi/README.md`, "⁴He and three nucleons").
 
 **The existing outputs did not change.** The sources before and after were built in two folders and run with one

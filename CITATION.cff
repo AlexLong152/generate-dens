@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below, and the papers listed in README.md for the methods."
 type: software
-title: "generate-dens: nuclear densities and amplitudes of 3H, 3He and 6Li for the density approach"
+title: "generate-dens: nuclear densities and amplitudes of 3H, 3He, 4He and 6Li for the density approach"
 authors:
   - family-names: Long
     given-names: Alexander

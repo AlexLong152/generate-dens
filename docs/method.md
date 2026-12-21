@@ -21,7 +21,8 @@ What `generateDens.py` uses for ⁴He and ⁶Li when no option is given:
 - Density file: the SRG transformation is undone with clusters of up to three nucleons. The momentum mesh and the
   partial waves are those of the downloaded file of the same energy and angle.
 
-³H and ³He are solved with the bare forces, with their charge dependence (table below).
+³H and ³He are solved with the bare forces, with their charge dependence (table below), and by default with c_E =
+−0.384809 (`--set fit`, [results.md](results.md)).
 
 ## From Φ₃ to the densities
 
@@ -49,15 +50,13 @@ is a further line of it.
 | density file | `construct/write_densfiles.py` | `directphi/run_rho2.sh`, with the SRG transformation undone |
 
 The SRG is used where the basis needs it. The oscillator basis does not converge with the bare forces in the model
-spaces that fit into memory, so for A ≥ 4 the NN force is evolved in the two-nucleon space and the NN and
-three-nucleon forces together in the three-nucleon space. Induced three-nucleon forces are therefore kept, and
-induced forces of four and more nucleons are neglected. In the density file the transformation is undone with
-clusters of up to three nucleons ("SRG-and-back", Ref. [7]). For ⁶Li and heavier nuclei the three-nucleon SRG is
-evolved at ħω = 32 MeV and converted to the ħω of the calculation ([FC-SRG](fc-srg.md)). In momentum space three
-nucleons are solved with the bare forces and nothing has to be undone. The oscillator solver accepts 3 ≤ A ≤ 7, and
-for A = 3 it diagonalises h₃ (`tests/` has this case with a force for which the result is known). ³H and ³He stay
-with the Faddeev equation, which needs no SRG and keeps the charge dependence of the forces and the admixture of
-isospin 3/2.
+spaces that fit into memory, so for A ≥ 4 the forces are evolved as described above. In the density file the
+transformation is undone with clusters of up to three nucleons ("SRG-and-back", Ref. [7]). For ⁶Li the three-nucleon
+SRG is evolved at ħω = 32 MeV and converted to the ħω of the calculation ([FC-SRG](fc-srg.md)). In momentum space
+three nucleons are solved with the bare forces and nothing has to be undone. `phi3_solve` takes any A ≥ 3 (`phi3_dens`
+makes Φ₂ and Φ₁ for A ≤ 6), and for A = 3 it diagonalises h₃ (`tests/` has this case with a force for which the result
+is known). ³H and ³He stay with the Faddeev equation, which needs no SRG and keeps the charge dependence of the forces
+and the admixture of isospin 3/2.
 
 The steps, in the order in which `generateDens.py` runs them:
 
