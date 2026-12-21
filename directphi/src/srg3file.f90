@@ -18,6 +18,10 @@ module srg3file
   public :: srg3hd, srg3_open
 
   !> Header of a three-nucleon SRG file; for version 1, omb = omega and ukind = 1.
+  !> nmax, d: largest N and number of the bare states; nlow, dlow: the same for the evolved states stored; ukind = 1:
+  !> the transformation u follows; omega, omb: oscillator energy of the evolved and of the bare states (MeV); lambda in
+  !> fm^-1; e0, e0l: lowest eigenvalue of the bare and of the evolved Hamiltonian (MeV; e0l of version 2: on N <=
+  !> nlow).
   type srg3hd
     integer :: version = 1, twoJ = 0, par = 0, nmax = 0, nlow = 0, d = 0, dlow = 0, ukind = 1
     real(dp) :: omega = 0.0_dp, lambda = 0.0_dp, e0 = 0.0_dp, e0l = 0.0_dp, omb = 0.0_dp
@@ -34,6 +38,7 @@ contains
     open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
     read (u) first
     if (first > 0) then
+      ! the first word is twoJ and belongs to the header
       read (u, pos=1) hd, rh
       h%version = 1; ob = rh(1); uk = 1
     else if (first == -2) then
@@ -42,7 +47,9 @@ contains
     else
       error stop 'srg3_open: unknown version of a three-nucleon SRG file'
     end if
-    h%twoJ = hd(1); h%par = hd(2); h%nmax = hd(3); h%nlow = hd(4); h%d = hd(5); h%dlow = hd(6); h%ukind = uk
-    h%omega = rh(1); h%lambda = rh(2); h%e0 = rh(3); h%e0l = rh(4); h%omb = ob
+    h%twoJ = hd(1); h%par = hd(2); h%nmax = hd(3); h%nlow = hd(4)
+    h%d = hd(5); h%dlow = hd(6); h%ukind = uk
+    h%omega = rh(1); h%lambda = rh(2); h%e0 = rh(3)
+    h%e0l = rh(4); h%omb = ob
   end subroutine srg3_open
 end module srg3file

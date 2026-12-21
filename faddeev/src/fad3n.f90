@@ -1,5 +1,13 @@
 !> Three-nucleon bound state (3H, 3He; J = 1/2, positive parity) from the Faddeev equation in momentum space.
 !> Usage:  fad3n input.nml     (namelist &input, see README.md)
+!>
+!> The energy is the zero of eta(E) - 1, found by the secant method from the start energies e1 and e2.  The search ends
+!> after at most itmax steps without a test of convergence: the printed eta - 1 tells whether it has converged.  The
+!> result is a bound state only if E is negative and below the energies of the two-body bound states, which
+!> two_body_report prints.
+!>
+!> The three-nucleon force (tnf = .true.) is that of the module tnf_mod linked to the program: the test force of
+!> tnf_dummy.f90, proportional to the NN potential, unless the Makefile is called with TNF_SRC = ../tnf/src/tnf_mod.f90.
 program fad3n
   use kinds, only: dp
   use quadrature, only: radial_mesh
@@ -16,22 +24,29 @@ program fad3n
   implicit none
 
   ! ---- input
-  character(8) :: nucleus = '3H'
-  character(8) :: pot = 'MT13'
-  character(512) :: potfile = '', meshfile = '', prefix = 'output/run'
-  real(dp) :: hb2m_in = -1.0_dp
-  integer :: j12max = 1, l12max = 99, lammax = 99, lsummax = 99
+  character(8) :: nucleus = '3H'   !< 3H (M_T = -1/2) or 3He (M_T = +1/2)
+  character(8) :: pot = 'MT13'   !< FILE or the name of a built-in model (pot_setup)
+  character(512) :: potfile = '', meshfile = '', prefix = 'output/run'   !< NN potential; text file of the p mesh; output files
+  real(dp) :: hb2m_in = -1.0_dp   !< hbar^2/m in MeV fm^2; not positive: value of module potential
+  integer :: j12max = 1, l12max = 99, lammax = 99, lsummax = 99   !< largest j, l, lam, l + lam of the Faddeev channels
+  ! t32: channels with T = 3/2; coulomb: pp Coulomb force in 3He; cib_np: np force in all pairs; mesh_only: stop after
+  ! meshfile is written (no effect without meshfile); write_files: wave-function files (only together with full_wf)
   logical :: t32 = .false., coulomb = .true., cib_np = .false., mesh_only = .false., write_files = .true.
+  ! solver meshes: radial_mesh(np1, np2, pa, pb, pc) for p, which must be the mesh of the potential file, and
+  ! radial_mesh(nq1, nq2, qa, qb, qc) for q, limits in fm^-1; nx: angular points of the permutation operator
   integer :: np1 = 44, np2 = 20, nq1 = 52, nq2 = 12, nx = 24
   real(dp) :: pa = 1.0_dp, pb = 7.0_dp, pc = 35.0_dp, qa = 1.0_dp, qb = 5.0_dp, qc = 18.0_dp
+  ! output meshes in the same notation, largest j, lam, l + lam of the output channels
   integer :: npo1 = 44, npo2 = 12, nqo1 = 52, nqo2 = 12, nxo = 24, jout = 5, lamout = 7, lsumout = 8
   real(dp) :: poa = 1.0_dp, pob = 5.0_dp, poc = 18.0_dp, qoa = 1.0_dp, qob = 5.0_dp, qoc = 18.0_dp
-  real(dp) :: e1 = -8.0_dp, e2 = -7.5_dp, etol = 1.0e-6_dp, atol = 1.0e-9_dp
-  integer :: kmax = 40, check3d = 0, itmax = 20
+  real(dp) :: e1 = -8.0_dp, e2 = -7.5_dp, etol = 1.0e-6_dp, atol = 1.0e-9_dp   !< e1, e2, etol in MeV; atol: tolerance of arnoldi
+  integer :: kmax = 40, check3d = 0, itmax = 20   !< Arnoldi steps; momentum sets of the antisymmetry test; secant steps
+  ! tnf: three-nucleon force; full_wf: Psi on the output meshes; check_p: test of P Psi = 2 Psi (with full_wf);
+  ! check_h: expectation values with another discretisation of P (nx_alt points, interpolation mode interp_alt)
   logical :: tnf = .false., check_p = .false., full_wf = .true., check_h = .false.
-  integer :: nx_alt = 40, interp_alt = 8, tensor_sign = 1
-  integer :: interp_mode = interp_default     ! interpolation in the permutation operator (module interp)
-  logical :: smooth_interp = .true.           ! interpolate (E - H0) psi instead of psi
+  integer :: nx_alt = 40, interp_alt = 8, tensor_sign = 1   !< tensor_sign < 0: pot_reverse_tensor
+  integer :: interp_mode = interp_default     !< interpolation in the permutation operator (module interp)
+  logical :: smooth_interp = .true.           !< interpolate (E - H0) psi instead of psi
   ! test factors and parameters of the built-in potentials: the components of pot_model (module potential), with
   ! its defaults
   type(pot_model), parameter :: m0 = pot_model()
@@ -41,6 +56,8 @@ program fad3n
   real(dp) :: og_vpi = m0%og_vpi, og_mu = m0%og_mu, og_b = m0%og_b, og_vr = m0%og_vr, og_kr = m0%og_kr, &
               og_vt = m0%og_vt, og_kt = m0%og_kt, og_vs = m0%og_vs, og_ks = m0%og_ks, og_vodd = m0%og_vodd, &
               og_kodd = m0%og_kodd, og_vls = m0%og_vls, og_kls = m0%og_kls
+  ! channels of Psi given to the three-nucleon force (tnf_jmax < 0: the Faddeev channels); cut-off in MeV, c_i in
+  ! GeV^-1, c_D and c_E dimensionless
   integer :: tnf_jmax = -1, tnf_lammax = 99, tnf_lsummax = 99
   real(dp) :: tnf_lambda = 450.0_dp, tnf_c1 = -1.23_dp, tnf_c3 = -4.65_dp, tnf_c4 = 3.28_dp, tnf_cd = 0.8918_dp, &
               tnf_ce = -0.38595_dp
@@ -54,11 +71,14 @@ program fad3n
 
   character(512) :: inpfile
   integer :: u, ios, k, a, it, niter, npm, nqm, npo, nqo, i, twoMT_in
+  ! pm, qm: solver meshes, po, qo: output meshes, wpqo = w_p p^2 w_q q^2 and g0o = G0 on the output meshes
   real(dp), allocatable :: pm(:), wpm(:), qm(:), wqm(:), po(:), wpo(:), qo(:), wqo(:), wpqo(:, :)
+  ! psi: Faddeev component, chi = P psi, big = Psi = (1 + P) psi, vpsi = V_12 Psi, bigt and w3 = V^(3) bigt: Psi and
+  ! result of the three-nucleon force, psio: Psi on the output meshes
   real(dp), allocatable :: psi(:, :, :), chi(:, :, :), big(:, :, :), vpsi(:, :, :), w3(:, :, :), bigt(:, :, :)
   real(dp), allocatable :: psio(:, :, :), tmp(:, :, :), g0o(:, :)
-  type(chset_t) :: oset
-  type(perm_t) :: pfo, poo, palt
+  type(chset_t) :: oset   !< output channels
+  type(perm_t) :: pfo, poo, palt   !< P from solver to output meshes, within the output meshes, of check_h
   real(dp) :: n_alt, t_alt, v_alt, ev1s0
   real(dp) :: ea, eb, etaa, etab, enew, resid, t0, t1, tstart, enorm, ekin, evs, evc, ev3, norm_f, norm_o, &
               ekin_o, pls(0:2, 2, 2), psym, rp, rn, zp, zn, pt32, sgn, dev, dmax, amax, k1(3), k2(3), k3(3), rr(9)
@@ -104,6 +124,7 @@ program fad3n
   end if
 
   ! ---- channels and potential
+  ! the pair blocks have to cover the channels of the solver, of the output and of the three-nucleon force
   call setup_blocks(max(j12max, jout, tnf_jmax), 99)
   call fad_channels(j12max, l12max, lammax, lsummax, t32)
   call pot_setup(trim(pot), trim(potfile), twoMT_in, npm, pm, wpm, coulomb, 6, j12max, &
@@ -112,7 +133,8 @@ program fad3n
                            mt_mur=mt_mur, og_vpi=og_vpi, og_mu=og_mu, og_b=og_b, og_vr=og_vr, og_kr=og_kr, og_vt=og_vt, &
                            og_kt=og_kt, og_vs=og_vs, og_ks=og_ks, og_vodd=og_vodd, og_kodd=og_kodd, og_vls=og_vls, &
                            og_kls=og_kls))
-  ! restrict the Faddeev channels to l <= l12max by removing the potential in higher partial waves
+  ! fad_channels leaves out the channels with l > l12max; the potential in these partial waves is removed as well, because
+  ! it would still act in the t-matrix of the coupled blocks
   call pot_restrict(l12max, j12max)
   if (cib_np) call pot_np_in_all_pairs()
   if (tensor_sign < 0) then
@@ -143,6 +165,7 @@ program fad3n
   end if
 
   ! ---- energy search: secant iteration on eta(E) = 1
+  ! start vector with the threshold behaviour p^l q^lam; every later energy starts from the last eigenvector
   allocate (psi(np, nq, fset%nch))
   do k = 1, fset%nch
     a = fset%ch_ss(k)
@@ -155,6 +178,7 @@ program fad3n
   call eta_of_e(e1, etaa); ea = e1
   call eta_of_e(e2, etab); eb = e2
   do it = 1, itmax
+    ! zero of the straight line through the last two points (E, eta - 1)
     enew = eb + (1.0_dp - etab) * (eb - ea) / (etab - etaa)
     ea = eb; etaa = etab
     eb = enew
@@ -168,6 +192,8 @@ program fad3n
   allocate (chi(np, nq, fset%nch), big(np, nq, fset%nch), vpsi(np, nq, fset%nch))
   call papply(pff, psi, chi, g0, g0)
   big = psi + chi
+  ! 3 <psi|Psi> = <Psi|Psi> summed over all partial waves; sign: 3S1 channel with lam = 0, T = 1/2 positive at the
+  ! smallest momenta
   psi = psi / sqrt(3.0_dp * dotw(psi, big))
   k = find_channel(fset, 0, 1, 1, 0, 1, 1)
   if (k == 0) k = 1
@@ -176,12 +202,14 @@ program fad3n
   call papply(pff, psi, chi, g0, g0)
   big = psi + chi
   norm_f = dotw(big, big)
+  ! <T> = 3 <psi|H0|Psi>,  H0 = (hbar^2/m) (p^2 + 3 q^2/4)
   ekin = 0.0_dp
   do k = 1, fset%nch
     do i = 1, nq
       ekin = ekin + 3.0_dp * hb2m * sum(wpq(:, i) * (p**2 + 0.75_dp * q(i)**2) * psi(:, i, k) * big(:, i, k))
     end do
   end do
+  ! three equal pairs: <V> = 3 <Psi|V_12|Psi> in the Faddeev channels
   call vnn_apply(fset, big, vpsi, 1)
   evs = 3.0_dp * dotw(big, vpsi)
   call vnn_apply(fset, big, vpsi, 2)
@@ -227,6 +255,7 @@ program fad3n
     v_alt = v_alt + 3.0_dp * dotw(big, vpsi)
     if (use_tnf) then
       allocate (bigt(np, nq, tset%nch), w3(np, nq, fset%nch))
+      ! with separate channels of the three-nucleon force tnf_wave still uses the P of the solver, not palt
       if (tnf_same) then
         bigt = big
       else
@@ -242,6 +271,7 @@ program fad3n
     write (*, '(a,f14.6,a)') '   <T>                                    ', t_alt / n_alt, ' MeV'
     write (*, '(a,f14.6,a)') '   <V>                                    ', v_alt / n_alt, ' MeV'
     write (*, '(a,f14.6,a)') '   <H> - E                                ', ((t_alt + v_alt) / n_alt - enorm) * 1000.0_dp, ' keV'
+    ! chi and big again with the P of the kernel
     call papply(pff, psi, chi, g0, g0)
     big = psi + chi
   end if
@@ -256,11 +286,13 @@ program fad3n
       wpqo(:, i) = wpo * po**2 * wqo(i) * qo(i)**2
       g0o(:, i) = 1.0_dp / (enorm - hb2m * (po**2 + 0.75_dp * qo(i)**2))
     end do
+    ! Psi = P psi + psi: P leads from the solver meshes directly to the output meshes, psi itself is interpolated
     call build_chset(oset, jout, 99, lamout, lsumout, .true.)
     t0 = omp_get_wtime()
     call perm_setup(pfo, fset, np, p, nq, q, oset, npo, po, nqo, qo, nxo, interp_mode)
     allocate (psio(npo, nqo, oset%nch), tmp(npo, nqo, oset%nch))
     call papply(pfo, psi, psio, g0, g0o)
+    ! as in papply: (E - H0) psi is smoother than psi
     if (smooth_interp) then
       do k = 1, fset%nch
         chi(:, :, k) = psi(:, :, k) / g0
@@ -275,6 +307,7 @@ program fad3n
     psio = psio + tmp
     write (*, '(a,i4,a,i3,a,i3,a,i4,a,f7.2,a)') ' full wave function on the output meshes (', npo, ' x', nqo, ', nx =', nxo, &
       ',', oset%nch, ' channels) in', omp_get_wtime() - t0, ' s'
+    ! norm, weight of T = 3/2 and kinetic energy <Psi|H0|Psi> in the output channels
     norm_o = 0.0_dp; ekin_o = 0.0_dp; pt32 = 0.0_dp
     do k = 1, oset%nch
       norm_o = norm_o + sum(wpqo * psio(:, :, k)**2)
@@ -301,6 +334,7 @@ program fad3n
 
     ! ---- antisymmetry of Psi evaluated in three dimensions
     if (check3d > 0) then
+      ! fixed seed; components of k1 and k2 between -0.8 and 0.8 fm^-1, k3 = -k1 - k2
       call random_seed(size=k)
       call random_seed(put=[(4711 + 13 * i, i=1, k)])
       dmax = 0.0_dp; amax = 0.0_dp
@@ -312,17 +346,27 @@ program fad3n
         call eval3d(oset, npo, po, nqo, qo, psio, k1, k3, k2, twoM, twoMT, c132, interp_mode)
         call eval3d(oset, npo, po, nqo, qo, psio, k3, k2, k1, twoM, twoMT, c321, interp_mode)
         call eval3d(oset, npo, po, nqo, qo, psio, k2, k3, k1, twoM, twoMT, c231, interp_mode)
-        do m3 = 1, -1, -2; do m2 = 1, -1, -2; do m1 = 1, -1, -2
-          do t3i = 1, -1, -2; do t2i = 1, -1, -2; do t1i = 1, -1, -2
-            amax = max(amax, abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i))))
-            dev = abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i)) + c132(istate(m1, m3, m2), istate(t1i, t3i, t2i)))
-            dmax = max(dmax, dev)
-            dev = abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i)) + c321(istate(m3, m2, m1), istate(t3i, t2i, t1i)))
-            dmax = max(dmax, dev)
-            dev = abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i)) - c231(istate(m2, m3, m1), istate(t2i, t3i, t1i)))
-            dmax = max(dmax, dev)
-          end do; end do; end do
-        end do; end do; end do
+        ! momenta, spins and isospins are permuted together: Psi changes sign under the exchange of two nucleons and is
+        ! unchanged under a cyclic permutation
+        do m3 = 1, -1, -2
+          do m2 = 1, -1, -2
+            do m1 = 1, -1, -2
+              do t3i = 1, -1, -2
+                do t2i = 1, -1, -2
+                  do t1i = 1, -1, -2
+                    amax = max(amax, abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i))))
+                    dev = abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i)) + c132(istate(m1, m3, m2), istate(t1i, t3i, t2i)))
+                    dmax = max(dmax, dev)
+                    dev = abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i)) + c321(istate(m3, m2, m1), istate(t3i, t2i, t1i)))
+                    dmax = max(dmax, dev)
+                    dev = abs(c123(istate(m1, m2, m3), istate(t1i, t2i, t3i)) - c231(istate(m2, m3, m1), istate(t2i, t3i, t1i)))
+                    dmax = max(dmax, dev)
+                  end do
+                end do
+              end do
+            end do
+          end do
+        end do
       end do
       write (*, '(a,i5,a)') ' antisymmetry in three dimensions (', check3d, ' random momentum sets, all spin-isospin components):'
       write (*, '(a,es10.3,a,es10.3,a,es10.3)') '   max |Psi(perm) -+ Psi| =', dmax, ',  max |Psi| =', amax, &
@@ -340,6 +384,7 @@ program fad3n
     end if
 
     if (write_files) then
+      ! energies in the header: E, <T>, <V_NN> with the Coulomb force, <V_3N>, the same in both files
       call write_wf(trim(prefix)//'_faddeev.wf', twoMT, np, p, wp, nq, q, wq, fset, psi, enorm, ekin, evs + evc, ev3)
       call write_wf(trim(prefix)//'_full.wf', twoMT, npo, po, wpo, nqo, qo, wqo, oset, psio, enorm, ekin, evs + evc, ev3)
       open (newunit=u, file=trim(prefix)//'_channels.txt', status='replace', action='write')
@@ -372,7 +417,8 @@ contains
     end do
   end function chq
 
-  !> Largest eigenvalue eta of the Faddeev kernel at the energy e (t matrix, then Arnoldi iteration); prints one line.
+  !> Largest real eigenvalue eta of the Faddeev kernel at the energy e in MeV (t matrix, then Arnoldi iteration); prints
+  !> one line.  psi of the program is the start vector and returns the eigenvector.
   subroutine eta_of_e(e, etav)
     real(dp), intent(in) :: e
     real(dp), intent(out) :: etav

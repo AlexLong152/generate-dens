@@ -1,9 +1,15 @@
 !> Densities of the active nucleons from the amplitude Phi_3 of phi3_solve (OUT_phi.bin),
-!> at zero and at non-zero momentum transfer, without the wave function and without Phi_1.
+!> at zero and at non-zero momentum transfer.  The wave function of the A nucleons is not needed.
 !>
-!>   phi3_dens INPUT        INPUT: namelist &run (variables below; examples in ../input)
+!>   phi3_dens INPUT        INPUT: namelist &run (examples: dens*.nml in the work folders of generateDens.py)
 !>
-!> Always: rho_3 at q = 0 (OUT_rho.bin), its trace, the energy 20 <h_3> and the kinetic energy from it.
+!> Namelist: ma, twoJ, par (0: +, 1: -), twoT, twoMT: A, 2J, parity, 2T, 2MT of the nucleus; ntot: the cut N <= ntot of
+!> the model space; omega: oscillator energy (MeV); fpot, wcoul, srg1, srg3: the forces, as fpot, wcoul, pre of
+!> h3_build; phi: file of Phi_3; out: prefix OUT of the files written; cfpdir, towerdir: folders of the three-nucleon
+!> blocks and of the tables, those of the run of phi3_solve; lmaxq: largest multipole L of the densities at q (default
+!> -1: 2 ntot, all of them); nthreads: number of threads (0: default of OpenMP).  The switches:
+!>
+!> Always: rho_3 at q = 0 (OUT_rho.bin), its trace, the energy C(A,3) <h_3> and the kinetic energy from it.
 !> qmom = .true.: density of the three active nucleons at momentum transfer q as q-independent moments
 !>                (OUT_rhoq_n3.bin), with the modules clusterdens and rhoq.
 !>                stream = .true.: the same moments written one outgoing channel after the other (module
@@ -13,7 +19,7 @@
 !>                the file that rho3_export writes from OUT_rhoq_n3.bin; the states go to OUT_natvec.bin, which
 !>                rho3_export then reads in place of OUT_rhoq_n3.bin.  The moments in the basis of the tower are
 !>                not written (29 GB at N <= 12 against 2.6 GB).
-!> pair = .true.: Phi_2 = S^T Phi_3, where S is the step Phi_2 -> Phi_3 (S^T S = 1, so this is exact; module step3
+!> pair = .true.: Phi_2 = S^T Phi_3 with the step S: Phi_2 -> Phi_3 (exact: S^T S Phi_2 = Phi_2 for a nucleus; module step3
 !>                with nfrom = 2).  Printed: norm of Phi_2, |S Phi_2 - Phi_3|, <T> from rho_2.  Files: OUT_phi2.bin
 !>                and OUT_rhoq_n2.bin.  The A - 2 spectators are written in the product basis [antisymmetric state of
 !>                three nucleons] x [nucleon] x ... (levels A - 2 and up of the tower built as product levels, whose
@@ -102,6 +108,7 @@ program phi3_dens
   call tick('tables')
   ! ---- Phi_3 from the file, placed in the sectors of the tower
   call vs_make(tw, 3, twoJ, par, twoT, v3)
+  ! sectors without a counterpart in the file stay zero
   do k = 1, v3%ps%ns
     v3%ps%s(k)%m = 0.0_dp
   end do
@@ -110,6 +117,8 @@ program phi3_dens
   if (h2(1) /= 3) error stop 'phi3_dens: the file is not a Phi_3'
   allocate (lab(7, h2(2))); read (u) lab
   nplaced = 0
+  ! the labels (cs, N_s, n_r, l_r, 2G, ca, N_a) of the file hold the channel numbers of the tower of phi3_solve: they
+  ! are read as channel numbers of this tower
   do k = 1, h2(2)
     read (u) sh
     allocate (m(sh(1), sh(2))); read (u) m
@@ -130,9 +139,11 @@ program phi3_dens
   if (nplaced /= v3%ps%ns) write (*, '(a,i8)') '    sectors of the tower without a sector in the file:', v3%ps%ns - nplaced
   ! ---- rho_3 at q = 0, energy and kinetic energy from it
   call h3_build(tw, ma, omega, fpot, wcoul, [srg1, srg3], h3, t3, nfile)
+  ! C(A,3) triples, and the weight alpha of T3 in h3 (h3mod)
   bin3 = ma * (ma - 1.0_dp) * (ma - 2.0_dp) / 6.0_dp
   alpha = 3.0_dp / (ma * (ma - 2.0_dp))
   call rho_from_phi(tw, twoT, twoMT, p3, rho)
+  ! trace over the states and MT_a: 1 for a normalised Phi_3
   tr = 0.0_dp
   do ib = 1, rho%nb
     if (rho%b(ib)%cb /= rho%b(ib)%ck) cycle
@@ -143,6 +154,9 @@ program phi3_dens
   e0 = bin3 * rho_expect(rho, h3); ekin = bin3 * alpha * rho_expect(rho, t3)
   write (*, '(a,es9.2)') ' rho_3: trace - 1 =', tr - 1.0_dp
   write (*, '(a,f16.10,a,f12.6,a)') '    E from rho_3:', e0, ' MeV, <T> from rho_3:', ekin, ' MeV'
+  ! OUT_rho.bin: int32 27182, version 1, A, 3, twoJ, par, twoT, twoMT, ntot, channels, blocks;  float64 omega, E,
+  ! C(A,3);  per channel of level 3 int32 twoJ, par, twoT, d;  per block that is not zero int32 cb, ck, 2 MT_a, float64
+  ! rho(d_cb, d_ck)
   nblk = 0
   do ib = 1, rho%nb
     if (any(rho%b(ib)%m /= 0.0_dp)) nblk = nblk + 1
@@ -166,6 +180,7 @@ program phi3_dens
     allocate (x3(cx%w%dim), x2(cx%v%dim), y3(cx%w%dim))
     call vs_pack(v3, x3)
     call st_apply(tw, cx, x3, x2)
+    ! test of the step and its transpose: S S^T Phi_3 = Phi_3 for the Phi_3 of a nucleus
     call s_apply(tw, cx, x2, y3)
     dev = maxval(abs(y3 - x3))
     call vs_unpack(cx%v, x2)
@@ -176,7 +191,8 @@ program phi3_dens
       allocate (y2(cx%v%dim)); call vs_pack(cx%v, y2)   ! Phi_2 kept for Phi_1
     end if
     deallocate (x3, x2, y3)
-    ! kinetic energy of a pair, hbar omega x^2, in the pair channels of the tower
+    ! hbar omega x^2 = 2 p^2/m of a pair (x = p b sqrt(2)), twice its kinetic energy, in the pair channels of the
+    ! tower; it couples n to n and n +- 1 at equal l and s.  <T> is (A - 1)/2 times its mean value
     allocate (t2%c(tw%lev(2)%nch)); t2%n = 2
     do ic = 1, tw%lev(2)%nch
       associate (c => tw%lev(2)%c(ic))
@@ -195,6 +211,7 @@ program phi3_dens
     call rho_from_phi(tw, twoT, twoMT, p2, rho2)
     x = 0.5_dp * (ma - 1) * rho_expect(rho2, t2)
     write (*, '(a,f12.6,a,es9.2,a)') '    <T> from rho_2:', x, ' MeV (difference to rho_3', x - ekin, ')'
+    ! layout of OUT_phi.bin (phi3_solve)
     open (newunit=u, file=trim(out) // '_phi2.bin', access='stream', form='unformatted', status='replace', action='write')
     write (u) int([p2%n, p2%ns], int32); write (u) int(p2%lab, int32)
     do k = 1, p2%ns
@@ -226,7 +243,8 @@ contains
     flush (output_unit)
   end subroutine tick
 
-  !> Phi_1 = S^T Phi_2 (A = 6: with the product spectator basis of level 5); checks; rho_1 at q = 0 and rho_1(q)
+  !> Phi_1 = S^T Phi_2 (spectators in the product basis if level A - 1 is a product level); test S Phi_1 = Phi_2 and
+  !> <T>; file OUT_phi1.bin; moments of rho_1(q).
   subroutine phi1()
     real(dp), allocatable :: z2(:)
     real(dp) :: tk, nrm
@@ -275,6 +293,7 @@ contains
     real(dp) :: bosc, ff(5), gbmax, gbfile
     integer :: nb
     character(8) :: tag
+    ! oscillator length b = hbar / sqrt(m omega) in fm
     bosc = sqrt(hb2m / omega)
     write (tag, '(a,i1)') '_rhoq_n', p%n
     call rhoq_to_file(trim(out) // trim(tag) // '.bin', tw, twoJ, par, twoT, twoMT, p, bosc, merge(lmaxq, 2 * ntot, lmaxq >= 0), &
@@ -297,11 +316,13 @@ contains
     logical, allocatable :: used(:)
     nch3 = tw%lev(3)%nch
     allocate (nv(nch3), used(nch3)); used = .false.
+    ! channels with a block of rho_3 that is not zero
     do ib = 1, rho%nb
       if (.not. any(rho%b(ib)%m /= 0.0_dp)) cycle
       if (rho%b(ib)%cb /= rho%b(ib)%ck) error stop 'phi3_dens: natq needs a density diagonal in the channels'
       used(rho%b(ib)%cb) = .true.
     end do
+    ! their numbers in the files: first T_a = 1/2, then 3/2, in the order of the tower
     nused = 0
     do it3 = 1, 3, 2
       do ic3 = 1, nch3
@@ -310,11 +331,14 @@ contains
         end if
       end do
     end do
+    ! OUT_natvec.bin: int32 27185, channels of level 3, channels used;  float64 nateps;  per channel of level 3 int32
+    ! d, number of states nst, number in the files (0: not used), and for nst > 0 float64 occ(nst), v(d, nst)
     open (newunit=u, file=trim(out) // '_natvec.bin', access='stream', form='unformatted', status='replace', action='write')
     write (u) int([27185, nch3, nused], int32); write (u) nateps
     do ic3 = 1, nch3
       d = tw%lev(3)%c(ic3)%d; nst = 0
       if (used(ic3)) then
+        ! r: density of the channel summed over MT_a; its eigenvalues are the weights occ of the natural states
         allocate (r(d, d), w(d)); r = 0.0_dp
         do ib = 1, rho%nb
           if (rho%b(ib)%cb == ic3 .and. any(rho%b(ib)%m /= 0.0_dp)) r = r + rho%b(ib)%m
@@ -323,6 +347,7 @@ contains
         call symeig(r, w)
         nst = count(w > nateps)
         allocate (nv(ic3)%v(d, nst), occ(nst))
+        ! symeig orders the eigenvalues ascending: read from the end, largest weight first
         do i3 = 1, nst
           nv(ic3)%v(:, i3) = r(:, d + 1 - i3); occ(i3) = w(d + 1 - i3)
         end do
@@ -358,6 +383,7 @@ contains
     bosc = sqrt(hb2m / omega)
     call rhoq_moments(tw, twoJ, p, bosc, merge(lmaxq, 2 * ntot, lmaxq >= 0), rq)
     call rho_from_phi(tw, twoT, twoMT, p, rr); call rho_iso(tw, rr, ri)
+    ! sum_{T_s} R^{000}_{T_s}(a', a; q = 0) = J^/(J_a^ sqrt(4 pi)) rho(a', a), rho summed over MT_a (module rhoq)
     dv = 0.0_dp
     do icq = 1, tw%lev(p%n)%nch
       allocate (s0(tw%lev(p%n)%c(icq)%d, tw%lev(p%n)%c(icq)%d)); s0 = 0.0_dp

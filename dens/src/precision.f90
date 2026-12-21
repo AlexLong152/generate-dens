@@ -2,5 +2,6 @@
 !> only the real kind, which is all that clebsch.F takes from it.  The original needs LAPACK and the build macros.
 module precision
   implicit none
+  public
   integer, parameter :: dpreal = selected_real_kind(12)
 end module precision

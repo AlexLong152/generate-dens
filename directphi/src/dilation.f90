@@ -34,6 +34,8 @@ contains
     allocate (jm(np, np), y(np), w(np), pt(np, 0:ntm), ps(np, 0:nsm))
     do l = 0, lmax
       al = l + 0.5_dp
+      ! points y: eigenvalues of the Jacobi matrix of the polynomials L_n^(l+1/2); weights: squares of the first
+      ! components of its eigenvectors.  np points are exact up to the degree 2 np - 1 > ntm + nsm
       jm = 0.0_dp
       do k = 1, np
         jm(k, k) = 2 * k - 1 + al
@@ -70,23 +72,28 @@ contains
     integer, intent(in) :: twoJ, par, twoT, nmax, l12
     integer, allocatable, intent(out) :: lab(:, :)
     integer :: pass, k, l1, s, t, j1, l2, twoI, n1, n2
+    ! pass 1 counts the states, pass 2 writes them; t follows from l1 + s + t odd
     do pass = 1, 2
       k = 0
-      do l1 = 0, min(nmax, l12); do s = 0, 1
-        t = pair_isospin(l1, s)
-        if (.not. tri(2 * t, 1, twoT)) cycle
-        do j1 = abs(l1 - s), l1 + s
-          do l2 = mod(l1 + par, 2), min(nmax, l12) - l1, 2
-            do twoI = abs(2 * l2 - 1), 2 * l2 + 1, 2
-              if (.not. tri(2 * j1, twoI, twoJ)) cycle
-              do n1 = 0, (nmax - l1 - l2) / 2; do n2 = 0, (nmax - l1 - l2) / 2 - n1
-                k = k + 1
-                if (pass == 2) lab(k, :) = [n1, l1, s, j1, t, n2, l2, twoI]
-              end do; end do
+      do l1 = 0, min(nmax, l12)
+        do s = 0, 1
+          t = pair_isospin(l1, s)
+          if (.not. tri(2 * t, 1, twoT)) cycle
+          do j1 = abs(l1 - s), l1 + s
+            do l2 = mod(l1 + par, 2), min(nmax, l12) - l1, 2
+              do twoI = abs(2 * l2 - 1), 2 * l2 + 1, 2
+                if (.not. tri(2 * j1, twoI, twoJ)) cycle
+                do n1 = 0, (nmax - l1 - l2) / 2
+                  do n2 = 0, (nmax - l1 - l2) / 2 - n1
+                    k = k + 1
+                    if (pass == 2) lab(k, :) = [n1, l1, s, j1, t, n2, l2, twoI]
+                  end do
+                end do
+              end do
             end do
           end do
         end do
-      end do; end do
+      end do
       if (pass == 1) allocate (lab(k, 8))
     end do
   end subroutine jj_labels
@@ -100,6 +107,7 @@ contains
     integer, intent(in) :: lab(:, :)
     real(dp), intent(out) :: cs(:, :)
     integer :: g, gt, n1, n2, l1, l2, nl
+    ! a dilation keeps all angular momenta, spins and isospins: only the n1, n2 of the target states are summed over
     !$omp parallel do private(g, gt, n1, n2, l1, l2, nl) schedule(dynamic, 64)
     do g = 1, size(lab, 1)
       cs(g, :) = 0.0_dp
@@ -107,6 +115,7 @@ contains
       if (nl < 0) cycle
       do n1 = 0, nl / 2
         do n2 = 0, nl / 2 - n1
+          ! the arguments of idx: n1, l1, s, j1 - l1, n2, l2, and 1 or 2 for I = l2 - 1/2 or l2 + 1/2
           gt = cht%idx(n1, l1, lab(g, 3), lab(g, 4) - l1, n2, l2, (lab(g, 8) - 2 * l2 + 3) / 2)
           if (gt == 0) cycle
           cs(g, :) = cs(g, :) + rad(n1, lab(g, 1), l1) * rad(n2, lab(g, 6), l2) * ct(gt, :)

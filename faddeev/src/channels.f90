@@ -15,32 +15,40 @@ module channels
   public :: istate, setup_blocks, find_block, build_chset, spin_space, ytable, iso_fun, iso_perm, iso_cmt, ls_coef, &
             find_channel, write_channel_table, chset_t, nblk, bj, bs, bt, bnc, bl
   ! ---- pair blocks: uncoupled (nc = 1) or coupled l = j - 1, j + 1 (nc = 2); set by setup_blocks, read-only outside
-  integer, protected :: nblk = 0
-  integer, allocatable, protected :: bj(:), bs(:), bt(:), bnc(:), bl(:, :)
+  integer, protected :: nblk = 0   !< number of pair blocks
+  integer, allocatable, protected :: bj(:), bs(:), bt(:), bnc(:), bl(:, :)   !< j, s, t, nc, l; bl(2, ib) = -1 if nc = 1
 
+  !> Set of three-nucleon channels with the tables of its spin-space functions (filled by build_chset).
   type chset_t
-    integer :: nss = 0, nch = 0
-    ! space-spin channels (l s j lam I); t follows from the Pauli principle
+    integer :: nss = 0, nch = 0   !< number of space-spin channels; number of channels including T
+    ! space-spin channels a = 1 ... nss: (l s j lam I); t follows from the Pauli principle; blk(a): pair block,
+    ! icb(a) = 1, 2: position of l in this block
     integer, allocatable :: l(:), s(:), j(:), t(:), lam(:), twoI(:), blk(:), icb(:)
-    ! channels (space-spin channel, T)
+    ! channels k = 1 ... nch: space-spin channel ch_ss(k) and 2T = ch_twoT(k); ss_ch(iT, a): channel of the
+    ! space-spin channel a with T = iT - 1/2, 0 if absent
     integer, allocatable :: ch_ss(:), ch_twoT(:), ss_ch(:, :)
-    ! groups: channels that differ only in l (within a pair block) and in T
+    ! groups g = 1 ... ngrp: channels that differ only in l (within a pair block) and in T; gblk, glam, gtwoI: pair
+    ! block, lam and 2I of the group
     integer :: ngrp = 0
-    integer, allocatable :: gblk(:), glam(:), gtwoI(:), gch(:, :, :)        ! gch(ic, iT, igrp), 0 if absent
-    ! terms of the spin-space functions
-    integer :: nterm = 0, lmax = 0, lammax = 0
+    integer, allocatable :: gblk(:), glam(:), gtwoI(:), gch(:, :, :)        !< gch(ic, iT, g): channel, 0 if absent
+    ! terms n = tfirst(a) ... tlast(a) of the spin-space function of channel a:  tco(n) Y_{l,tml(n)}(phat)
+    ! Y_{lam,tmlam(n)}(qhat) in the component c = tc(n); nterm: number of all terms
+    integer :: nterm = 0, lmax = 0, lammax = 0   !< lmax, lammax: largest l and lam of the set
     integer, allocatable :: tfirst(:), tlast(:), tc(:), tml(:), tmlam(:)
     real(dp), allocatable :: tco(:)
   end type chset_t
 
 contains
 
-  integer function istate(m1, m2, m3) result(i)      ! arguments: twice the projections (+1 or -1)
+  !> Index 1 ... 8 of the product state |m1 m2 m3> of three spins or isospins 1/2, m1 running fastest.  The arguments
+  !> are twice the projections (+1 or -1).
+  integer function istate(m1, m2, m3) result(i)
     integer, intent(in) :: m1, m2, m3
     i = 1 + (1 - m1) / 2 + (1 - m2) + 2 * (1 - m3)
   end function istate
 
-  !> Pair blocks with j <= jmax and l <= lmax12.
+  !> Pair blocks with j <= jmax and l <= lmax12.  A coupled block whose second partial wave l = j + 1 exceeds lmax12 is
+  !> kept as an uncoupled block with l = j - 1.
   subroutine setup_blocks(jmax, lmax12)
     integer, intent(in) :: jmax, lmax12
     integer :: j, pass, n
@@ -90,18 +98,21 @@ contains
   end function find_block
 
   !> Three-nucleon channels built on the pair blocks with j <= jmax: positive parity, J = 1/2,
-  !> l <= lmax12, lam <= lammax, l + lam <= lsummax; T = 1/2 and, if withT32, T = 3/2 (pair isospin 1 only).
+  !> l <= lmax12, lam <= lammax, l + lam <= lsummax; T = 1/2 and, if withT32, T = 3/2 (pair isospin 1 only).  Only the
+  !> blocks made by the last call of setup_blocks are available.
   subroutine build_chset(set, jmax, lmax12, lammax, lsummax, withT32)
     type(chset_t), intent(out) :: set
     integer, intent(in) :: jmax, lmax12, lammax, lsummax
     logical, intent(in) :: withT32
     integer :: pass, n, ib, ic, l, twoI, lam, a, nch, g, k
+    ! space-spin channels: the first pass counts them, the second one stores them
     do pass = 1, 2
       n = 0
       do ib = 1, nblk
         if (bj(ib) > jmax) cycle
         do ic = 1, bnc(ib)
           l = bl(ic, ib)
+          ! J = 1/2 allows I = j - 1/2 and j + 1/2; positive parity selects one of the two values lam = I - 1/2, I + 1/2
           do twoI = abs(2 * bj(ib) - 1), 2 * bj(ib) + 1, 2
             lam = (twoI - 1) / 2
             if (mod(l + lam, 2) /= 0) lam = lam + 1
@@ -119,6 +130,7 @@ contains
         allocate (set%l(n), set%s(n), set%j(n), set%t(n), set%lam(n), set%twoI(n), set%blk(n), set%icb(n))
       end if
     end do
+    ! channels: T = 1/2 for all space-spin channels, then T = 3/2 for those with t = 1
     n = set%nss
     nch = n
     if (withT32) nch = n + count(set%t == 1)
@@ -136,7 +148,8 @@ contains
         set%ch_ss(k) = a; set%ch_twoT(k) = 3; set%ss_ch(2, a) = k
       end do
     end if
-    ! groups
+    ! groups: the t-matrix conserves the pair block, lam and I; it couples l = j - 1 with j + 1 and, because the np and the
+    ! pp or nn interaction differ, T = 1/2 with 3/2
     allocate (set%gblk(n), set%glam(n), set%gtwoI(n), set%gch(2, 2, n))
     set%ngrp = 0; set%gch = 0
     do a = 1, n
@@ -160,16 +173,19 @@ contains
     integer :: pass, n, a, iM, tM, m1, m2, m3, ml, tms, tmj, tmI, tmlam, l, s, j, lam, twoI
     real(dp) :: co
     allocate (set%tfirst(set%nss), set%tlast(set%nss))
+    ! only the non-zero products of the four Clebsch-Gordan coefficients are kept (first pass: count)
     do pass = 1, 2
       n = 0
       do a = 1, set%nss
-        l = set%l(a); s = set%s(a); j = set%j(a); lam = set%lam(a); twoI = set%twoI(a)
+        l = set%l(a); s = set%s(a); j = set%j(a)
+        lam = set%lam(a); twoI = set%twoI(a)
         if (pass == 2) set%tfirst(a) = n + 1
         do iM = 1, 2
           tM = 3 - 2 * iM
           do m3 = 1, -1, -2
             do m2 = 1, -1, -2
               do m1 = 1, -1, -2
+                ! tms, tmj, tmI, tmlam: twice the projections of s, j, I and lam, with tmj + tmI = tM = 2M
                 tms = m1 + m2
                 do ml = -l, l
                   tmj = 2 * ml + tms
@@ -199,7 +215,7 @@ contains
   end subroutine build_terms
 
   !> Spin-space functions of all channels of the set for the directions with the spherical harmonics
-  !> yp(l, m) = Y_lm(phat), yq(l, m) = Y_lm(qhat).  sf(c, a), c = (M; m1 m2 m3).
+  !> yp(l, m) = Y_lm(phat), yq(l, m) = Y_lm(qhat), l <= lx (lx >= lmax and lammax of the set).  sf(c, a), c = (M; m1 m2 m3).
   subroutine spin_space(set, lx, yp, yq, sf)
     type(chset_t), intent(in) :: set
     integer, intent(in) :: lx
@@ -214,7 +230,7 @@ contains
     end do
   end subroutine spin_space
 
-  !> Table of Y_lm for the direction of the vector v.
+  !> Table y(l, m) = Y_lm, l <= lx, for the direction of the vector v (v need not be a unit vector).
   subroutine ytable(lx, v, y)
     integer, intent(in) :: lx
     real(dp), intent(in) :: v(3)
@@ -265,7 +281,8 @@ contains
     end if
   end function iso_cmt
 
-  !> Recoupling <[(l lam)L (s 1/2)S] J=1/2 | [(l s)j (lam 1/2)I] J=1/2> from sums of Clebsch-Gordan coefficients.
+  !> Recoupling <[(l lam)L (s 1/2)S] J=1/2 | [(l s)j (lam 1/2)I] J=1/2> from sums of Clebsch-Gordan coefficients for
+  !> M = +1/2.  bigL = L; twoI, twoS: twice I and S.
   real(dp) function ls_coef(l, s, j, lam, twoI, bigL, twoS) result(r)
     integer, intent(in) :: l, s, j, lam, twoI, bigL, twoS
     integer :: ml, mlam, tmpair, m3, tmj, tmI, tLz, tSz

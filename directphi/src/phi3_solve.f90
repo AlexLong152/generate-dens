@@ -2,7 +2,14 @@
 !> solved directly for the amplitude Phi_n.  6Li as 3 | 3 is the case the program was written for and the default;
 !> 4He is 3 | 1, 8Be 4 | 4, 10B 5 | 5.
 !>
-!>   phi3_solve INPUT        INPUT: namelist &run (variables below; examples in ../input)
+!>   phi3_solve INPUT        INPUT: namelist &run (examples: solve.nml in the work folders of generateDens.py)
+!>
+!> Namelist: ma, nact, twoJ, par (0: +, 1: -), twoT: A, n, 2J, parity, 2T; ntot: the cut N <= ntot of the model space;
+!> omega: oscillator energy (MeV); fpot, wcoul, srg1, srg3: the forces, as fpot, wcoul, pre of h3_build; cfpdir,
+!> towerdir: folders of the three-nucleon blocks and of the tables; out: prefix OUT of the files written; refphi, eref:
+!> file of Phi_n and energy (MeV) to compare with; nlanc: largest number of Lanczos steps; every: steps between two
+!> tests of the convergence; tol: residual in MeV at which the iteration stops; cache: the coefficients of the step are
+!> kept (ctx_cache of step3); the others are explained below.
 !>
 !> V: arrays Phi_n(a | s, n_r l_r) with a, s antisymmetric states of n and of A - n nucleons (modules phiamp, step3).
 !> S: successor step Phi_n -> Phi_(n+1) with projection on antisymmetric states of n + 1 nucleons.
@@ -35,7 +42,7 @@
 !>
 !> mode = 'dense':   Q and H as matrices (applied to unit vectors): spectrum of Q, multiplicities, P^2 - P,
 !>                   lowest eigenvalues of H on the space Q = 1; also the test S^T = transpose of S.
-!> mode = 'lanczos': Lanczos iteration for P H P started inside the space (vector P r), full reorthogonalisation.
+!> mode = 'lanczos': Lanczos iteration for P H P started inside the space (vector P r); orthogonalisation: lbasis.
 !> pcut:             (default .true.) inside the iteration P with the roots Q_k of k <= 3 only (and the even ones of
 !>                   them with W): h_n x 1 is a sum of operators on the triples of the active cluster, and such an
 !>                   operator takes an antisymmetric state into the representations k <= 3 only (the functions on
@@ -49,7 +56,8 @@
 !>                   eigenvector; 'memory' keeps them and reorthogonalises against all of them; 'twopass'
 !>                   keeps none and repeats the iteration for the eigenvector (twice the applications of P and H).
 !>                   Both keep four vectors of V in memory and orthogonalise against the last two only.
-!> Both: test <y, S x> = <S^T y, x> with random vectors; eigenvector against a reference file of Phi_n (refphi).
+!> Both: test <y, S x> = <S^T y, x> with random vectors, if level n + 1 has a table; eigenvector against a reference
+!> file of Phi_n (refphi).
 !> qrows:            Q with one projection per block of level n + 1 (qrows_apply of step3) instead of S^T S.
 !> single:           storage in single precision of large arrays that only matrix products read; letters: t tables
 !>                   (a level is converted where it is loaded for the iteration, the files stay in double precision),
@@ -64,6 +72,10 @@
 !>
 !> Files: OUT_phi.bin  the eigenvector:
 !>                     int32 nact, ns;  int32 lab(7, ns);  per sector int32 d_a, d_s;  float64 m(d_a, d_s)
+!>                     lab: cs, N_s, n_r, l_r, 2G, ca, N_a (module phiamp).  cs and ca, the channels of the spectators
+!>                     and of the active cluster, count the channels of the tower of this run.  The numbering depends
+!>                     on ntot, A and T, and from four nucleons on also on capn and capch: a program that reads the
+!>                     file needs a tower with the same channels.
 program phi3_solve
   use, intrinsic :: iso_fortran_env, only: output_unit
   use kinds, only: int32, int64, dp, i8
@@ -91,16 +103,21 @@ program phi3_solve
                  pclean, single
   type(tower) :: tw
   type(opset) :: h3, t3
-  type(topset) :: hc, hl
+  type(topset) :: hc, hl   !< hc: h_n of the iteration (hlazy: h_(n-1)); hl: next level while h is lifted
   type(stepctx) :: cx
   character(400) :: arg
   integer :: u, nfile, k, nstates, ltop, lev, n, ncap, lh
-  integer, allocatable :: need(:, :)
-  real(dp) :: hfac
+  integer, allocatable :: need(:, :)   !< (channel, level): largest N at which h of this level is used (op_need)
+  real(dp) :: hfac   !< factor of h_apply: C(A,n), with hlazy also that of the last lift
+  ! chcap: largest N per channel and level (tower_caps); keep: levels whose matrices B the iteration reads
   integer, allocatable :: seed(:), chcap(:, :, :, :), keep(:)
   integer(i8) :: nv, nw
+  ! fac = C(A,n), wsign = (-1)^n
   real(dp) :: fac, x1, x2, tq0, tq1, wsign
+  ! roots Q_k of the projector: qk all k >= 1; qp in use by p_apply; qfull of the full P; qi of P inside the iteration;
+  ! qh those with k > 3 (clean_apply)
   real(dp), allocatable :: x(:), y(:), z(:), phi(:), cx_tmp(:), qk(:), qp(:), qz(:), qi(:), qfull(:), qh(:)
+  ! stab, sham, scoef, sbas: single holds t, h, c, l
   logical :: useswap, prodtop, stab, sham, scoef, sbas
   character(200) :: smsg
   real(dp) :: e0
@@ -156,6 +173,7 @@ program phi3_solve
   ! [nucleon], antisymmetrised in Q (qrows_apply of step3), and has no table unless toptable = .true.
   ltop = max(n + 1, ma - n); if (ma == n) ltop = n
   prodtop = ma > n .and. n + 1 > ma - n .and. .not. toptable .and. cache .and. qrows .and. trim(mode) == 'lanczos'
+  ! number of clusters of n nucleons, C(A,n)
   fac = 1.0_dp
   do k = 1, n
     fac = fac * (ma - n + k) / k
@@ -261,12 +279,14 @@ program phi3_solve
     if (index(single, 'l') > 0 .and. .not. sbas) smsg = trim(smsg) // '; l acts with lbasis = memory only'
     write (*, '(a,a)') '    kept in single precision:', trim(smsg)
   end if
+  ! hlazy: h_apply makes the last lift and needs its factor n/(A - n + 1)
   hfac = fac
   if (lh < n) hfac = fac * real(n, dp) / real(ma - n + 1, dp)
   write (*, '(a,i2,a,f10.1,a,f10.1,a,f10.1,a)') '    cluster Hamiltonian of level', lh, ':', op_mb(hc), &
     ' MB kept (full matrices', full_mb(lh, .false.), ' MB, upper triangles of all blocks', full_mb(lh, .true.), ' MB)'
   call stage('cluster Hamiltonian')
   ! ---- adjoint test with random vectors
+  ! fixed seed: every run draws the same test and start vectors
   call random_seed(size=k)
   allocate (seed(k)); seed = [(12345 + 7 * u, u = 1, k)]
   call random_seed(put=seed)
@@ -283,6 +303,7 @@ program phi3_solve
   if (cx%step .and. .not. prodtop) then
     call step_tests()
   else if (cx%step) then
+    ! level n + 1 is the product level: S and S^T are not used one by one, Q is formed on its rows
     call ctx_cache(tw, cx, x1, x2, csingle=scoef)
     write (*, '(a,f10.1,a,f10.1,a)') '    coefficients of the step kept:', x1, ' MB; antisymmetrisers of the top level:', x2, ' MB'
     call stage('coefficients of the step')
@@ -494,7 +515,7 @@ contains
 
   !> mode = 'dense': matrices of S, Q = S^T S and H by columns; checks of symmetry; the projector P as a polynomial in
   !> Q; spectrum of Q against the expected eigenvalues and multiplicities; lowest eigenvalues of H on the space Q = 1.
-  !> Three nucleons: the spectrum of h3.
+  !> A = n: no step; the spectrum of H = h_n.
   subroutine dense()
     real(dp), allocatable :: qm(:, :), hm(:, :), sm(:, :), stm(:, :), w(:), pv(:, :), he(:, :), we(:), pm(:, :), e(:), f(:), &
                              q2(:, :), q3(:, :), tmp(:, :), wm(:, :)
@@ -502,7 +523,6 @@ contains
     real(dp) :: dev, dmax
     integer, allocatable :: mult(:)
     integer :: i, j, nq1, n, kk, nt
-    integer(i8) :: i8a
     n = int(nv)
     if (.not. cx%step) then
       ! all nucleons active: V is the space of the nucleus and H = h_n
@@ -523,6 +543,7 @@ contains
       return
     end if
     allocate (qm(n, n), hm(n, n), e(n), f(nw), sm(nw, n))
+    ! column i of S, Q and H: the operator applied to the unit vector e_i
     do i = 1, n
       e = 0.0_dp; e(i) = 1.0_dp
       call s_apply(tw, cx, e, sm(:, i))
@@ -552,6 +573,7 @@ contains
       q3 = qm; do i = 1, n; q3(i, i) = q3(i, i) - qk(kk); end do
       call mm(pm, q3, q2); pm = q2 / (1.0_dp - qk(kk))
     end do
+    ! for a projector P^2 = P, and trace P is the number of antisymmetric states of the A nucleons
     call mm(pm, pm, q2)
     write (*, '(a,es9.2,a,f14.8)') '    P = prod_k (Q - Q_k)/(1 - Q_k): |P^2 - P|', maxval(abs(q2 - pm)), ', trace P', trace(pm)
     if (useswap) then
@@ -578,6 +600,7 @@ contains
         maxval(abs(wm - pm))
       deallocate (wm)
     end if
+    ! P H P on all of V: the levels of the nucleus, and 0 for the part of V outside the space Q = 1
     call mm(hm, pm, q2); call mm(pm, q2, q3)
     q3 = 0.5_dp * (q3 + transpose(q3))
     allocate (we(n)); call symeig(q3, we)
@@ -591,6 +614,7 @@ contains
     allocate (target(nt), mult(nt))
     target(1:nt) = [(qk(nt - i), i = 1, nt - 1), 1.0_dp]
     mult = 0; dmax = 0.0_dp
+    ! each eigenvalue is counted at the nearest Q_k
     do i = 1, n
       j = minloc(abs(w(i) - target(1:nt)), 1)
       mult(j) = mult(j) + 1; dmax = max(dmax, abs(w(i) - target(j)))
@@ -600,6 +624,7 @@ contains
     write (*, '(a)', advance='no') '    multiplicities:          '
     write (*, '(*(i10))', advance='no') mult(1:nt)
     write (*, '(a,es9.2)') '; largest distance to these values', dmax
+    ! H between the eigenvectors with Q = 1 (the last nq1 columns), the antisymmetric states of the A nucleons
     nq1 = mult(nt)
     allocate (pv(n, nq1)); pv = qm(:, n - nq1 + 1:n)
     allocate (he(nq1, nq1), we(nq1))
@@ -610,7 +635,6 @@ contains
     if (eref /= 0.0_dp) write (*, '(a,f14.8,a,es9.2)') '    reference', eref, ', difference', we(1) - eref
     phi = matmul(pv, he(:, 1)); e0 = we(1)
     call stage('dense: eigenvalues')
-    i8a = 0
     if (len_trim(refphi) > 0) call compare(phi)
     call write_phi(phi)
   end subroutine dense
@@ -641,11 +665,22 @@ contains
   !> start for the eigenvector.  Without the kept vectors each new vector is orthogonalised against the last two
   !> (twice); only the lowest Ritz pair is wanted, and it converges before the loss of orthogonality that makes the
   !> copies of converged Ritz values sets in.  Inside the iteration P has the roots qi (pcut).
+  !> vec: the lowest eigenvector, normalised; ev: its energy (MeV).
+  !> The iteration ends when the residual is below tol (single with t or c: max(tol, 1e-5 MeV)), when the Krylov space
+  !> is exhausted, and also after nlanc steps; the program then goes on and writes the vector in the same way.  The
+  !> residual printed for the last iteration tells convergence and the end of nlanc apart (|P H phi - E phi|, printed
+  !> after it, is the same test on the vector).
   subroutine lanczos(vec, ev)
     real(dp), intent(out) :: vec(:), ev
+    ! al, be: diagonal and off-diagonal of the Lanczos matrix; tm, tw_: its eigenvectors and eigenvalues; bas: basis
+    ! vectors (lbasis = 'memory'); vp, vc: the vectors j - 1 and j otherwise
     real(dp), allocatable :: bas(:, :), al(:), be(:), tm(:, :), tw_(:), w(:), r(:), cf(:), vp(:), vc(:)
     real(sp), allocatable :: bs4(:, :)
+    ! th, tp: seconds in H and in P; dal: largest change of al in the second pass; dcl: largest part of k > 3 removed;
+    ! ebest, rbest, jbest: energy, residual and number of the step with the smallest residual (single)
     real(dp) :: res, eold, th, tp, c1, c2, dal, dcl, tolq, cfac, bclean, bsmall, ebest, rbest
+    ! jconv: steps of the result; nq0: applications of Q outside the steps; ncl, jcl, mcl: number, last step and
+    ! interval of the cleanings (cl(j): cleaned after step j)
     integer :: j, i, jconv, pass, ub, nq0, ncl, mcl, jcl, jbest
     logical, allocatable :: cl(:)
     real(dp) :: d1
@@ -672,15 +707,19 @@ contains
     ! precision in the two columns of bas (lcol)
     allocate (bas(nv, merge(merge(2, nlanc + 1, sbas), 0, keep)), vp(merge(0_i8, nv, keep)), vc(merge(0_i8, nv, keep)))
     allocate (bs4(merge(nv, 0_i8, sbas), merge(nlanc + 1, 0, sbas)))
+    ! state of the generator: the second pass of 'twopass' starts from the same vector
     call random_seed(size=i); allocate (rstate(i)); call random_seed(get=rstate)
-    eold = huge(1.0_dp); jconv = 0; th = 0.0_dp; tp = 0.0_dp; nq0 = 0; dal = 0.0_dp; dcl = 0.0_dp; ncl = 0
-    allocate (cl(nlanc)); cl = .false.; mcl = max(1, pclean); jcl = 0; jbest = 0; ebest = 0.0_dp; rbest = huge(1.0_dp)
+    eold = huge(1.0_dp); jconv = 0; th = 0.0_dp; tp = 0.0_dp
+    nq0 = 0; dal = 0.0_dp; dcl = 0.0_dp; ncl = 0
+    allocate (cl(nlanc)); cl = .false.; mcl = max(1, pclean); jcl = 0
+    jbest = 0; ebest = 0.0_dp; rbest = huge(1.0_dp)
     if (trim(lbasis) == 'disk') open (newunit=ub, file=trim(out) // '_lanczos.tmp', access='stream', &
                                       form='unformatted', status='replace', action='readwrite')
     do pass = 1, merge(2, 1, trim(lbasis) == 'twopass')
       call random_seed(put=rstate)
       call random_number(r); r = r - 0.5_dp
       qp = qfull
+      ! start vector P r / |P r| with the full P
       call p_apply(r, w); nq0 = nq0 + size(qp)
       qp = qi
       if (pass == 1) write (*, '(a,es9.2)') '    start: |P r| / |r| =', sqrt(dot_product(w, w) / dot_product(r, r))
@@ -694,6 +733,7 @@ contains
       end if
       do j = 1, merge(nlanc, jconv, pass == 1)
         call system_clock(t0)
+        ! w = P H v_j; P is applied once, since v_j lies in P V
         if (keep) then
           call h_apply(tw, cx, hc, hfac, bas(:, lcol(j)), r)
         else
@@ -706,6 +746,7 @@ contains
           al(j) = dot_product(bas(:, lcol(j)), w)
           w = w - al(j) * bas(:, lcol(j))
           if (j > 1) w = w - be(j - 1) * bas(:, lcol(j - 1))
+          ! twice: the second sweep removes what the rounding of the first one leaves
           do i = 1, 2
             ! w = w - bas (bas^T w) with the first j vectors
             if (sbas) then
@@ -726,6 +767,7 @@ contains
           w = w - c1 * vc - c2 * vp
           al(j) = al(j) + c1
         end if
+        ! second pass: v_(j+1) from the known be(j), cleaned where the first pass did it, added to the eigenvector
         if (pass == 2) then
           if (j == jconv) exit
           vp = vc; vc = w / be(j)
@@ -764,6 +806,7 @@ contains
             jbest = j; ebest = tw_(1); rbest = res
           end if
         end if
+        ! lowest Ritz pair; the norm of its residual is |be(j) tm(j, 1)|
         if (mod(j, every) == 0 .or. j == nlanc .or. small) then
           call tri_eig(j, al, be, tm, tw_)
           res = abs(be(j) * tm(j, 1))
@@ -817,6 +860,7 @@ contains
       ! the eigenvector from the vectors on disk, one at a time
       vec = 0.0_dp
       do j = 1, jconv
+        ! nv real(dp) per vector: vector j starts at byte 1 + 8 nv (j - 1)
         read (ub, pos=1_i8 + 8_i8 * nv * (j - 1)) w
         vec = vec + tm(j, 1) * w
       end do
@@ -904,8 +948,9 @@ contains
     call symeig(tm, w)
   end subroutine tri_eig
 
-  !> Overlap with a file of Phi_n (same sector labels; for n = 3 with three spectators the states of level 3 are
-  !> deterministic, otherwise the file must refer to the tables of towerdir)
+  !> Overlap of vec with the file refphi of Phi_n, sector by sector (equal labels).  The states of the clusters are
+  !> fixed by the stored blocks only: the file must refer to the blocks of cfpdir and towerdir, and to a tower with the
+  !> same channel numbers.
   subroutine compare(vec)
     real(dp), intent(in) :: vec(:)
     real(dp), allocatable :: ref(:), m(:, :)
@@ -939,7 +984,8 @@ contains
     write (*, '(a,es9.2,a,es9.2)') '    largest |phi - sign ref|', maxval(abs(vec - sg * ref)), ', largest |ref|', maxval(abs(ref))
   end subroutine compare
 
-  !> Writes Phi_n to OUT_phi.bin: nact, number of sectors and their labels, then shape and amplitudes of each sector.
+  !> Writes Phi_n to OUT_phi.bin: nact, number of sectors and their labels, then shape and amplitudes of each sector
+  !> (layout and meaning of the channel numbers: header of the program).
   subroutine write_phi(vec)
     real(dp), intent(in) :: vec(:)
     integer :: uu, kk

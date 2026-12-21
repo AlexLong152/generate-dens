@@ -8,9 +8,9 @@ module angmom_mantle
   implicit none
   private
   public :: angmom_init, cg, ylm, ylm_table, direction, lmax_y
-  integer, parameter :: lmax_y = 16                    ! largest l of ylm_table
-  real(dp) :: ynrm(0:lmax_y, 0:lmax_y)
-  logical :: ready = .false.
+  integer, parameter :: lmax_y = 16                     !< largest l of ylm_table
+  real(dp) :: ynrm(0:lmax_y, 0:lmax_y)   !< ynrm(l, m) = sqrt((2l+1)/(4 pi) (l-m)!/(l+m)!), m >= 0
+  logical :: ready = .false.             !< .true. after angmom_init
 contains
 
   !> Tables of this module and of the MANTLE module.  cg calls it on first use; a program calls it once before
@@ -64,6 +64,8 @@ contains
     st = sqrt(max(0.0_dp, 1.0_dp - cth * cth))
     e = cmplx(cos(phi), sin(phi), dp); em = (1.0_dp, 0.0_dp)
     pmm = 1.0_dp; sgn = 1.0_dp
+    ! associated Legendre functions by upward recurrence in l from (2m-1)!! sin^m(theta); sgn = (-1)^m is the
+    ! Condon-Shortley phase
     do m = 0, lmax
       if (m > 0) then
         pmm = pmm * (2 * m - 1) * st; em = em * e; sgn = -sgn
@@ -79,6 +81,7 @@ contains
         end if
         p0 = p1; p1 = pll
         y(l, m) = sgn * ynrm(l, m) * pll * em
+        ! Y_{l,-m} = (-1)^m conj(Y_lm)
         if (m > 0) y(l, -m) = sgn * conjg(y(l, m))
       end do
     end do

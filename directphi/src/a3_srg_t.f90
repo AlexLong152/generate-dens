@@ -5,6 +5,9 @@
 !>
 !>   a3_srg_t OMEGA NMAX TWOJ PAR TWOT LAMBDA POTBARE NLOW OUT [TNFFILE|none [TOL [dp5|rk4d]]]
 !>
+!> OMEGA in MeV; PAR 0 (+) or 1 (-); LAMBDA in fm^-1; POTBARE: bare charge-averaged NN potential on the momentum mesh;
+!> NLOW: largest N of the evolved states written (NMAX: all, as a3_freqconv needs them for the transformation);
+!> TNFFILE: matrix of the three-nucleon force in the same states; TOL: error per step (default 1e-9).
 !> dp5 (default): srg_dp (Dormand-Prince 5(4), integrating factor, symmetric products); rk4d: srg_flow of ../srg.
 !>
 !> Layout of OUT:
@@ -23,6 +26,8 @@ program a3_srg_t
   character(400) :: arg, fpot, fout, ftnf, meth
   integer(int32) :: dchk
   real(dp) :: omega, lambda, tol, sfin, e0, e0l, err1, err2
+  ! Momentum mesh of the NN potential files (arguments of radial_mesh, fm^-1): 200 points on (0, 10), half of them
+  ! below 5, and 48 points on (10, 36)
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
   integer :: nmax, twoJ, par, twoT, nlow, d, dl, i, nstep, nrej, u
   type(a3set) :: set
@@ -48,10 +53,12 @@ program a3_srg_t
   call a3_set_cache(GENDENS_ROOT//'/directphi/output/cfp')
   call system_clock(c0, rate)
   call ho_init()
+  ! operators of one pair in the oscillator basis; the charge average is the state mt = 0 of the isospin-1 pairs
   call pair_kinetic(omega, nmax, opt)
   call pair_from_file(trim(fpot), mesh, omega, nmax, [0.0_dp, 1.0_dp, 0.0_dp], opv)
   call a3_build(set, nmax, min(nmax, (twoJ + 3) / 2), twoT, .false.)
   call a3_chan(set, twoJ, par, nmax, ch)
+  ! d: all states; dl: those with N <= NLOW, which come first (the states are ordered in N)
   d = ch%d; dl = count(ch%aN <= nlow)
   write (*, '(a,f7.2,a,i3,a,i2,a,a,a,i1,a,f6.3,a)') ' omega =', omega, ' MeV, N <=', nmax, ', J = ', twoJ, '/2', &
     '+-'(par + 1:par + 1), ', T = ', twoT, '/2, lambda =', lambda, ' fm^-1'
@@ -59,6 +66,7 @@ program a3_srg_t
   write (*, '(a,i6,a,i6,a,i3,a,es9.2)') ' dimension', d, ' (', dl, ' with N <=', nlow, &
     '), antisymmetriser max |e(e-1)| =', a3_maxdev
   allocate (tm(d, d), vm(d, d), h(d, d), w(d))
+  ! between antisymmetric states the pair 1 2 gives T3 = hbar omega x_12^2 (x = p b sqrt(2)) and V_NN = 3 V_12
   call a3_pair_matrix(ch, opt, tm); call a3_pair_matrix(ch, opv, vm)
   vm = 3.0_dp * vm
   call a3_free_chan(ch)
@@ -77,6 +85,8 @@ program a3_srg_t
   call symeig(h, w); e0 = w(1)
   write (*, '(a,f14.8,a)') ' bare Hamiltonian: lowest eigenvalue', e0, ' MeV'
   allocate (q(d, d), te(d), x(d, d), uu(d, d), hl(d, d), y(d, d))
+  ! the flow runs in the eigenbasis q of T, where T is diagonal (te), for x = q^T V q in units hbar^2/m = 1: te in
+  ! fm^-2, s = lambda^-4 in fm^4
   q = tm; call symeig(q, te)
   call mm(vm, q, y); call tmm(q, y, x)
   x = x / hb2m; te = te / hb2m
@@ -89,12 +99,14 @@ program a3_srg_t
   call system_clock(c1)
   write (*, '(a,i6,a,i4,a,f9.1,a)') ' flow (' // trim(meth) // '):', nstep, ' steps,', nrej, ' rejected,', &
     real(c1 - c0, dp) / rate, ' s'
+  ! back to the oscillator states and MeV: H(lambda) = q (T + V_s) q^T, U = q U_s q^T
   do i = 1, d
     x(i, i) = x(i, i) + te(i)
   end do
   x = hb2m * x
   call mm(q, x, y); call mmt(y, q, hl); hl = 0.5_dp * (hl + transpose(hl))
   call mm(q, uu, y); call mmt(y, q, uu)
+  ! tests: U U^T = 1 and U H(0) U^T = H(lambda)
   call mmt(uu, uu, y)
   do i = 1, d
     y(i, i) = y(i, i) - 1.0_dp
@@ -105,6 +117,7 @@ program a3_srg_t
   write (*, '(a,es9.2,a,es9.2,a)') ' |U U^T - 1| =', err1, ',  |U H(0) U^T - H(lambda)| =', err2, ' MeV'
   h = hl; call symeig(h, w); e0l = w(1)
   write (*, '(a,f14.8,a,es9.2,a)') ' evolved Hamiltonian: lowest eigenvalue', e0l, ' MeV (difference', e0l - e0, ')'
+  ! hlam, t and the rows of U between the first dl states; the columns of U are all d bare states
   open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
   write (u) int([twoJ, par, nmax, nlow, d, dl], int32)
   write (u) omega, lambda, e0, e0l

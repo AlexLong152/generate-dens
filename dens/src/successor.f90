@@ -1,15 +1,14 @@
 !> Successor step of the inductive construction for a three-nucleon state, eq. (succ) of the notes
-!> ../../inductiveApproach/inductiveN.tex,
-!> carried out explicitly:  Phi_2 = C(Phi_1, Phi_1).
+!> ../../inductiveApproach/inductiveN.tex, carried out explicitly:  Phi_2 = C(Phi_1, Phi_1).
 !>
 !> Input  Phi_1^M(x3 | beta): nucleon 3 active, the pair (1,2) as spectator in the states beta = (p12, alpha_2) of the
-!>        wave function; it is the array of eq. (uncoupled), given by the partial-wave amplitudes psi_alpha3(p12, p3).
+!>        wave function; it is the array of phi_shell (phi_rho), given by the partial-wave amplitudes psi_alpha3(p12, p3).
 !>        Phi_1[beta](x2 | x1): amplitude to find, in the pair state beta, nucleon 2 with x2 and nucleon 1 with x1.  For
 !>        plane-wave pair states it consists of Clebsch-Gordan coefficients, a spherical harmonic and delta functions:
 !>            <k1 m1 t1, k2 m2 t2 | p12 (l s) j m, t mt> = delta(p12 - |k1 - k2|/2) / p12^2
 !>                 <l (m - ms) s ms | j m> Y_{l, m - ms}(direction of k1 - k2) <1/2 m1 1/2 m2 | s ms> <1/2 t1 1/2 t2 | t mt>.
 !> Output Phi_2^M(x3, x2 | x1) = sum_beta Phi_1[beta](x2 | x1) Phi_1^M(x3 | beta): the pair of nucleons 2 and 3 active,
-!>        nucleon 1 the spectator.  The active pair is expressed in its partial waves (fixed change of basis, eq. succ12):
+!>        nucleon 1 the spectator.  The active pair is expressed in its partial waves (fixed change of basis):
 !>
 !>   Phi_2^M(p alpha_2 | P, m1 t1) = int dphat sum_{m2 m3 t2 t3} conj <phat; m2 m3; t2 t3 | alpha_2>
 !>                                   sum_{alpha_2'} <p12hat; m1 m2; t1 t2 | alpha_2'> Phi_1^M(m3 t3, k3 | a, alpha_2'),
@@ -18,11 +17,11 @@
 !>
 !> The result has the layout of phi_shell, th(alpha_2, p, direction of P, m1, M), with the pair (2,3) in the place of
 !> (1,2) and nucleon 1 in the place of 3.  For a totally antisymmetric state it equals the array of phi_shell; in a
-!> truncated set of pair states beta it differs from it by the truncation (Sec. "Forms of the successor", (c)).
+!> truncated set of pair states beta it differs from it by the truncation (numbers in ../../construct/README.md).
 !>
 !> mode 1: active pair (2,3), spectator 1 (above).  mode 2: active pair (3,1), spectator 2; equal to mode 1 by the
 !> antisymmetry of the pair (1,2).  mode 0: active pair (1,2), spectator 3: no change, reproduces phi_shell (test).
-!> The amplitude with the pair ordered (3,2), as in the test procedure of the notes, is -1 times that of mode 1.
+!> The amplitude with the pair ordered (3,2) is -1 times that of mode 1.
 !>
 !> The sum over beta runs over all pair channels of the wave-function file; the active pair is projected on the
 !> labels alpha_2 of wf_channels.  psi is interpolated in both momenta by the tensor product of natural cubic splines;
@@ -39,31 +38,34 @@ module successor
   private
   public :: succ_t, succ_setup, phi_shell_successor
 
-  real(dp), parameter :: edge_tol = 1.0e-12_dp           ! relative tolerance at the upper end of the momentum meshes
+  real(dp), parameter :: edge_tol = 1.0e-12_dp             !< relative tolerance at the upper end of the momentum meshes
 
+  !> Tables of the successor step for one wave function (succ_setup)
   type succ_t
-    integer :: mode = 1, nomega = 0
-    integer :: nch = 0, nb = 0                          ! channels of the wave function; pair states (channel, m12, mt12)
-    integer :: lmax12 = 0, lammax = 0
-    real(dp), allocatable :: g(:, :, :, :)              ! (channel, 4, p12, p3): psi, d2/dp12^2, d2/dp3^2, d4/dp12^2 dp3^2
-    ! Phi_1 at a point: F(beta, ms3) = sum fco * Y_{flam, fml}(direction of k3) * psi_{fch}(a, |k3|), for M = +1/2, -1/2
-    integer :: nf(2) = 0
-    integer, allocatable :: fch(:, :), fb(:, :), fms(:, :), flam(:, :), fml(:, :)
-    real(dp), allocatable :: fco(:, :)
-    ! Phi_1[beta]: <phat; ma mb; ta tb | beta> = dco * Y_{dl, dml}(phat)
-    integer :: nd = 0
-    integer, allocatable :: db(:), dma(:), dmb(:), dta(:), dtb(:), dl(:), dml(:)
-    real(dp), allocatable :: dco(:)
-    ! projection of the active pair on alpha_2: entry -> alpha_2, spins and isospins of the pair, isospin of the spectator
-    integer :: ne = 0
-    integer, allocatable :: ea(:), ema(:), emb(:), eta(:), etb(:), ets(:)
-    complex(dp), allocatable :: ey(:, :)                ! (entry, direction): weight * coefficient * conj(Y)
-    real(dp), allocatable :: odir(:, :)                 ! (3, nomega) directions of the relative momentum of the active pair
+    integer :: mode = 1, nomega = 0                     !< active pair (see above); points of the grid for phat
+    integer :: nch = 0, nb = 0                          !< channels of the wave function; pair states (channel, m12, mt12)
+    integer :: lmax12 = 0, lammax = 0                   !< largest l12 (wave function and alpha_2) and lam
+    real(dp), allocatable :: g(:, :, :, :)              !< (channel, 4, p12, p3): psi, d2/dp12^2, d2/dp3^2, d4/dp12^2 dp3^2
+    ! Phi_1 at a point: F(beta, ms3) = sum fco * Y_{flam, fml}(direction of k3) * psi_{fch}(a, |k3|), entries (n, iM) for
+    ! M = +1/2, -1/2 (iM = 1, 2)
+    integer :: nf(2) = 0                                !< number of entries for each M
+    integer, allocatable :: fch(:, :), fb(:, :), fms(:, :), flam(:, :), fml(:, :) !< channel, beta, ms3, lam, ml3
+    real(dp), allocatable :: fco(:, :)                  !< products of Clebsch-Gordan coefficients
+    ! Phi_1[beta]: <phat; ma mb; ta tb | beta> = dco * Y_{dl, dml}(phat); indices of m and t: 1 = +1/2, 2 = -1/2
+    integer :: nd = 0                                   !< number of entries
+    integer, allocatable :: db(:), dma(:), dmb(:), dta(:), dtb(:), dl(:), dml(:)  !< beta, spins, isospins, l, ml
+    real(dp), allocatable :: dco(:)                     !< products of Clebsch-Gordan coefficients
+    ! projection of the active pair (nucleons a, b) on alpha_2
+    integer :: ne = 0                                   !< number of entries
+    integer, allocatable :: ea(:), ema(:), emb(:), eta(:), etb(:), ets(:) !< alpha_2, spins, isospins of a, b, isospin of spectator
+    complex(dp), allocatable :: ey(:, :)                !< (entry, direction): weight * coefficient * conj(Y)
+    real(dp), allocatable :: odir(:, :)                 !< (3, nomega) directions of the relative momentum of the pair
   end type succ_t
 
 contains
 
   !> Tables for the wave function wf (after wf_channels and wf_splines).  nomega: points of the Lebedev-Laikov grid.
+  !> mode: active pair, 0 (1,2), 1 (2,3), 2 (3,1).  sc is read-only afterwards and can be used for any shell and shift.
   subroutine succ_setup(wf, nomega, mode, sc)
     type(wf_t), intent(in) :: wf
     integer, intent(in) :: nomega, mode
@@ -99,6 +101,7 @@ contains
       end if
       ch2b(k) = ic
     end do
+    ! beta runs over all pair channels of the file, ordered by mt12 as alpha_2 in wf_channels (first pass: count)
     do pass = 1, 2
       n = 0
       do mt = -2, 2, 2
@@ -116,7 +119,8 @@ contains
     end do
     sc%nb = n
 
-    ! ---- Phi_1 at a point, eq. (uncoupled): coefficients of Y_{lam ml3}(k3hat) psi_channel
+    ! ---- Phi_1 at a point: coefficients of Y_{lam ml3}(k3hat) psi_channel, the same as in phi_shell
+    ! first pass: number of entries for each M; vanishing coefficients are left out
     do pass = 1, 2
       do iM = 1, 2
         twoM = 3 - 2 * iM
@@ -137,7 +141,8 @@ contains
               if (co == 0.0_dp) cycle
               n = n + 1
               if (pass == 2) then
-                sc%fch(n, iM) = k; sc%fb(n, iM) = ib; sc%fms(n, iM) = jms; sc%flam(n, iM) = lam; sc%fml(n, iM) = ml3
+                sc%fch(n, iM) = k; sc%fb(n, iM) = ib; sc%fms(n, iM) = jms
+                sc%flam(n, iM) = lam; sc%fml(n, iM) = ml3
                 sc%fco(n, iM) = co
               end if
             end do
@@ -152,6 +157,7 @@ contains
     end do
 
     ! ---- Phi_1[beta]: the pair states beta resolved into two nucleons
+    ! at most 2^4 combinations of the spin and isospin projections of the two nucleons for one pair state
     n = 16 * sc%nb
     allocate (tb(n), tma(n), tmb(n), tta(n), ttb(n), tl(n), tml(n), tco(n))
     sc%nd = 0
@@ -159,7 +165,8 @@ contains
       ic = bc(ib)
       call pair_entries(bl(ic), bs(ic), bj(ic), bt(ic), bm(ib), bmt(ib), ib, sc%nd, tb, tma, tmb, tta, ttb, tl, tml, tco)
     end do
-    sc%db = tb(1:sc%nd); sc%dma = tma(1:sc%nd); sc%dmb = tmb(1:sc%nd); sc%dta = tta(1:sc%nd); sc%dtb = ttb(1:sc%nd)
+    sc%db = tb(1:sc%nd); sc%dma = tma(1:sc%nd); sc%dmb = tmb(1:sc%nd)
+    sc%dta = tta(1:sc%nd); sc%dtb = ttb(1:sc%nd)
     sc%dl = tl(1:sc%nd); sc%dml = tml(1:sc%nd); sc%dco = tco(1:sc%nd)
     deallocate (tb, tma, tmb, tta, ttb, tl, tml, tco)
 
@@ -173,10 +180,12 @@ contains
         tmb, tta, ttb, &
                         tl, tml, tco)
     end do
-    sc%ea = tb(1:sc%ne); sc%ema = tma(1:sc%ne); sc%emb = tmb(1:sc%ne); sc%eta = tta(1:sc%ne); sc%etb = ttb(1:sc%ne)
+    sc%ea = tb(1:sc%ne); sc%ema = tma(1:sc%ne); sc%emb = tmb(1:sc%ne)
+    sc%eta = tta(1:sc%ne); sc%etb = ttb(1:sc%ne)
     allocate (sc%ets(sc%ne), sc%ey(sc%ne, nomega), sc%odir(3, nomega), octh(nomega), ophi(nomega), ow(nomega))
     call sphere_lebedev(nomega, sc%odir, octh, ophi, ow)
     do e = 1, sc%ne
+      ! isospin of the spectator from M_T - mt12
       sc%ets(e) = (3 - (wf%twoMT - wf%a2mt(sc%ea(e)))) / 2
       do k = 1, nomega
         sc%ey(e, k) = ow(k) * tco(e) * conjg(ylm(tl(e), tml(e), octh(k), ophi(k)))
@@ -186,6 +195,7 @@ contains
 
     ! ---- tensor product of natural cubic splines in p12 and p3
     allocate (sc%g(wf%nch, 4, wf%np, wf%nq), y2(wf%np))
+    ! second derivatives in p3 from wf_splines; those in p12 are formed here from psi and from the ones in p3
     do k = 1, wf%nch
       do iq = 1, wf%nq
         sc%g(k, 1, :, iq) = wf%psi(:, iq, k)
@@ -199,7 +209,8 @@ contains
   end subroutine succ_setup
 
   !> Entries <phat; ma mb; ta tb | (l s) j m, t mt> = co * Y_{l ml}(phat) of one pair state, appended to the lists.
-  !> m, mt: twice the projections.  Indices ma, mb, ta, tb: 1 = +1/2, 2 = -1/2.
+  !> m, mt: twice the projections.  Indices ma, mb, ta, tb: 1 = +1/2, 2 = -1/2.  label: number of the pair state, written
+  !> to tb; n: length of the lists.
   subroutine pair_entries(l, s, j, t, m, mt, label, n, tb, tma, tmb, tta, ttb, tl, tml, tco)
     integer, intent(in) :: l, s, j, t, m, mt, label
     integer, intent(inout) :: n, tb(:), tma(:), tmb(:), tta(:), ttb(:), tl(:), tml(:)
@@ -219,7 +230,8 @@ contains
             co = cg(2 * l, ml2, 2 * s, ms2, 2 * j, m) * cg(1, ma, 1, mb, 2 * s, ms2) * cg(1, ta, 1, tbv, 2 * t, mt)
             if (co == 0.0_dp) cycle
             n = n + 1
-            tb(n) = label; tma(n) = ima; tmb(n) = imb; tta(n) = ita; ttb(n) = itb; tl(n) = l; tml(n) = ml2 / 2; tco(n) = co
+            tb(n) = label; tma(n) = ima; tmb(n) = imb; tta(n) = ita
+            ttb(n) = itb; tl(n) = l; tml(n) = ml2 / 2; tco(n) = co
           end do
         end do
       end do
@@ -227,7 +239,7 @@ contains
   end subroutine pair_entries
 
   !> Phi_2^M(alpha_2, p; P = r3 * direction + shift, ms) on one shell from the successor step, for both M:
-  !> th(alpha_2, p, direction, ms, M), the layout of phi_shell with the M index added.
+  !> th(alpha_2, p, direction, ms, M), the layout of phi_shell with the M index added.  adir: unit vectors; r3, shift: fm^-1.
   subroutine phi_shell_successor(wf, sc, nang, adir, r3, shift, th)
     type(wf_t), intent(in) :: wf
     type(succ_t), intent(in) :: sc
@@ -238,6 +250,8 @@ contains
     complex(dp) :: y12(0:sc%lmax12, -sc%lmax12:sc%lmax12), y3(0:sc%lammax, -sc%lammax:sc%lammax), F(sc%nb, 2), X(2, 2, 2, 2, 2), c
     integer :: jang, ip, k, ipl, iql, i, j, iM, e, jms
 
+    ! directions with points outside the meshes take less time: dynamic schedule.  Every thread writes to its own
+    ! directions of th
     !$omp parallel do schedule(dynamic, 1) &
     !$omp   private(jang, ip, k, pv, rel, p12v, k3v, a, b, c12, f12, c3, f3, hp, hq, wp, wq, w, u, y12, y3, F, X, c, &
     !$omp   ipl, iql, i, j, iM, e, jms)
@@ -245,8 +259,10 @@ contains
       th(:, :, jang, :, :) = (0.0_dp, 0.0_dp)
       pv = r3 * adir(:, jang) + shift
       do ip = 1, wf%np
+        ! integral over phat: rel is the relative momentum p of the active pair, pv the momentum P of the spectator
         do k = 1, sc%nomega
           rel = wf%pg(ip) * sc%odir(:, k)
+          ! p12v = (k1 - k2)/2 and k3v = k3, the arguments of the wave function
           select case (sc%mode)
           case (0)
             p12v = rel; k3v = pv
@@ -263,7 +279,8 @@ contains
           call ylm_table(sc%lmax12, c12, f12, y12)
           call ylm_table(sc%lammax, c3, f3, y3)
 
-          ! psi of every channel at (a, b)
+          ! psi of every channel at (a, b): the spline in p12 has the weights wp, the one in p3 wq, first index: end of the
+          ! interval, second: value or second derivative; w(1:4) are their products for the four tables of g
           ipl = locate(wf%np, wf%pg, a); iql = locate(wf%nq, wf%qg, b)
           hp = wf%pg(ipl + 1) - wf%pg(ipl); hq = wf%qg(iql + 1) - wf%qg(iql)
           wp(1, 1) = (wf%pg(ipl + 1) - a) / hp; wp(2, 1) = (a - wf%pg(ipl)) / hp
@@ -300,7 +317,7 @@ contains
               X(sc%dma(e), sc%dmb(e), 2, sc%dta(e), sc%dtb(e)) = X(sc%dma(e), sc%dmb(e), 2, sc%dta(e), sc%dtb(e)) &
                 + c * F(sc%db(e), 2)
             end do
-            ! partial waves of the active pair
+            ! partial waves of the active pair (a, b) = (1,2), (2,3) or (3,1); jms belongs to the spectator
             select case (sc%mode)
             case (0)
               do e = 1, sc%ne

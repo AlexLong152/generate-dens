@@ -5,6 +5,7 @@
 !> SRC: file of a3_srg_t at omega_s, stored for the whole space (a3_srg_t with NLOW = NMAX) if the transformation is
 !> to be converted as well.  OMEGA: target omega_t.  POT: the evolved NN potential that h3_build subtracts (fpot of
 !> phi3_solve).  OUT: file of version 2 (module srg3file) at omega_t.  NLOW: largest N of the target states (20).
+!> NLOW must not exceed the largest N of the stored rows of SRC: H_s on N <= NLOW is read as well, for comparison.
 !> NV: largest N of the source states that carry the three-nucleon part (20; at most the stored rows of SRC).
 !> CFPDIR: three-nucleon blocks (default output/cfp of this folder), the folder SRC was made with.
 !>
@@ -26,12 +27,17 @@ program a3_freqconv
   use srg3file, only: srg3hd, srg3_open
   use dilation, only: dil_radial, dil_jj
   implicit none
+  ! Momentum mesh of the NN potential files (arguments of radial_mesh, fm^-1): 200 points on (0, 10), half of them
+  ! below 5, and 48 points on (10, 36)
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
   character(500) :: fsrc, fpot, fout, arg, cfpdir
   type(srg3hd) :: h
   type(a3set) :: set
-  type(chan) :: chs, cht, chv
+  type(chan) :: chs, cht, chv   !< source space, target space, source states with N <= NV
   type(pairop) :: opt, opv
+  ! omt: target omega (MeV); rho = beta_s/beta_t; es, et: lowest eigenvalues of H_s and H_t (MeV); outside, miss:
+  ! largest weight of a target state outside the source space and beyond the stored rows; outn, devn: the tests for N_t
+  ! <= ncut
   real(dp) :: omt, rho, es, et, dev, outside, miss, dt0, outn(4), devn(4)
   integer :: nlow, nv, u, twoT, tt, ds, dt, dv, i, j, ukind, lmax, nc(4), ncut(4)
   integer(int32), allocatable :: lab(:)
@@ -60,6 +66,7 @@ program a3_freqconv
   if (nv > h%nlow) error stop 'a3_freqconv: NV above the stored rows of the source file'
   ds = h%d
   allocate (lab(4 * ds), hs(h%dlow, h%dlow), ts(h%dlow, h%dlow), us(h%dlow, ds))
+  ! states of the bare space, H_s(lambda), T_s, U_s (rows: the stored evolved states, columns: bare states)
   read (u) lab, hs, ts, us
   close (u)
   rho = sqrt(omt / h%omega)
@@ -68,6 +75,7 @@ program a3_freqconv
     ', omega_s =', h%omega, ' MeV, N <=', h%nmax, ' (', ds, ' states), rows N <=', h%nlow, ' (', h%dlow, &
     '), lambda =', h%lambda, ' fm^-1'
   ! ---- T3 from the states of the file
+  ! the header has no isospin: it is the T3 whose channel has the state labels (N, L, 2S, i) of the file
   twoT = 0
   do tt = 1, 3, 2
     lmax = min(h%nmax, (h%twoJ + 3) / 2)
@@ -88,9 +96,11 @@ program a3_freqconv
   call a3_chan(set, h%twoJ, h%par, nlow, cht)
   dt = cht%d
   ! ---- overlap O(a_s, a_t) = B_s^T X B_t
+  ! y = X B_t: the target states in the jj states of omega_s, by the radial overlaps rad; O = B_s^T y
   allocate (rad(0:nlow / 2, 0:h%nmax / 2, 0:nlow), jl(chs%dj, 8))
   call dil_radial(nlow / 2, h%nmax / 2, nlow, rho, rad)
-  jl(:, 1) = chs%n1; jl(:, 2) = chs%l1; jl(:, 3) = chs%s; jl(:, 4) = chs%j1; jl(:, 5) = chs%t
+  jl(:, 1) = chs%n1; jl(:, 2) = chs%l1; jl(:, 3) = chs%s
+  jl(:, 4) = chs%j1; jl(:, 5) = chs%t
   jl(:, 6) = chs%n2; jl(:, 7) = chs%l2; jl(:, 8) = chs%twoI
   allocate (y(chs%dj, dt), o(ds, dt))
   call dil_jj(cht, cht%B, jl, rad, y)
@@ -100,6 +110,8 @@ program a3_freqconv
   ! number of target states with N <= 12, 14, 16, NLOW (the states are ordered by N)
   ncut = [12, 14, 16, nlow]
   nc = [(count(cht%aN <= ncut(j)), j = 1, 4)]
+  ! weight of the target state i outside the source space N <= nmax_s, and on the states whose rows of U_s are not
+  ! stored
   do i = 1, dt
     outside = max(outside, 1.0_dp - sum(o(:, i)**2))
     miss = max(miss, sum(o(h%dlow + 1:ds, i)**2))
@@ -111,6 +123,7 @@ program a3_freqconv
   ! ---- three-nucleon part on the source states N <= NV, and the target Hamiltonian
   call a3_chan(set, h%twoJ, h%par, nv, chv)
   dv = chv%d
+  ! V3_s = H_s - T_s - 3 V_NN,s; T_s calculated here must be the one of the file (same states, same omega)
   allocate (tm(dv, dv), vm(dv, dv), v3(dv, dv))
   call pair_kinetic(h%omega, nv, opt); call pair_from_file(trim(fpot), mesh, h%omega, nv, [0.0_dp, 1.0_dp, 0.0_dp], opv)
   call a3_pair_matrix(chv, opt, tm); call a3_pair_matrix(chv, opv, vm)
@@ -120,6 +133,7 @@ program a3_freqconv
   v3 = hs(1:dv, 1:dv) - tm - 3.0_dp * vm
   call a3_free_chan(chv)
   deallocate (tm, vm)
+  ! H_t: T and V_NN at the target omega itself, only V3 through the overlap
   allocate (tm(dt, dt), vm(dt, dt), ht(dt, dt), x(dv, dt))
   call pair_kinetic(omt, nlow, opt); call pair_from_file(trim(fpot), mesh, omt, nlow, [0.0_dp, 1.0_dp, 0.0_dp], opv)
   call a3_pair_matrix(cht, opt, tm); call a3_pair_matrix(cht, opv, vm)
@@ -127,6 +141,7 @@ program a3_freqconv
   call mm(v3, o(1:dv, :), x); call tmm(o(1:dv, :), x, ht)
   ht = tm + 3.0_dp * vm + 0.5_dp * (ht + transpose(ht))
   deallocate (x, v3, vm)
+  ! lowest eigenvalue of H_t and, for comparison, of H_s on the same N <= NLOW
   allocate (g(dt, dt), w(dt))
   g = ht; call symeig(g, w); et = w(1)
   g = hs(1:dt, 1:dt); call symeig(g, w); es = w(1)
@@ -138,6 +153,7 @@ program a3_freqconv
   if (ukind == 1) then
     allocate (ut(dt, ds), g(dt, dt))
     call tmm(o(1:h%dlow, :), us, ut)
+    ! U_t U_t^T = 1 up to the part of the target states outside the source space
     call mmt(ut, ut, g)
     do i = 1, dt
       g(i, i) = g(i, i) - 1.0_dp
@@ -153,6 +169,7 @@ program a3_freqconv
     outn, '; |U_t U_t^T - 1|', merge(devn, -1.0_dp, ukind == 1)
   ! ---- file of version 2
   open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
+  ! layout: srg3file; the labels and nmax are those of the bare space at omega_s
   write (u) int([-2, h%twoJ, h%par, h%nmax, nlow, ds, dt], int32)
   write (u) omt, h%lambda, h%e0, et, h%omega
   write (u) int(ukind, int32)

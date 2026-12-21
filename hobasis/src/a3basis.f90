@@ -19,7 +19,7 @@ module a3basis
   private
   public :: lsblock, a3set, a3_build, chan, a3_chan, a3_pair_matrix, theta23, a3_maxdev, a3_free_chan, a3_cache, &
             a3_set_cache
-  real(dp), parameter :: theta23 = -pi / 3.0_dp
+  real(dp), parameter :: theta23 = -pi / 3.0_dp  !< angle of the rotation of (pi_1, pi_2) in P23
   !> The antisymmetric states are fixed only up to rotations within a block; every block is therefore computed
   !> once and kept in this folder, so that all programs use the same states.  GENDENS_ROOT is the top folder of the
   !> repository; the Makefile sets it at compile time (preprocessor), so the default does not depend on where a program runs.
@@ -27,40 +27,50 @@ module a3basis
   character(400), protected :: a3_cache = GENDENS_ROOT//'/hobasis/output/cfp'
   real(dp), protected :: a3_maxdev = 0.0_dp   !< largest |e (e - 1)| of the eigenvalues e of the antisymmetrisers built so far
 
+  !> One LS block (N, L, S, T)
   type lsblock
-    integer :: N = 0, L = 0, twoS = 0, twoT = 0, dna = 0, d = 0
-    integer, allocatable :: n1(:), l1(:), n2(:), l2(:), s(:), t(:)
-    real(dp), allocatable :: cfp(:, :)           !< (dna, d)
+    integer :: N = 0, L = 0, twoS = 0, twoT = 0, dna = 0, d = 0    !< labels; numbers of pair-antisymmetric and antisymmetric states
+    integer, allocatable :: n1(:), l1(:), n2(:), l2(:), s(:), t(:) !< (dna): the pair-antisymmetric states
+    real(dp), allocatable :: cfp(:, :)           !< (dna, d): the antisymmetric states as columns
     integer, allocatable :: pos(:, :, :, :)      !< (n1, l1, l2, s) -> index of the state (0: absent); optional
   end type lsblock
 
+  !> The LS blocks of one isospin T
   type a3set
-    integer :: nmax = -1, lmax = -1, twoT = 1
+    integer :: nmax = -1, lmax = -1, twoT = 1    !< cuts in N and L, twice the total isospin
     type(lsblock), allocatable :: b(:, :, :)     !< (0:nmax, 0:lmax, 2): N, L, (twoS + 1)/2
   end type a3set
 
+  !> One channel (J, parity, T) with its antisymmetric states, the jj states and the matrix between them
   type chan
-    integer :: twoJ = 1, par = 0, twoT = 1, nmax = 0, d = 0, dj = 0
-    integer, allocatable :: aN(:), aL(:), aS(:), ai(:)                           !< antisymmetric states
-    integer, allocatable :: n1(:), l1(:), s(:), j1(:), t(:), n2(:), l2(:), twoI(:)   !< jj states
-    integer, allocatable :: idx(:, :, :, :, :, :, :)
-    real(dp), allocatable :: B(:, :)             !< (dj, d)
+    integer :: twoJ = 1, par = 0, twoT = 1, nmax = 0, d = 0, dj = 0    !< par: 0 (+), 1 (-); d antisymmetric, dj jj states
+    integer, allocatable :: aN(:), aL(:), aS(:), ai(:)                           !< (d): N, L, 2 S, number in the block
+    integer, allocatable :: n1(:), l1(:), s(:), j1(:), t(:), n2(:), l2(:), twoI(:)   !< (dj): quantum numbers of the jj states
+    integer, allocatable :: idx(:, :, :, :, :, :, :) !< (n1, l1, s, j1 - l1, n2, l2, I) -> jj state, 0: absent; see a3_chan
+    real(dp), allocatable :: B(:, :)             !< (dj, d): <jj state|antisymmetric state>
   end type chan
 contains
 
-  !> <(s' 1/2) S | P23 | (s 1/2) S> for three spins 1/2 (twoS = 1, 3), from explicit Clebsch-Gordan coefficients
+  !> x(s', s) = <(s' 1/2) S | P23 | (s 1/2) S> for three spins 1/2 (twoS = 1, 3), from explicit Clebsch-Gordan coefficients;
+  !> the same matrix serves for the isospins.  Evaluated for the projection 1/2; it does not depend on the projection.
   subroutine spin_p23(twoS, x)
     integer, intent(in) :: twoS
     real(dp), intent(out) :: x(0:1, 0:1)
     integer :: s, sp, m1, m2, m3, M
     x = 0.0_dp; M = 1
-    do s = 0, 1; do sp = 0, 1
-      do m1 = -1, 1, 2; do m2 = -1, 1, 2; do m3 = -1, 1, 2
-        if (m1 + m2 + m3 /= M) cycle
-        x(sp, s) = x(sp, s) + cgc(1, m1, 1, m2, 2 * sp, m1 + m2) * cgc(2 * sp, m1 + m2, 1, m3, twoS, M) &
-                            * cgc(1, m1, 1, m3, 2 * s, m1 + m3) * cgc(2 * s, m1 + m3, 1, m2, twoS, M)
-      end do; end do; end do
-    end do; end do
+    do s = 0, 1
+      do sp = 0, 1
+        do m1 = -1, 1, 2
+          do m2 = -1, 1, 2
+            do m3 = -1, 1, 2
+              if (m1 + m2 + m3 /= M) cycle
+              x(sp, s) = x(sp, s) + cgc(1, m1, 1, m2, 2 * sp, m1 + m2) * cgc(2 * sp, m1 + m2, 1, m3, twoS, M) &
+                                  * cgc(1, m1, 1, m3, 2 * s, m1 + m3) * cgc(2 * s, m1 + m3, 1, m2, twoS, M)
+            end do
+          end do
+        end do
+      end do
+    end do
   end subroutine spin_p23
 
   !> Folder of the blocks for all later calls of a3_build.
@@ -73,7 +83,8 @@ contains
 
   !> Antisymmetric states of all LS blocks with N <= nmax, L <= lmax and isospin twoT / 2: eigenvectors with
   !> eigenvalue 1 of the antisymmetriser, read from the cache folder a3_cache or computed and stored there. withpos =
-  !> .true. also fills the index (n1, l1, l2, s) -> state of each block.
+  !> .true. also fills the index (n1, l1, l2, s) -> state of each block.  verbose: one line of output for every N.
+  !> Of a block in the cache only the number of pair-antisymmetric states is compared with the one expected here.
   subroutine a3_build(set, nmax, lmax, twoT, verbose, withpos)
     type(a3set), intent(out) :: set
     integer, intent(in) :: nmax, lmax, twoT
@@ -92,9 +103,11 @@ contains
     set%nmax = nmax; set%lmax = lmax; set%twoT = twoT
     call execute_command_line('mkdir -p "' // trim(a3_cache) // '"')
     allocate (set%b(0:nmax, 0:lmax, 2))
+    ! recoupling of the isospins in P23, the same for all blocks
     call spin_p23(twoT, xt)
     do N = 0, nmax
       do L = 0, min(lmax, N)
+        ! spatial states (n1 l1, n2 l2) L with N quanta, common to S = 1/2 and 3/2
         call twoblock_make(N, L, tb)
         if (tb%d == 0) cycle
         have_e = .false.
@@ -102,6 +115,8 @@ contains
           twoS = 2 * iS - 1
           associate (b => set%b(N, L, iS))
             b%N = N; b%L = L; b%twoS = twoS; b%twoT = twoT
+            ! pair-antisymmetric states (first pass: count): the isospin t of the pair follows from l1 and s by the Pauli
+            ! principle; orb(k) is the spatial state of k
             do pass = 1, 2
               k = 0
               do o = 1, tb%d
@@ -111,7 +126,8 @@ contains
                   if (.not. tri(2 * t, 1, twoT)) cycle
                   k = k + 1
                   if (pass == 2) then
-                    b%n1(k) = tb%n1(o); b%l1(k) = tb%l1(o); b%n2(k) = tb%n2(o); b%l2(k) = tb%l2(o); b%s(k) = s; b%t(k) = t
+                    b%n1(k) = tb%n1(o); b%l1(k) = tb%l1(o); b%n2(k) = tb%n2(o)
+                    b%l2(k) = tb%l2(o); b%s(k) = s; b%t(k) = t
                     orb(k) = o
                   end if
                 end do
@@ -132,6 +148,7 @@ contains
                 end do
               end if
             end if
+            ! file of the block: int32 dna, d; float64 cfp(dna, d)
             write (fn, '(a,a,i0,a,i0,a,i0,a,i0,a)') trim(a3_cache), '/cfp_T', twoT, '_N', N, '_L', L, '_S', twoS, '.bin'
             inquire (file=fn, exist=ex)
             if (ex) then
@@ -142,6 +159,7 @@ contains
               close (u)
               cycle
             end if
+            ! spatial part of P23, needed for both S: made once per (N, L), and only if a block is not in the cache
             if (.not. have_e) then
               allocate (g(tb%d, tb%d), e(tb%d, tb%d))
               call twoblock_gen(tb, g); call expm_skew(theta23, g, e)
@@ -150,6 +168,7 @@ contains
               end do
               have_e = .true.
             end if
+            ! antisymmetriser (1 - 2 P23)/3 between the pair-antisymmetric states; every thread fills its own columns
             call spin_p23(twoS, xs)
             allocate (a(b%dna, b%dna), w(b%dna))
             !$omp parallel do private(i, j)
@@ -160,6 +179,7 @@ contains
               a(j, j) = a(j, j) + 1.0_dp / 3.0_dp
             end do
             !$omp end parallel do
+            ! it is a projector: eigenvalues 0 and 1 in ascending order, the antisymmetric states are the last nas columns
             call symeig(a, w)
             a3_maxdev = max(a3_maxdev, maxval(abs(w * (w - 1.0_dp))))
             nas = count(w > 0.5_dp)
@@ -167,6 +187,7 @@ contains
             allocate (b%cfp(b%dna, nas))
             b%cfp = a(:, b%dna - nas + 1:b%dna)
             deallocate (a, w)
+            ! written under another name and renamed, so that a program running at the same time never finds half a file
             write (tmp, '(a,a,i0)') trim(fn), '.tmp', process_id()
             open (newunit=u, file=tmp, access='stream', form='unformatted', status='replace', action='write')
             write (u) int([b%dna, b%d], int32); write (u) b%cfp
@@ -181,14 +202,15 @@ contains
     end do
   end subroutine a3_build
 
-  !> Releases the arrays of a channel.
+  !> Releases the large arrays B and idx of a channel; its dimensions and the lists of the states stay.
   subroutine a3_free_chan(ch)
     type(chan), intent(inout) :: ch
     if (allocated(ch%B)) deallocate (ch%B)
     if (allocated(ch%idx)) deallocate (ch%idx)
   end subroutine a3_free_chan
 
-  !> Channel (twoJ, par, T of the set) with N <= nmax (<= set%nmax); needs set%lmax >= J + 3/2.
+  !> Channel (twoJ, par, T of the set) with N <= nmax (<= set%nmax); needs set%lmax >= J + 3/2 (or >= nmax), the largest L
+  !> that couples with S <= 3/2 to J.  withB = .false.: only the lists of the states and idx, not the matrix B.
   subroutine a3_chan(set, twoJ, par, nmax, ch, withB)
     type(a3set), intent(in) :: set
     integer, intent(in) :: twoJ, par, nmax
@@ -199,7 +221,9 @@ contains
     logical :: wb
     wb = .true.; if (present(withB)) wb = withB
     if (2 * set%lmax < twoJ + 3 .and. set%lmax < nmax) error stop 'a3_chan: lmax of the set too small'
-    ch%twoJ = twoJ; ch%par = par; ch%twoT = set%twoT; ch%nmax = nmax; nm = nmax / 2
+    ch%twoJ = twoJ; ch%par = par; ch%twoT = set%twoT
+    ch%nmax = nmax; nm = nmax / 2
+    ! antisymmetric states in the order N, L, S, number in the block (first pass: count)
     do pass = 1, 2
       k = 0
       do N = par, nmax, 2
@@ -220,33 +244,42 @@ contains
         ch%d = k; allocate (ch%aN(k), ch%aL(k), ch%aS(k), ch%ai(k))
       end if
     end do
+    ! jj states: 2 n1 + l1 + 2 n2 + l2 <= nmax, l1 + l2 of the parity par, t from the Pauli principle.  The last index
+    ! of idx is 1 for I = l2 - 1/2 and 2 for I = l2 + 1/2
     allocate (ch%idx(0:nm, 0:nmax, 0:1, -1:1, 0:nm, 0:nmax, 2)); ch%idx = 0
     do pass = 1, 2
       k = 0
-      do l1 = 0, nmax; do s = 0, 1
-        t = pair_isospin(l1, s)
-        if (.not. tri(2 * t, 1, set%twoT)) cycle
-        do j1 = abs(l1 - s), l1 + s
-          do l2 = mod(l1 + par, 2), nmax - l1, 2
-            do twoI = abs(2 * l2 - 1), 2 * l2 + 1, 2
-              if (.not. tri(2 * j1, twoI, twoJ)) cycle
-              do n1 = 0, (nmax - l1 - l2) / 2; do n2 = 0, (nmax - l1 - l2) / 2 - n1
-                k = k + 1
-                if (pass == 2) then
-                  ch%n1(k) = n1; ch%l1(k) = l1; ch%s(k) = s; ch%j1(k) = j1; ch%t(k) = t; ch%n2(k) = n2; ch%l2(k) = l2
-                  ch%twoI(k) = twoI; ch%idx(n1, l1, s, j1 - l1, n2, l2, (twoI - 2 * l2 + 3) / 2) = k
-                end if
-              end do; end do
+      do l1 = 0, nmax
+        do s = 0, 1
+          t = pair_isospin(l1, s)
+          if (.not. tri(2 * t, 1, set%twoT)) cycle
+          do j1 = abs(l1 - s), l1 + s
+            do l2 = mod(l1 + par, 2), nmax - l1, 2
+              do twoI = abs(2 * l2 - 1), 2 * l2 + 1, 2
+                if (.not. tri(2 * j1, twoI, twoJ)) cycle
+                do n1 = 0, (nmax - l1 - l2) / 2
+                  do n2 = 0, (nmax - l1 - l2) / 2 - n1
+                    k = k + 1
+                    if (pass == 2) then
+                      ch%n1(k) = n1; ch%l1(k) = l1; ch%s(k) = s; ch%j1(k) = j1
+                      ch%t(k) = t; ch%n2(k) = n2; ch%l2(k) = l2
+                      ch%twoI(k) = twoI; ch%idx(n1, l1, s, j1 - l1, n2, l2, (twoI - 2 * l2 + 3) / 2) = k
+                    end if
+                  end do
+                end do
+              end do
             end do
           end do
         end do
-      end do; end do
+      end do
       if (pass == 1) then
         ch%dj = k
         allocate (ch%n1(k), ch%l1(k), ch%s(k), ch%j1(k), ch%t(k), ch%n2(k), ch%l2(k), ch%twoI(k))
       end if
     end do
     if (.not. wb) return
+    ! B = <((l1 s) j1, (l2 1/2) I) J | ((l1 l2) L, (s 1/2) S) J> cfp, the coefficient being a 9j symbol times
+    ! sqrt((2L+1)(2S+1)(2j1+1)(2I+1)); the block owns the columns a0 + 1 ... a0 + b%d
     allocate (ch%B(ch%dj, ch%d)); ch%B = 0.0_dp
     a0 = 0
     do N = par, nmax, 2
@@ -256,6 +289,7 @@ contains
           if (.not. tri(2 * L, twoS, twoJ)) cycle
           associate (b => set%b(N, L, iS))
             if (b%d > 0) then
+              ! different kb differ in (n1 l1 s, n2 l2) and reach different rows ig: no two threads write to the same row
               !$omp parallel do private(kb, j1, twoI, ig, c) schedule(dynamic, 8)
               do kb = 1, b%dna
                 do j1 = abs(b%l1(kb) - b%s(kb)), b%l1(kb) + b%s(kb)
@@ -278,7 +312,7 @@ contains
     end do
   end subroutine a3_chan
 
-  !> m = B^T O_12 B for a pair operator (diagonal in the spectator and in j1, s)
+  !> m = B^T O_12 B for a pair operator (diagonal in the spectator and in j1, s); needs B and idx of the channel
   subroutine a3_pair_matrix(ch, op, m)
     type(chan), intent(in) :: ch
     type(pairop), intent(in) :: op
@@ -287,6 +321,7 @@ contains
     integer :: g, gp, l1, n1, il
     real(dp) :: v
     allocate (y(ch%dj, ch%d))
+    ! y = O B: a pair operator conserves the parity of the pair, so l1 changes by 0 or 2 (tensor force)
     !$omp parallel do private(gp, g, l1, n1, il, v) schedule(dynamic, 16)
     do gp = 1, ch%dj
       y(gp, :) = 0.0_dp

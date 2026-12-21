@@ -5,9 +5,8 @@ module angmom
   implicit none
   private
   public :: angmom_init, cg, ylm, direction
-  integer, parameter :: lmax_y = 8
-  real(dp) :: fac(0:60)
-  logical :: ready = .false.
+  real(dp) :: fac(0:60)   !< fac(n) = n!; it limits cg to (j1 + j2 + j)/2 + 1 <= 60 and ylm to l + |m| <= 60
+  logical :: ready = .false.  !< table fac filled
 contains
 
   !> Table of factorials.  cg and ylm call it on first use; a program with OpenMP regions calls it once before them.
@@ -24,7 +23,8 @@ contains
     !$omp end critical (angmom_factorials)
   end subroutine angmom_init
 
-  !> <j1 m1 j2 m2 | j m>; every argument is twice the physical value.
+  !> <j1 m1 j2 m2 | j m> from the sum formula of Racah; every argument is twice the physical value.  Zero if a
+  !> selection rule is violated.
   real(dp) function cg(j1, m1, j2, m2, j, m) result(c)
     integer, intent(in) :: j1, m1, j2, m2, j, m
     integer :: k, kmin, kmax
@@ -35,6 +35,7 @@ contains
     if (j < abs(j1 - j2) .or. j > j1 + j2 .or. mod(j1 + j2 + j, 2) /= 0) return
     if (abs(m1) > j1 .or. abs(m2) > j2 .or. abs(m) > j) return
     if (mod(j1 + m1, 2) /= 0 .or. mod(j2 + m2, 2) /= 0 .or. mod(j + m, 2) /= 0) return
+    ! terms without a factorial of a negative number
     kmin = max(0, (j2 - j - m1) / 2, (j1 - j + m2) / 2)
     kmax = min((j1 + j2 - j) / 2, (j1 - m1) / 2, (j2 + m2) / 2)
     s = 0.0_dp
@@ -58,6 +59,7 @@ contains
     y = (0.0_dp, 0.0_dp)
     ma = abs(m)
     if (ma > l) return
+    ! associated Legendre function by the recurrence in l, started with P_m^m = (2m - 1)!! sin^m(theta)
     st = sqrt(max(0.0_dp, 1.0_dp - cth * cth))
     pmm = 1.0_dp
     do i = 1, ma
@@ -73,6 +75,7 @@ contains
         pmm = pmmp1; pmmp1 = pll
       end do
     end if
+    ! the factor (-1)^m is the Condon-Shortley phase; Y_l,-m = (-1)^m conjg(Y_lm)
     nrm = sqrt((2 * l + 1) / (4.0_dp * pi) * fac(l - ma) / fac(l + ma))
     y = (-1.0_dp)**ma * nrm * pll * exp(ci * ma * phi)
     if (m < 0) y = (-1.0_dp)**ma * conjg(y)

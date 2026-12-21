@@ -2,7 +2,8 @@
 !>   V^(3) = cE * V_NN(12)        (strong NN potential of the pair (12) as stored in module potential).
 !> It is symmetric under the exchange of nucleons 1 and 2, and V^(1) + V^(2) + V^(3) = cE * sum_pairs V_NN, so that
 !> the bound state must be that of the NN potential scaled by (1 + cE) without three-nucleon force.
-!> The real force replaces this file (module name tnf_mod, same two routines).
+!> The real force replaces this file (module name tnf_mod, same two routines): the Makefile compiles the file TNF_SRC,
+!> which is this one if the variable is not set.  A program built without TNF_SRC has no chiral three-nucleon force.
 module tnf_mod
   use kinds, only: dp
   use channels, only: nblk, bj, bs, bt, bnc, bl, iso_cmt
@@ -11,10 +12,10 @@ module tnf_mod
   private
   public :: tnf_init, tnf_apply
 
-  integer :: np_s = 0, nq_s = 0, nin = 0, nout = 0, ncoup = 0
-  real(dp) :: strength = 0.0_dp
-  integer, allocatable :: ck_out(:), ck_in(:), cblk(:), cic_out(:), cic_in(:)
-  real(dp), allocatable :: ccoef(:, :)
+  integer :: np_s = 0, nq_s = 0, nin = 0, nout = 0, ncoup = 0   !< mesh points p, q; input, output channels; coupled channel pairs
+  real(dp) :: strength = 0.0_dp   !< cE: factor on V_NN
+  integer, allocatable :: ck_out(:), ck_in(:), cblk(:), cic_out(:), cic_in(:)   !< (ncoup): channels, pair block, position of l
+  real(dp), allocatable :: ccoef(:, :)   !< (2, ncoup): isospin factors of the np and of the pp or nn potential
 
 contains
 
@@ -31,17 +32,21 @@ contains
     integer, intent(in) :: l_out(nch_out), s_out(nch_out), j_out(nch_out), t_out(nch_out), lam_out(nch_out), &
                            twoI_out(nch_out), twoT_out(nch_out)
     integer :: ko, ki, ib, ico, ici, i, pass, n, imt
+    ! V_NN is known only on the mesh of the potential and is not interpolated
     if (np /= npv) error stop 'tnf_dummy: mesh differs from the mesh of the NN potential'
     if (maxval(abs(p - pv)) > 1.0e-12_dp .or. maxval(abs(wp - wv)) > 1.0e-12_dp) error stop 'tnf_dummy: mesh differs'
     np_s = np; nq_s = nq; nin = nch_in; nout = nch_out
     strength = cE
     if (allocated(ck_out)) deallocate (ck_out, ck_in, cblk, cic_out, cic_in, ccoef)
+    ! pairs of coupled channels (first pass: count): V_NN(12) conserves s, j, t of the pair and lam, I of nucleon 3;
+    ! l = j - 1 and j + 1 are coupled, and T is mixed by the charge dependence
     do pass = 1, 2
       n = 0
       do ko = 1, nch_out
         do ki = 1, nch_in
           if (s_in(ki) /= s_out(ko) .or. j_in(ki) /= j_out(ko) .or. t_in(ki) /= t_out(ko)) cycle
           if (lam_in(ki) /= lam_out(ko) .or. twoI_in(ki) /= twoI_out(ko)) cycle
+          ! pair block that contains both l; ico, ici: position of the output and input l in it
           ib = 0; ico = 0; ici = 0
           do i = 1, nblk
             if (bj(i) /= j_out(ko) .or. bs(i) /= s_out(ko)) cycle
@@ -54,7 +59,9 @@ contains
           if (ib == 0) cycle
           n = n + 1
           if (pass == 2) then
-            ck_out(n) = ko; ck_in(n) = ki; cblk(n) = ib; cic_out(n) = ico; cic_in(n) = ici
+            ck_out(n) = ko; ck_in(n) = ki; cblk(n) = ib
+            cic_out(n) = ico; cic_in(n) = ici
+            ! <t mt 1/2 m3|T M_T> <t mt 1/2 m3|T' M_T> for the np pair (imt = 1) and the pp or nn pair (imt = 2)
             do imt = 1, 2
               ccoef(imt, n) = iso_cmt(t_out(ko), twoT_out(ko), twoMT, imt) * iso_cmt(t_in(ki), twoT_in(ki), twoMT, imt)
             end do
@@ -70,7 +77,7 @@ contains
     if (.false.) print *, lambda_MeV, c1, c3, c4, cD, q(1), wq(1), l_in(1), lam_in(1)
   end subroutine tnf_init
 
-  !> psi_out = V^(3) psi_in
+  !> psi_out = V^(3) psi_in:  sum over the coupled channels of int dp' p'^2 V(p, p') psi_in(p', q) at fixed q.
   subroutine tnf_apply(psi_in, psi_out)
     real(dp), intent(in) :: psi_in(np_s, nq_s, nin)
     real(dp), intent(out) :: psi_out(np_s, nq_s, nout)

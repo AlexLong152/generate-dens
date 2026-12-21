@@ -10,6 +10,10 @@
 !>          u(i, j) = f_i <p_i l_i| U_lambda |p_j l_j> f_j, f_i = p_i sqrt(w_i), index (ic - 1)*npts + ip.
 !>          H_lambda = U_lambda H_0 U_lambda^T;  a bare pair wave function is chi_0 = U_lambda^T chi_lambda with
 !>          chi(i) = f_i psi(p_i l_i).
+!> TOL      error bound of a step of srg_evolve (default 1e-12), last argument with or without the mesh parameters
+!>
+!> The five mesh parameters are read only if all of them are given: with six to eight arguments those after OUTU are
+!> ignored.  The weights of the mesh are not in the potential file and follow from the mesh parameters.
 program srg_nn
   use kinds, only: dp, hbarc, mnuc
   use lapack_interfaces, only: dgemm, dsyev
@@ -17,11 +21,13 @@ program srg_nn
   use srg_flow, only: srg_evolve
   use omp_lib, only: omp_get_wtime
   implicit none
-  real(dp), parameter :: hb2m = hbarc**2 / mnuc
+  real(dp), parameter :: hb2m = hbarc**2 / mnuc   !< hbar^2/m_N in MeV fm^2
   character(512) :: potfile, outpot, outu, arg
   integer :: np1 = 44, np2 = 20, npts, nb, ib, u, uo, uu, n, nc, i, j, ic, jc, info, lwork
-  real(dp) :: pa = 1.0_dp, pb = 7.0_dp, pc = 35.0_dp, lambda, sfin, tol = 1.0e-12_dp, t0, t1
-  integer, allocatable :: hdr(:, :), nstep(:), nrej(:), nrhs(:)
+  real(dp) :: pa = 1.0_dp, pb = 7.0_dp, pc = 35.0_dp, lambda, sfin, tol = 1.0e-12_dp, t0, t1   !< lambda in fm^-1, sfin in fm^4
+  integer, allocatable :: hdr(:, :), nstep(:), nrej(:), nrhs(:)   !< (7, nb): headers of the blocks; (nb): counters of srg_evolve
+  ! f = p sqrt(w); vall (MeV fm^3), uall (2 npts, 2 npts, nb): potential and transformation of all blocks; v, h0, hs: V and
+  ! H of one block in fm^-2, um: U_lambda, t = p^2
   real(dp), allocatable :: p(:), w(:), pf(:), f(:), vall(:, :, :), uall(:, :, :), v(:, :), um(:, :), t(:), h0(:, :), hs(:, :)
   real(dp), allocatable :: e0(:), es(:), work(:), r(:, :), chk(:, :)
   real(dp) :: ortho, simil, spec, vmax0, vmaxs
@@ -56,6 +62,7 @@ program srg_nn
   read (u) nb
   allocate (hdr(7, nb), vall(2 * npts, 2 * npts, nb), uall(2 * npts, 2 * npts, nb), nstep(nb), nrej(nb), nrhs(nb))
   vall = 0.0_dp; uall = 0.0_dp
+  ! an uncoupled block fills the first npts rows and columns of vall
   do ib = 1, nb
     read (u) hdr(:, ib)
     n = hdr(5, ib) * npts
@@ -70,6 +77,7 @@ program srg_nn
     &   max|Vs| (MeV fm^3)   lowest E0, Es (MeV)'
 
   t0 = omp_get_wtime()
+  ! one block per thread: the blocks are independent, and vall and uall are written only in the own block
   !$omp parallel do schedule(dynamic) default(shared) &
   !$omp   private(ib, n, nc, v, um, t, h0, hs, e0, es, work, r, chk, i, j, ic, jc, info, lwork, ortho, simil, spec, vmax0, vmaxs)
   do ib = 1, nb
@@ -78,6 +86,7 @@ program srg_nn
     do ic = 1, nc
       t((ic - 1) * npts + 1:ic * npts) = p**2
     end do
+    ! v(i, j) = f_i V f_j / (hbar^2/m_N) between orthonormal states
     do jc = 1, nc
       do j = 1, npts
         do ic = 1, nc
@@ -88,6 +97,7 @@ program srg_nn
       end do
     end do
     vmax0 = maxval(abs(vall(1:n, 1:n, ib)))
+    ! srg_evolve expects a symmetric matrix
     v = 0.5_dp * (v + transpose(v))
     h0 = v
     do i = 1, n
@@ -98,7 +108,7 @@ program srg_nn
     do i = 1, n
       hs(i, i) = hs(i, i) + t(i)
     end do
-    ! checks: orthogonality, similarity, spectrum
+    ! checks: orthogonality |U U^T - 1|, similarity |U H_0 U^T - H_s|, eigenvalues of H_0 and H_s
     call dgemm('N', 'T', n, n, n, 1.0_dp, um, n, um, n, 0.0_dp, chk, n)
     do i = 1, n
       chk(i, i) = chk(i, i) - 1.0_dp
@@ -115,6 +125,7 @@ program srg_nn
     if (info /= 0) error stop 'srg_nn: dsyev failed for the evolved Hamiltonian'
     spec = maxval(abs(es - e0))
     deallocate (work)
+    ! back to the momentum states of the potential file
     do jc = 1, nc
       do j = 1, npts
         do ic = 1, nc
@@ -137,6 +148,7 @@ program srg_nn
   t1 = omp_get_wtime()
   write (*, '(a,f8.1,a,i0)') ' evolved in ', t1 - t0, ' s;  evaluations of the flow, all blocks: ', sum(nrhs)
 
+  ! evolved potential with the mesh and the headers of the input file
   open (newunit=uo, file=trim(outpot), access='stream', form='unformatted', status='replace', action='write')
   write (uo) npts
   write (uo) pf
@@ -147,6 +159,7 @@ program srg_nn
     write (uo) vall(1:n, 1:n, ib)
   end do
   close (uo)
+  ! transformation: the file contains the weights and lambda in addition
   open (newunit=uu, file=trim(outu), access='stream', form='unformatted', status='replace', action='write')
   write (uu) npts
   write (uu) p, w, lambda

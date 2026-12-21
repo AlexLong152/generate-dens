@@ -20,13 +20,15 @@ module srg_flow
   private
   public :: srg_evolve
 
-  integer :: srg_rhs_count = 0          ! evaluations of the right-hand side in the current srg_evolve of this thread
-  integer, parameter :: maxstep = 1000000
+  integer :: srg_rhs_count = 0          !< evaluations of the right-hand side in the current srg_evolve of this thread
+  integer, parameter :: maxstep = 1000000   !< limit of the number of accepted and rejected steps
   !$omp threadprivate(srg_rhs_count)
 
 contains
 
-  !> Evolve v (n x n, symmetric) from s = 0 to s = sfin; u returns U_s (u = 1 at s = 0).  t(n): kinetic energies.
+  !> Evolve v (n x n, symmetric) from s = 0 to s = sfin; u returns U_s (u = 1 at s = 0).  t(n): kinetic energies.  The
+  !> basis may be any one in which T is diagonal: ../../directphi/src/a3_srg_t.f90 evolves three-nucleon matrices with it.
+  !> tol: bound of the estimated error of a step, relative to the largest |v| at s = 0 for v, absolute for u.
   !> nstep, nrej: accepted and rejected steps; nrhs: evaluations of the right-hand side.
   subroutine srg_evolve(n, t, v, u, sfin, tol, nstep, nrej, nrhs)
     integer, intent(in) :: n
@@ -54,18 +56,21 @@ contains
     do while (s < sfin * (1.0_dp - 1.0e-14_dp))
       if (nstep + nrej > maxstep .or. h /= h .or. h < 1.0e-30_dp) error stop 'srg_evolve: no convergence of the step control'
       h = min(h, sfin - s)
+      ! one step of length h and two of length h/2; their difference gives the error of the step
       call step(n, t, lin, v, u, h, v1, u1)
       call step(n, t, lin, v, u, 0.5_dp * h, vh, uh)
       call step(n, t, lin, vh, uh, 0.5_dp * h, v2, u2)
       err = max(maxval(abs(v2 - v1)) / vscale, maxval(abs(u2 - u1)))
       if (err /= err) error stop 'srg_evolve: not a number in the flow'
       if (err <= tol) then
+        ! accepted; (v2 - v1)/15 is the leading error of v2 for a method of fourth order
         v = v2 + (v2 - v1) / 15.0_dp
         u = u2 + (u2 - u1) / 15.0_dp
         s = s + h; nstep = nstep + 1
       else
         nrej = nrej + 1
       end if
+      ! the error of a step grows as h^5; the step length changes by a factor between 0.2 and 4
       fac = 0.9_dp * (tol / max(err, 1.0e-300_dp))**0.2_dp
       h = h * min(4.0_dp, max(0.2_dp, fac))
     end do
@@ -74,7 +79,7 @@ contains
     if (present(nrhs)) nrhs = srg_rhs_count
   end subroutine srg_evolve
 
-  !> One step of length h for (v, u).
+  !> One step of length h for (v, u); lin(i, j) = -(T_i - T_j)^2, results vn, un.
   subroutine step(n, t, lin, v, u, h, vn, un)
     integer, intent(in) :: n
     real(dp), intent(in) :: t(n), lin(n, n), v(n, n), u(n, n), h
@@ -83,6 +88,7 @@ contains
     real(dp), allocatable :: k1(:, :), k2(:, :), k3(:, :), k4(:, :), w(:, :)
     allocate (e1(n, n), e2(n, n), a(n, n), b(n, n), c(n, n), d(n, n), va(n, n), vb(n, n), vc(n, n))
     allocate (k1(n, n), k2(n, n), k3(n, n), k4(n, n), w(n, n))
+    ! integrating factors exp(lin h/2), exp(lin h) of the elements; a ... d: quadratic term at the four stages
     e1 = exp(0.5_dp * h * lin); e2 = e1 * e1
     call nonlin(n, t, v, a)
     va = e1 * (v + 0.5_dp * h * a)
@@ -111,6 +117,7 @@ contains
     real(dp), allocatable :: vv(:, :), vt(:, :), vtv(:, :)
     integer :: i, j
     allocate (vv(n, n), vt(n, n), vtv(n, n))
+    ! vv = V V, vtv = V T V
     do j = 1, n
       vt(:, j) = v(:, j) * t(j)
     end do

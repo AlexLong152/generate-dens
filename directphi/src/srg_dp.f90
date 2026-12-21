@@ -14,8 +14,9 @@ module srg_dp
   implicit none
   private
   public :: srg_evolve_dp
-  integer, parameter :: maxstep = 100000
-  real(dp), parameter :: c(7) = [0.0_dp, 0.2_dp, 0.3_dp, 0.8_dp, 8.0_dp / 9.0_dp, 1.0_dp, 1.0_dp]
+  integer, parameter :: maxstep = 100000   !< largest number of steps, rejected ones included
+  real(dp), parameter :: c(7) = [0.0_dp, 0.2_dp, 0.3_dp, 0.8_dp, 8.0_dp / 9.0_dp, 1.0_dp, 1.0_dp]   !< nodes c_i of the stages
+  !> Weights of the fifth-order formula minus those of the embedded fourth-order one: error estimate of a step
   real(dp), parameter :: e(7) = [71.0_dp / 57600.0_dp, 0.0_dp, -71.0_dp / 16695.0_dp, 71.0_dp / 1920.0_dp, &
                                  -17253.0_dp / 339200.0_dp, 22.0_dp / 525.0_dp, -1.0_dp / 40.0_dp]
   !> Butcher tableau of the pair: row i holds a(i, 1:i-1)
@@ -31,13 +32,16 @@ module srg_dp
     0.0_dp], [7, 7]))
 contains
 
-  !> Evolve v (n x n, symmetric) from s = 0 to s = sfin; u returns U_s.  t(n) >= 0: kinetic energies.
+  !> Evolve v (n x n, symmetric), the potential in the eigenbasis of T, from s = 0 to s = sfin; u returns U_s.  t: the
+  !> eigenvalues of T, not negative.  Units hbar^2/m = 1: t and v in fm^-2, s in fm^4.  tol: limit of the error per
+  !> step; nstep, nrej: accepted and rejected steps.
   subroutine srg_evolve_dp(n, t, v, u, sfin, tol, nstep, nrej)
     integer, intent(in) :: n
     real(dp), intent(in) :: t(n), sfin, tol
     real(dp), intent(inout) :: v(n, n)
     real(dp), intent(out) :: u(n, n)
     integer, intent(out) :: nstep, nrej
+    ! nk(:, :, i), kk(:, :, i): N(v) and eta u of stage i; vs, us: v and u of the present stage
     real(dp), allocatable :: nk(:, :, :), kk(:, :, :), vs(:, :), us(:, :), lin(:, :)
     real(dp) :: s, h, err, errv, erru, vscale, fac, x, val
     integer :: i, j, p, q
@@ -54,11 +58,14 @@ contains
     do i = 1, n
       u(i, i) = 1.0_dp
     end do
+    ! the error of v counts relative to the largest |v_ij(0)|
     vscale = max(maxval(abs(v)), tiny(1.0_dp))
     call rhs(n, t, v, u, nk(:, :, 1), kk(:, :, 1))
     s = 0.0_dp; h = min(sfin, 1.0e-6_dp); nstep = 0; nrej = 0
     do while (s < sfin * (1.0_dp - 1.0e-14_dp))
       if (nstep + nrej > maxstep .or. h /= h .or. h < 1.0e-30_dp) error stop 'srg_evolve_dp: no convergence of the step control'
+      ! stage i:  v_i = exp(c_i h lin) v + h sum_{j<i} a_ij exp((c_i - c_j) h lin) N(v_j),  lin_pq = -(T_p - T_q)^2,
+      !           u_i = u + h sum_{j<i} a_ij eta_j u_j;  stage 1 (index 1 of nk, kk) belongs to the start of the step
       h = min(h, sfin - s)
       do i = 2, 7
         !$omp parallel do private(p, q, x, val, j)
@@ -101,6 +108,7 @@ contains
       !$omp end parallel do
       err = max(errv / vscale, erru)
       if (err /= err) error stop 'srg_evolve_dp: not a number in the flow'
+      ! accepted: the derivatives of stage 7 are those of stage 1 of the next step.  Rejected: v, u and stage 1 stay
       if (err <= tol) then
         v = 0.5_dp * (vs + transpose(vs)); u = us
         nk(:, :, 1) = nk(:, :, 7); kk(:, :, 1) = kk(:, :, 7)
@@ -108,12 +116,13 @@ contains
       else
         nrej = nrej + 1
       end if
+      ! the error of a step grows as h^5; h changes by a factor between 0.2 and 4
       fac = 0.9_dp * (tol / max(err, 1.0e-300_dp))**0.2_dp
       h = h * min(4.0_dp, max(0.2_dp, fac))
     end do
   end subroutine srg_evolve_dp
 
-  !> r = N(v) (symmetric), k = eta u
+  !> Right-hand side: r = N(v), N_pq = (T_p + T_q) (v v)_pq - 2 (v T v)_pq (symmetric), and k = eta u
   subroutine rhs(n, t, v, u, r, k)
     integer, intent(in) :: n
     real(dp), intent(in) :: t(n), v(n, n), u(n, n)
@@ -131,6 +140,7 @@ contains
       end do
     end do
     !$omp end parallel do
+    ! upper triangles of v v and of v T v = w^T w, w = T^(1/2) v
     call scipy_dsyrk_64('U', 'T', n8, n8, 1.0_dp, v, n8, 0.0_dp, vv, n8)
     call scipy_dsyrk_64('U', 'T', n8, n8, 1.0_dp, w, n8, 0.0_dp, wtw, n8)
     !$omp parallel do private(p, q)

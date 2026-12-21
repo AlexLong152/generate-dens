@@ -40,7 +40,7 @@ contains
   end subroutine sphere_grid
 
   !> Lebedev-Laikov grid with n points on the sphere: routine LebedevLaikovWts of the MANTLE code
-  !> (DensityScattering/twobodyvia2Ndensity/LebedevLaikov.f, compiled here with its real constants in double
+  !> (DensityScattering/common-densities/LebedevLaikov.f, compiled here with its real constants in double
   !> precision).  n = 6, 14, 26, 38, 50, 74, 86, 110, 146, 170, 194, 230, 266, 302, 350, 434, 590, 770 or 974; the
   !> grid with n points integrates polynomials up to degree 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31,
   !> 35, 41, 47, 53.  The weights sum to 4 pi.
@@ -82,7 +82,7 @@ contains
     end do
   end function locate
 
-  !> Value of the spline at xv, given the interval klo.
+  !> Value of the natural cubic spline at xv, given the interval klo; y2: second derivatives from spline_setup.
   real(dp) function spline_eval(n, x, y, y2, klo, xv) result(v)
     integer, intent(in) :: n, klo
     real(dp), intent(in) :: x(n), y(n), y2(n), xv

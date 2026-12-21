@@ -1,9 +1,11 @@
-!> Building blocks for the amplitudes Phi and the densities rho_1, rho_2 of a three-nucleon bound state, shared by
-!> he3dens (shell by shell in p3, nothing kept) and construct_mod (../../construct: Phi kept in memory or in a store):
+!> Building blocks for the amplitudes Phi and the densities rho_1, rho_2 of a three-nucleon bound state, used by
+!> construct_mod (../../construct) and, for the type wf_t, by the module successor:
 !>   - the partial-wave wave function, its pair channels and the labels alpha_2 = (l12 s12 j12 t12; m12, mt12);
 !>   - eq. (uncoupled):  Phi_2^M(p12 alpha_2 | p3v, ms3 mt3) = Phi_1^M(ms3 mt3 | p3v; p12 alpha_2) on one shell |p3|;
 !>   - the contribution of one shell to rho_1 (eq. A3a, with its K = 1 part) and to rho_2 (eq. A3b).
-!> Conventions: ../../SPEC.md.  Arrays th(alpha_2, p12, direction, ms3, M): index 1 = +1/2, 2 = -1/2.
+!> The names (uncoupled), (A3a), (A3b) are those of ../../construct/README.md; the formulas are written at phi_shell,
+!> rho1_shell and rho2_shell.  Conventions: ../../SPEC.md.  Arrays th(alpha_2, p12, direction, ms3, M), in phi_shell for
+!> one M: index 1 = +1/2, 2 = -1/2.
 module phi_rho
   use kinds, only: dp, ci
   use quadrature, only: spline_setup
@@ -14,17 +16,18 @@ module phi_rho
   private
   public :: wf_read, wf_channels, wf_splines, phi_shell, k1_components, rho1_shell, rho2_shell, wf_t
 
+  !> Wave function with its meshes and channels (wf_read), the pair channels and labels alpha_2 (wf_channels), and splines
   type wf_t
-    integer :: twoMT = 0, np = 0, nq = 0, nch = 0
-    real(dp) :: ebind = 0.0_dp, ekin = 0.0_dp, evnn = 0.0_dp, ev3n = 0.0_dp
-    real(dp), allocatable :: pg(:), wpg(:), qg(:), wqg(:)          ! meshes of p12 and p3 with their weights
-    real(dp), allocatable :: psi(:, :, :)                          ! psi(p12, p3, channel)
-    real(dp), allocatable :: ps(:, :, :), y2(:, :, :)              ! (p3, p12, channel): values and spline coefficients
-    integer, allocatable :: cl(:), cs(:), cj(:), ct(:), clam(:), ctwoI(:), ctwoT(:)   ! channels of the wave function
-    integer, allocatable :: ch2c(:)                                ! channel -> pair channel (0: not used)
-    integer :: nc2 = 0, na2 = 0
-    integer, allocatable :: c2l(:), c2s(:), c2j(:), c2t(:)         ! pair channels
-    integer, allocatable :: a2c(:), a2m(:), a2mt(:)                ! alpha_2: pair channel, 2 m12, 2 mt12
+    integer :: twoMT = 0, np = 0, nq = 0, nch = 0                  !< 2 M_T; points of p12, p3; channels
+    real(dp) :: ebind = 0.0_dp, ekin = 0.0_dp, evnn = 0.0_dp, ev3n = 0.0_dp !< energy and expectation values of the file, MeV
+    real(dp), allocatable :: pg(:), wpg(:), qg(:), wqg(:)          !< meshes of p12 and p3 (fm^-1) with their weights
+    real(dp), allocatable :: psi(:, :, :)                          !< psi(p12, p3, channel), fm^3
+    real(dp), allocatable :: ps(:, :, :), y2(:, :, :)              !< (p3, p12, channel): values, second derivatives in p3
+    integer, allocatable :: cl(:), cs(:), cj(:), ct(:), clam(:), ctwoI(:), ctwoT(:)   !< channels of the wave function
+    integer, allocatable :: ch2c(:)                                !< channel -> pair channel (0: not used)
+    integer :: nc2 = 0, na2 = 0                                    !< numbers of pair channels and of labels alpha_2
+    integer, allocatable :: c2l(:), c2s(:), c2j(:), c2t(:)         !< (nc2): pair channels l, s, j, t
+    integer, allocatable :: a2c(:), a2m(:), a2mt(:)                !< (na2) alpha_2: pair channel, 2 m12, 2 mt12
   end type wf_t
 
 contains
@@ -50,6 +53,7 @@ contains
     read (u) wf%psi
     close (u)
     nfile = wf%nch
+    ! the channels that pass the cuts are moved to the front of the lists
     nkeep = 0
     do k = 1, wf%nch
       if (wf%cl(k) > l12max .or. wf%clam(k) > l3max .or. wf%cl(k) + wf%clam(k) > lsummax .or. wf%ctwoT(k) > twoTmax) cycle
@@ -71,9 +75,11 @@ contains
     integer, intent(in) :: jdens
     logical, intent(in) :: pauli_forbidden_pairs
     integer :: k, i, ic, pass, n, mt, m, jj, ss, ll, tt, nmax
+    ! upper limit for the number of pair channels, including the forbidden ones
     nmax = wf%nch + 8 * (min(jdens, maxval(wf%cj(1:wf%nch))) + 2)
     allocate (wf%c2l(nmax), wf%c2s(nmax), wf%c2j(nmax), wf%c2t(nmax))
     wf%nc2 = 0
+    ! pair channels with j12 <= jdens in the order of the file, each once
     do k = 1, wf%nch
       if (wf%cj(k) > jdens) cycle
       ic = 0
@@ -98,6 +104,7 @@ contains
         end do
       end do
     end if
+    ! pair channel of every channel of the wave function; 0 stays for j12 > jdens
     wf%ch2c = 0
     do k = 1, wf%nch
       do i = 1, wf%nc2
@@ -105,6 +112,8 @@ contains
           .and. wf%c2t(i) == wf%ct(k)) wf%ch2c(k) = i
       end do
     end do
+    ! alpha_2 = (pair channel, m12) for mt12 = -1, 0, 1 (first pass: count); |mt12| <= t12, and the third nucleon has
+    ! mt3 = M_T - mt12 = +-1/2
     do pass = 1, 2
       n = 0
       do mt = -2, 2, 2
@@ -141,7 +150,10 @@ contains
     !$omp end parallel do
   end subroutine wf_splines
 
-  !> Phi^M(alpha_2, p12; p3v = r3 * direction + shift, ms3) on one shell, eq. (uncoupled).
+  !> Phi^M(alpha_2, p12; p3v = r3 * direction + shift, ms3) on one shell, eq. (uncoupled):
+  !>   sum over the channels of <j12 m12 I m3|1/2 M> <t12 mt12 1/2 mt3|T M_T> <lam ml3 1/2 ms3|I m3> Y_{lam ml3}(p3v^)
+  !>   psi(p12, |p3v|),   m3 = M - m12, mt3 = M_T - mt12, ml3 = m3 - ms3.
+  !> iM = 1, 2: M = +1/2, -1/2.  adir: unit vectors; r3, shift in fm^-1.  Zero where |p3v| exceeds the mesh of psi.
   subroutine phi_shell(wf, nang, adir, r3, shift, iM, th)
     type(wf_t), intent(in) :: wf
     integer, intent(in) :: nang, iM
@@ -150,6 +162,7 @@ contains
     real(dp) :: v(3), r, cth, ph, val(wf%np), co
     complex(dp) :: y
     integer :: jang, kk, jc, lam, twoI, twoT, twoM, ja, jms, ms3, m3, ml3, mt3, klo, jp
+    ! the projections m, mt and M are doubled in this routine
     twoM = 3 - 2 * iM
     !$omp parallel do private(jang, v, r, cth, ph, klo, kk, jc, lam, twoI, twoT, val, jp, ja, m3, mt3, jms, ms3, ml3, co, y)
     do jang = 1, nang
@@ -162,6 +175,7 @@ contains
         jc = wf%ch2c(kk)
         if (jc == 0) cycle
         lam = wf%clam(kk); twoI = wf%ctwoI(kk); twoT = wf%ctwoT(kk)
+        ! spline in p3 for all p12
         do jp = 1, wf%np
           val(jp) = spline_eval(wf%nq, wf%qg, wf%ps(:, jp, kk), wf%y2(:, jp, kk), klo, r)
         end do
@@ -186,7 +200,8 @@ contains
     !$omp end parallel do
   end subroutine phi_shell
 
-  !> Spherical components kappa = -1, 0, 1 of p3 - k/3 on one shell (k = omega along z), for the K = 1 part of rho_1.
+  !> Spherical components kappa = -1, 0, 1 of p3 - k/3 on one shell (k = omega along z), for the K = 1 part of rho_1.  It is
+  !> the momentum of nucleon 3 in a nucleus of total momentum -k.
   subroutine k1_components(nang, adir, r3, omega_fm, sphk)
     integer, intent(in) :: nang
     real(dp), intent(in) :: adir(3, nang), r3, omega_fm
@@ -223,6 +238,7 @@ contains
         end do
       end do
       do iMp = 1, 2
+        ! the reduction gives every thread its own copy of r1, r1k, tr2; i = 1, 2 for a proton or neutron as nucleon 3
         !$omp parallel do private(ia, i, ip, ims, k, kap) reduction(+:r1, r1k, tr2)
         do ia = 1, wf%na2
           i = (3 - (wf%twoMT - wf%a2mt(ia))) / 2
@@ -258,6 +274,8 @@ contains
     real(dp), intent(inout) :: av(4 * nang, wf%na2 * wf%np), bv(4 * nang, wf%na2 * wf%np)
     integer :: n, np, iM, iMp, row, rowp, col, ia, ip, iang, ims
     np = wf%np; n = wf%na2 * np
+    ! av holds real and imaginary part of th0 times the weights, bv those of thA, for both ms3 one after the other, so that
+    ! av . bv = sum Re(conj(th0) thA)
     do iMp = 1, 2
       do iM = 1, 2
         !$omp parallel do private(row, ia, ip, iang, ims)
@@ -276,6 +294,7 @@ contains
         !$omp parallel do private(col, rowp) schedule(dynamic, 8)
         do col = 1, n
           do rowp = 1, n
+            ! the third nucleon keeps its isospin projection, so that mt12' = mt12
             if (wf%a2mt((rowp - 1) / np + 1) /= wf%a2mt((col - 1) / np + 1)) cycle
             r2(rowp, col, iMp, iM) = r2(rowp, col, iMp, iM) + dot_product(av(:, rowp), bv(:, col))
           end do

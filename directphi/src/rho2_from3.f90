@@ -31,27 +31,33 @@ program rho2_from3
   use fastla, only: la_threads, scipy_dgemm_64
   use omp_lib, only: omp_get_max_threads, omp_get_thread_num, omp_get_wtime
   implicit none
+  !> One channel of the states file (layout: INTERFACE.md) and its rows with pair j <= jd, ordered in classes (j1, 2I)
   type chn
-    integer :: twoJ, par, twoT, nst, dj, nfull, isrg, nr
+    integer :: twoJ, par, twoT, nst, dj, nfull, isrg, nr   !< header of the channel; nr: number of kept rows
     integer, allocatable :: n1(:), l1(:), s(:), j1(:), t(:), n2(:), l2(:), twoI(:)
     real(dp), allocatable :: c(:, :), a(:, :)                 ! c(dj, nst); a(nr, nst): rows with j1 <= jd
     integer, allocatable :: ip(:), it(:), cls(:), r0(:), r1(:)   ! per kept row: pair state, third state, class; class rows
     integer, allocatable :: lp(:)                             ! per kept row: pair state counted inside its j
     integer, allocatable :: cj(:), cI(:)                      ! class: j1, twoI
-    integer :: ncl
+    integer :: ncl   !< number of classes
   end type chn
   type(chn), allocatable :: ch(:)
   character(500) :: fst, frq, fout, arg
+  ! bl(:, ib): cb, ck, K3, L3, k, 2 T_s of the block ib of rho_3(q), r3(ib): its matrix; gord, gbeg: blocks in groups
   integer :: u, hdr(11), i, c, nch, jd, qdir, lammax, zz, nn, nq, A, twoJ, twoT, twoMT, nb, ib, np3, ic, ncls
-  integer :: hs(4), cb, ck, K3, L3, kk, twoTs, l, n, s, t, j, par, lam, n2, l2, twoI, nth, ith
+  integer :: hs(4), cb, ck, K3, L3, kk, l, n, s, t, j, par, lam, n2, l2, twoI, nth, ith
   real(dp) :: q, energy, angle, omega, b, scale, e0, hd(4), sy, yy, t0, x, ff, hd2(2), bd
+  ! pidx(n, l, s, j, t): number of a pair state (0: none), pcl, prow: its class and its row there; cl_*: j, s, parity,
+  ! t and number of states of a class; pj0(j) .. pj1(j): pair states of j
   integer, allocatable :: bl(:, :), pidx(:, :, :, :, :), tidx(:, :, :), pcl(:), prow(:), cl_j(:), cl_s(:), cl_par(:), &
     cl_t(:), cl_n(:)
+  ! tidx(n2, l2, i): number of a third state, I = l2 + i - 3/2; tn, tl, tI, trad: its n2, l2, 2I and radial function
   integer, allocatable :: tn(:), tl(:), tI(:), trad(:), pj0(:), pj1(:)
   real(dp), allocatable :: rad(:, :, :), xq(:), wq(:), rq(:, :, :), jq(:, :)
   integer :: nrad, mxj, ngrp, nquad
   logical :: okp
   integer, allocatable :: gord(:), gbeg(:)
+  ! ut(lam, tau', tau) = <tau'||U^lam||tau>; r2(p', p, K2, L2, k, thread): the pair density
   real(dp), allocatable :: cm(:, :, :), ut(:, :, :), r2(:, :, :, :, :, :), d(:)
   type rb
     real(dp), allocatable :: m(:, :)
@@ -76,6 +82,7 @@ program rho2_from3
 
   ! ---- states
   open (newunit=u, file=trim(fst), access='stream', form='unformatted', status='old', action='read')
+  ! hs: 31415, version, kind, channels;  hd: omega, hbar^2/m, b, lambda
   read (u) hs; read (u) hd
   if (hs(1) /= 31415) error stop 'rho2_from3: not a states file'
   nch = hs(4); allocate (ch(nch)); b = hd(3); bd = b
@@ -89,11 +96,12 @@ program rho2_from3
       read (u) h%twoJ, h%par, h%twoT, h%nst, h%dj, h%nfull, h%isrg
       allocate (h%n1(h%dj), h%l1(h%dj), h%s(h%dj), h%j1(h%dj), h%t(h%dj), h%n2(h%dj), h%l2(h%dj), h%twoI(h%dj), h%c(h%dj, h%nst))
       read (u) h%n1, h%l1, h%s, h%j1, h%t, h%n2, h%l2, h%twoI
-      allocate (d(h%nst)); read (u) d; deallocate (d)
+      allocate (d(h%nst)); read (u) d; deallocate (d)   ! occ is not needed
       read (u) h%c
     end associate
   end do
   close (u)
+  ! largest 2 n + l of a pair in all channels
   nq = maxval([(maxval(2 * ch(c)%n1 + ch(c)%l1), c = 1, nch)])
 
   ! ---- pair states (classes j, s, par, t with j <= jd; rows l ascending, then n with 2n + l <= nq) and third states
@@ -101,37 +109,52 @@ program rho2_from3
   ncls = 0; npst = 0
   allocate (cl_j(64), cl_s(64), cl_par(64), cl_t(64), cl_n(64), pcl(100000), prow(100000))
   allocate (pj0(0:jd), pj1(0:jd))
-  do j = 0, jd; pj0(j) = npst + 1; do s = 0, 1; do par = 0, 1; do t = 0, 1
-    nwr = 0
-    do l = abs(j - s), j + s
-      if (mod(l, 2) /= par .or. mod(l + s + t, 2) == 0) cycle
-      nwr = nwr + (nq - l) / 2 + 1
-    end do
-    if (nwr == 0) cycle
-    ncls = ncls + 1; cl_j(ncls) = j; cl_s(ncls) = s; cl_par(ncls) = par; cl_t(ncls) = t; cl_n(ncls) = nwr; nwr = 0
-    do l = abs(j - s), j + s
-      if (mod(l, 2) /= par .or. mod(l + s + t, 2) == 0) cycle
-      do n = 0, (nq - l) / 2
-        npst = npst + 1; nwr = nwr + 1; pidx(n, l, s, j, t) = npst; pcl(npst) = ncls; prow(npst) = nwr
+  do j = 0, jd
+    pj0(j) = npst + 1
+    do s = 0, 1
+      do par = 0, 1
+        do t = 0, 1
+          nwr = 0
+          ! l couples with s to j, has the parity of the class, and l + s + t is odd (antisymmetric pair)
+          do l = abs(j - s), j + s
+            if (mod(l, 2) /= par .or. mod(l + s + t, 2) == 0) cycle
+            nwr = nwr + (nq - l) / 2 + 1
+          end do
+          if (nwr == 0) cycle
+          ncls = ncls + 1; cl_j(ncls) = j; cl_s(ncls) = s; cl_par(ncls) = par
+          cl_t(ncls) = t; cl_n(ncls) = nwr; nwr = 0
+          do l = abs(j - s), j + s
+            if (mod(l, 2) /= par .or. mod(l + s + t, 2) == 0) cycle
+            do n = 0, (nq - l) / 2
+              npst = npst + 1; nwr = nwr + 1; pidx(n, l, s, j, t) = npst
+              pcl(npst) = ncls; prow(npst) = nwr
+            end do
+          end do
+        end do
       end do
     end do
-  end do; end do; end do; pj1(j) = npst; end do
+    pj1(j) = npst
+  end do
   mxj = maxval(pj1 - pj0 + 1)
   allocate (tidx(0:nq / 2, 0:nq, 2)); tidx = 0; ntst = 0
   allocate (tn(4 * (nq + 1)**2), tl(4 * (nq + 1)**2), tI(4 * (nq + 1)**2), trad(4 * (nq + 1)**2))
-  do l2 = 0, nq; do i = 1, 2
-    twoI = 2 * l2 + 2 * i - 3
-    if (twoI < 1) cycle
-    do n2 = 0, (nq - l2) / 2
-      ntst = ntst + 1; tidx(n2, l2, i) = ntst; tn(ntst) = n2; tl(ntst) = l2; tI(ntst) = twoI
-      trad(ntst) = tidx(n2, l2, 1)                ! the radial integrals do not depend on I
-      if (trad(ntst) == 0) trad(ntst) = ntst
+  do l2 = 0, nq
+    do i = 1, 2
+      twoI = 2 * l2 + 2 * i - 3
+      if (twoI < 1) cycle
+      do n2 = 0, (nq - l2) / 2
+        ntst = ntst + 1; tidx(n2, l2, i) = ntst; tn(ntst) = n2
+        tl(ntst) = l2; tI(ntst) = twoI
+        trad(ntst) = tidx(n2, l2, 1)                ! the radial integrals do not depend on I
+        if (trad(ntst) == 0) trad(ntst) = ntst
+      end do
     end do
-  end do; end do
+  end do
 
   ! ---- kept rows (j1 <= jd), grouped by class (j1, I) of the coupling
   do c = 1, nch
     associate (h => ch(c))
+      ! row i of a is the jj state (pair ip, third nucleon it); the rows of class k are r0(k) .. r1(k)
       h%nr = count(h%j1 <= jd)
       allocate (h%a(h%nr, h%nst), h%ip(h%nr), h%it(h%nr), h%cls(h%nr), h%lp(h%nr))
       allocate (h%cj(64), h%cI(64), h%r0(64), h%r1(64)); h%ncl = 0; nwr = 0
@@ -160,7 +183,8 @@ program rho2_from3
   open (newunit=u, file=trim(frq), access='stream', form='unformatted', status='old', action='read')
   read (u) hdr
   if (hdr(1) /= 27184 .or. hdr(4) /= 3) error stop 'rho2_from3: not a rho3q file'
-  A = hdr(3); twoJ = hdr(5); twoT = hdr(7); twoMT = hdr(8); nb = hdr(11)
+  A = hdr(3); twoJ = hdr(5); twoT = hdr(7)
+  twoMT = hdr(8); nb = hdr(11)
   if (twoT /= 0) error stop 'rho2_from3: only T = 0'
   read (u) omega, x, scale, e0
   if (abs(x - bd) > 1e-10_dp * bd) error stop 'rho2_from3: b of the states file and of the density differ'
@@ -170,6 +194,7 @@ program rho2_from3
     if (any(hs /= [ch(c)%twoJ, ch(c)%par, ch(c)%twoT, ch(c)%nst])) error stop 'rho2_from3: channels differ'
   end do
   allocate (bl(6, nb), r3(nb))
+  ! rho_3(q) = exp(-Y) s^L3 sum_p Y^p C_p, s = q scale, Y = s^2/4 (scale: with b of the density)
   sy = q * scale; yy = sy * sy / 4.0_dp
   do ib = 1, nb
     read (u) bl(:, ib), np3
@@ -190,6 +215,8 @@ program rho2_from3
   !      The radial integrals depend on (n2' l2', n2 l2, lam) only and are symmetric: computed once for the two
   !      values of I and for both orders.
   sy = q * b / sqrt(6.0_dp); yy = sy * sy / 4.0_dp
+  ! trad, so far the first state with the same (n2, l2), becomes the number 1 .. nrad of the radial function; the new
+  ! numbers are negative until the loop is done
   nrad = 0
   do i = 1, ntst
     if (trad(i) == i) then
@@ -213,6 +240,7 @@ program rho2_from3
     end do
     call sphj(lammax, sy * xq(i), jq(i, :))
   end do
+  ! every pair of radial functions is computed once, by the thread of the one with the larger number
   !$omp parallel do private(i, ic, lam, d, np3, x, n, okp) schedule(dynamic) reduction(+:nquad)
   do ic = 1, ntst
     if (any(trad(1:ic - 1) == trad(ic))) cycle
@@ -267,6 +295,7 @@ program rho2_from3
   lmx = 2 * jd + twoJ
   nth = omp_get_max_threads()
   call la_threads(1)
+  ! one copy of the pair density per thread, added up after the loop
   allocate (r2(npst, npst, 0:2 * jd, 0:lmx, 0:twoJ, 0:nth - 1)); r2 = 0.0_dp
   ! blocks grouped by (channel', channel, K3): the 9j symbols of a group are kept (w9m) and computed once
   allocate (gord(nb), gbeg(nb + 1)); ngrp = 0
@@ -294,7 +323,7 @@ program rho2_from3
     end do
     gbeg(ngrp + 1) = nb + 1
   end block
-  !$omp parallel private(ith, ib, cb, ck, K3, L3, kk, twoTs)
+  !$omp parallel private(ith, ib, cb, ck, K3, L3, kk)
   ith = omp_get_thread_num()
   block
     real(dp), allocatable :: dd(:), tmp(:, :), sm(:, :, :), w9m(:, :, :, :, :, :)
@@ -306,17 +335,21 @@ program rho2_from3
       w9m = huge(1.0_dp)
       do ig = gbeg(igr), gbeg(igr + 1) - 1
       ib = gord(ig)
-      cb = bl(1, ib); ck = bl(2, ib); K3 = bl(3, ib); L3 = bl(4, ib); kk = bl(5, ib)
+      cb = bl(1, ib); ck = bl(2, ib); K3 = bl(3, ib)
+      L3 = bl(4, ib); kk = bl(5, ib)
       if (maxval(abs(r3(ib)%m)) < 1e-15_dp) cycle
       associate (hp => ch(cb), hk => ch(ck))
         if (hp%nr == 0 .or. hk%nr == 0) cycle
+        ! tmp = A' R3 for all rows; D = tmp A^T then class by class
         allocate (tmp(hp%nr, hk%nst))
         call scipy_dgemm_64('N', 'N', int(hp%nr, i8), int(hk%nst, i8), int(hp%nst, i8), 1.0_dp, hp%a, int(hp%nr, i8), &
                             r3(ib)%m, int(hp%nst, i8), 0.0_dp, tmp, int(hp%nr, i8))
         do ia = 1, hp%ncl
-          jpp = hp%cj(ia); twIp = hp%cI(ia); a0 = hp%r0(ia); nia = hp%r1(ia) - a0 + 1; npp = pj1(jpp) - pj0(jpp) + 1
+          jpp = hp%cj(ia); twIp = hp%cI(ia); a0 = hp%r0(ia)
+          nia = hp%r1(ia) - a0 + 1; npp = pj1(jpp) - pj0(jpp) + 1
           do ik = 1, hk%ncl
-            jk = hk%cj(ik); twIk = hk%cI(ik); k0 = hk%r0(ik); nik = hk%r1(ik) - k0 + 1; npk = pj1(jk) - pj0(jk) + 1
+            jk = hk%cj(ik); twIk = hk%cI(ik); k0 = hk%r0(ik)
+            nik = hk%r1(ik) - k0 + 1; npk = pj1(jk) - pj0(jk) + 1
             ! multipoles of the third nucleon that couple I' I, L3 to L2 <= lmx and K3 to K2 <= 2 jd
             lo = max(abs(twIp - twIk) / 2, L3 - lmx, K3 - 2 * jd, 0)
             hi = min(lammax, (twIp + twIk) / 2, L3 + lmx, K3 + 2 * jd)
@@ -447,6 +480,8 @@ contains
     open (newunit=uo, file=trim(fout), access='stream', form='unformatted', status='replace')
     do pass = 1, 2
       nbo = 0
+      ! header: 2, Z, N, twoJ, twoMT, largest j, nq, blocks, number of isospin combinations, largest L2;  energy,
+      ! angle, q, b;  2 (T_s, T', T) of the two combinations, T_s = 0 and 1
       if (pass == 2) then
         write (uo) 2, zz, nn, twoJ, twoMT, jd, nq, nbo_total, 2, lmx
         write (uo) energy, angle, q, b
@@ -455,26 +490,32 @@ contains
       do ca = 1, ncls
         do cc = 1, ncls
           if (cl_t(ca) /= cl_t(cc)) cycle
-          do K = 0, 2 * jd; do L = 0, lmx; do k2 = 0, twoJ
-            allocate (m(cl_n(ca), cl_n(cc))); m = 0.0_dp
-            do ip1 = 1, npst
-              if (pcl(ip1) /= ca) cycle
-              do ip2 = 1, npst
-                if (pcl(ip2) /= cc) cycle
-                m(prow(ip1), prow(ip2)) = r2(ip1, ip2, K, L, k2, 0)
+          do K = 0, 2 * jd
+            do L = 0, lmx
+              do k2 = 0, twoJ
+                allocate (m(cl_n(ca), cl_n(cc))); m = 0.0_dp
+                do ip1 = 1, npst
+                  if (pcl(ip1) /= ca) cycle
+                  do ip2 = 1, npst
+                    if (pcl(ip2) /= cc) cycle
+                    m(prow(ip1), prow(ip2)) = r2(ip1, ip2, K, L, k2, 0)
+                  end do
+                end do
+                if (maxval(abs(m)) > 0.0_dp) then
+                  ! labels of a block: (j s parity t)', (j s parity t), K, L, k, number of the isospin combination,
+                  ! size of the matrix
+                  nbo = nbo + 1
+                  if (pass == 2) then
+                    write (uo) cl_j(ca), cl_s(ca), cl_par(ca), cl_t(ca), cl_j(cc), cl_s(cc), cl_par(cc), cl_t(cc), K, L, &
+                      k2, cl_t(ca) + 1, &
+                      cl_n(ca), cl_n(cc)
+                    write (uo) m
+                  end if
+                end if
+                deallocate (m)
               end do
             end do
-            if (maxval(abs(m)) > 0.0_dp) then
-              nbo = nbo + 1
-              if (pass == 2) then
-                write (uo) cl_j(ca), cl_s(ca), cl_par(ca), cl_t(ca), cl_j(cc), cl_s(cc), cl_par(cc), cl_t(cc), K, L, &
-                  k2, cl_t(ca) + 1, &
-                  cl_n(ca), cl_n(cc)
-                write (uo) m
-              end if
-            end if
-            deallocate (m)
-          end do; end do; end do
+          end do
         end do
       end do
       nbo_total = nbo

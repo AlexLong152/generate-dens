@@ -1,8 +1,7 @@
-!> Density of the active cluster of an amplitude Phi_n (module phiamp) at zero momentum transfer.
-!>
-!> Density of the active cluster for operators that are scalars under rotations, at zero momentum transfer:
+!> Density of the active cluster of an amplitude Phi_n (module phiamp) at zero momentum transfer, for operators that
+!> are scalars under rotations:
 !>   <Psi J M T MT| O |Psi J M T MT> = sum_{a' a MT_a} rho(a', a; MT_a) <a' J_a M_a MT_a| O |a J_a M_a MT_a>,
-!>   rho(a', a; MT_a) = sum_{s l_r G} <T_s MT-MT_a T_a' MT_a|T MT> <T_s MT-MT_a T_a MT_a|T MT> Phi(a'; ..) Phi(a; ..),
+!>   rho(a', a; MT_a) = sum_{s n_r l_r G} <T_s MT-MT_a T_a' MT_a|T MT> <T_s MT-MT_a T_a MT_a|T MT> Phi(a'; ..) Phi(a; ..),
 !> for one cluster (trace over a and MT_a equal to 1).
 module clusterdens
   use kinds, only: dp
@@ -14,18 +13,21 @@ module clusterdens
   private
   public :: rhoblk, rhoset, rho_from_phi, rho_iso, rho_expect
 
+  !> One block of the density: channels cb (a') and ck (a) of level n, isospin projection MT_a = twoMTa / 2
   type rhoblk
     integer :: cb = 0, ck = 0, twoMTa = 0
     real(dp), allocatable :: m(:, :)         !< (d of channel cb, d of channel ck)
   end type rhoblk
 
+  !> Density of the n active nucleons: nb blocks, one per pair of channels of equal J_a and parity and per MT_a
   type rhoset
     integer :: n = 0, nb = 0
     type(rhoblk), allocatable :: b(:)
   end type rhoset
 contains
 
-  !> Scalar density of the active cluster at zero momentum transfer, for the isospin projection twoMT of the nucleus
+  !> Scalar density rho of the active cluster of ps = Phi_n at zero momentum transfer, for the isospin T = twoT/2 and
+  !> the projection MT = twoMT/2 of the nucleus.  Blocks that ps does not reach are zero.
   subroutine rho_from_phi(tw, twoT, twoMT, ps, rho)
     type(tower), intent(in) :: tw
     integer, intent(in) :: twoT, twoMT
@@ -37,11 +39,13 @@ contains
     real(dp) :: w
     na = ps%n; ms = tw%amax - na; nch = tw%lev(na)%nch
     rho%n = na
+    ! idx: number of a block; 2 MT_a has the parity of n, so that (2 MT_a + n)/2 = 0 .. n
     allocate (idx(nch, nch, 0:na)); idx = 0
     do pass = 1, 2
       nb = 0
       do cb = 1, nch
         do ck = 1, nch
+          ! a scalar operator keeps J_a and the parity; T_a' and T_a may differ
           if (tw%lev(na)%c(cb)%twoJ /= tw%lev(na)%c(ck)%twoJ .or. tw%lev(na)%c(cb)%par /= tw%lev(na)%c(ck)%par) cycle
           do mta = -min(tw%lev(na)%c(cb)%twoT, tw%lev(na)%c(ck)%twoT), min(tw%lev(na)%c(cb)%twoT, tw%lev(na)%c(ck)%twoT), 2
             nb = nb + 1
@@ -59,6 +63,7 @@ contains
     end do
     i0 = 1
     do while (i0 <= ps%ns)
+      ! i0 .. i1: sectors with the same spectator channel and quanta and the same (n_r, l_r, G), which stay unchanged
       i1 = i0
       do while (i1 < ps%ns)
         if (any(ps%lab(1:5, i1 + 1) /= ps%lab(1:5, i0))) exit
@@ -70,8 +75,10 @@ contains
         do s2 = i0, i1
           ck = ps%lab(6, s2); ok = tw%lev(na)%c(ck)%off(ps%lab(7, s2))
           if (tw%lev(na)%c(cb)%twoJ /= tw%lev(na)%c(ck)%twoJ .or. tw%lev(na)%c(cb)%par /= tw%lev(na)%c(ck)%par) cycle
+          ! sum over the states s of the spectators
           pr = matmul(ps%s(s1)%m, transpose(ps%s(s2)%m))
           do mta = -min(tw%lev(na)%c(cb)%twoT, tw%lev(na)%c(ck)%twoT), min(tw%lev(na)%c(cb)%twoT, tw%lev(na)%c(ck)%twoT), 2
+            ! the spectators have the isospin projection MT - MT_a
             if (abs(twoMT - mta) > twoTs) cycle
             w = cgc(twoTs, twoMT - mta, tw%lev(na)%c(cb)%twoT, mta, twoT, twoMT) &
                 * cgc(twoTs, twoMT - mta, tw%lev(na)%c(ck)%twoT, mta, twoT, twoMT)

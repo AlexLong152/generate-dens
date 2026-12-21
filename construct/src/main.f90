@@ -2,19 +2,26 @@
 !>
 !>   construct --energy MeV --angle deg --Z z --N n [--n 1] [--n 2] [--save] [--save-phi] [--save-rho] [--fresh]
 !>             [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] [--out FILE] [--quiet]
-!>             [--inductive] [--omega NOMEGA] [--jdens J]
+!>             [--inductive] [--omega NOMEGA] [--jdens J] [--allpairs]
 !>
-!>   --inductive  Phi from the successor step C(Phi_1, Phi_1) (active pair (2,3), spectator 1) instead of eq. (uncoupled)
+!>   --inductive  Phi from the successor step C(Phi_1, Phi_1) (active pair (2,3), spectator 1) instead of the wave function
+!>                with the pair (1,2)
 !>   --omega      inductive route: Lebedev-Laikov points for the direction of the relative momentum of the new pair (434)
 !>   --jdens      pair partial waves of the densities: j12 <= J (5)
 !>   --allpairs   also the pair states forbidden by the Pauli principle (for a state that is not antisymmetric, ../srg);
 !>                not for results that are saved or read from the store
 !>   --n          number of active nucleons of the density; may be given twice; default 1
 !>   --save       write Phi and the densities to the store (--save-phi, --save-rho: only those); default: nothing is written
-!>   --fresh      do not read results from the store
+!>   --fresh      do not read results from the store.  Needed when the wave-function file, --jdens or --allpairs has
+!>                changed: the names of the stored files do not carry them
+!>   --wfset      label of the wave-function file (fit);  --store: folder of the store ($DENS_SAVED, else ~/.dens-saved)
 !>   --leb        number of points of the Lebedev-Laikov grid for the direction of p3 (default: chosen from |q|)
 !>   --mesh       product grid NTH x NPH instead (Gauss-Legendre in cos(theta), equidistant in phi)
-!>   --out FILE   write the densities in the layout of he3dens (read by ../dens/compare.py); implies --n 1
+!>   --out FILE   write the densities for ../dens/compare.py and write_densfiles.py; implies --n 1.  Layout: int32 2 M_T,
+!>                np, na2, nc2, largest j12, 1 if rho_2 follows (else 0); float64 omega (fm^-1), theta (rad), q(3), p12(np),
+!>                w12(np); int32 l, s, j, t of the pair channels, channel, 2 m12, 2 mt12 of alpha_2; complex r1, r1k;
+!>                float64 r2 (rho_t of construct_mod)
+!>   --quiet      no messages from constructPhi and constructRho
 program construct_main
   use kinds, only: dp
   use construct_mod, only: phi_t, rho_t, constructPhi, constructRho, construct_settings, construct_configure
@@ -25,9 +32,10 @@ program construct_main
   character(len=600) :: arg, outfile = ''
   type(phi_t) :: Phi
   type(rho_t) :: rho1, rho2
-  type(construct_settings) :: s          ! defaults of construct_mod, changed by the options
+  type(construct_settings) :: s          !< defaults of construct_mod, changed by the options
   real(dp) :: nrm(2), f2(-1:1), wsh
 
+  ! ---- options; real_arg and int_arg move i on to the value they read
   i = 1
   do while (i <= command_argument_count())
     call get_command_argument(i, arg)
@@ -62,6 +70,7 @@ program construct_main
   if (len_trim(outfile) > 0) want(1) = .true.
   if (.not. any(want)) want(1) = .true.
 
+  ! ---- amplitudes, and their norm: int d^3p3 int dp12 p12^2 |Phi|^2 at the shift 0, summed over alpha_2 and ms3
   call construct_configure(s)
   call constructPhi(energy, angle, Z, N, Phi, save=save_phi)
   write (*, '(a,a)') ' generation: ', trim(s%route)
@@ -86,6 +95,7 @@ program construct_main
   !$omp end parallel do
   write (*, '(a,2f13.9)') ' norm of Phi on the mesh (M = +1/2, -1/2) :', nrm
 
+  ! ---- rho_1; its diagonal sums for proton and neutron are averaged over M and at q = 0 add up to the norm
   if (want(1)) then
     call constructRho(energy, angle, Z, N, Phi, 1, rho1, save=save_rho)
     write (*, '(a,f12.8,a,f12.8)') ' rho_1: sum over ms3 of the diagonal / (2J+1):  proton f1bp =', &
@@ -93,6 +103,7 @@ program construct_main
       '   neutron f1bn =', 0.5_dp * real(rho1%r1(1, 1, 2, 1, 1) + rho1%r1(2, 2, 2, 1, 1) + rho1%r1(1, 1, 2, 2, 2) &
       + rho1%r1(2, 2, 2, 2, 2), dp)
   end if
+  ! ---- rho_2; its diagonal sums for the charge states mt12 of the pair, averaged over M
   if (want(2)) then
     call constructRho(energy, angle, Z, N, Phi, 2, rho2, save=save_rho)
     f2 = 0.0_dp
@@ -108,6 +119,7 @@ program construct_main
       f2(1), '   nn f2bnn =', f2(-1)
   end if
 
+  ! ---- output file, layout as above; mesh and labels are those of rho_1
   if (len_trim(outfile) > 0) then
     open (newunit=u, file=trim(outfile), access='stream', form='unformatted', status='replace', iostat=ios)
     if (ios /= 0) call usage('cannot write '//trim(outfile))

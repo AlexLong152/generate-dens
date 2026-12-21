@@ -15,19 +15,23 @@ module rhoq_stream
   !> Natural states of one channel of rho_3 (columns of v, in the basis of the tower) and the number of the channel
   !> in the files of the natural states (0: channel not written).
   type natvec
-    real(dp), allocatable :: v(:, :)
+    real(dp), allocatable :: v(:, :)   !< (d of the channel, number of states)
     integer :: newidx = 0
   end type natvec
 
+  !> One block of the outgoing channel in work: incoming channel ca, ranks K, L, kk = k, its = 2 T_s, np moments
   type blk3
     integer :: ca = 0, K = 0, L = 0, kk = 0, its = 0, np = 0
-    real(dp), allocatable :: c(:, :, :)
+    real(dp), allocatable :: c(:, :, :)   !< (states of the outgoing channel, states of ca, 0:np-1)
   end type blk3
 contains
 
-  !> fn: file; b: oscillator length; lmaxq: largest multipole.  ffq(:): momentum transfers at which the scalar form
-  !> factor <exp(i q.(R_a - R))> is returned in ff(:) (from the traces of the blocks K = L = k = 0, as rhoq_ff).
-  !> gbmax: largest memory of the blocks of one outgoing channel, in GB;  gbfile: size of the moments written.
+  !> Moments of the density of the active nucleons of ps = Phi_n, in a nucleus (J, parity, T, MT), written to the file
+  !> fn.  tw: tower; b: oscillator length (fm); lmaxq: largest multipole; omega, e0: oscillator energy and energy of
+  !> the nucleus (MeV), for the header only; nbw: number of blocks written.  ffq(:): momentum transfers (fm^-1) at
+  !> which the scalar form factor <exp(i q.(R_a - R))> is returned in ff(:) (from the traces of the blocks K = L = k =
+  !> 0, as rhoq_ff).  gbmax: largest memory of the blocks of one outgoing channel, in GB;  gbfile: size of the moments
+  !> written, in GB.
   !> nat (optional, one per channel): the moments are formed and written between the natural states v of every channel
   !> (layout of OUT_rho3q.bin of rho3_export, INTERFACE.md): the sectors of Phi are first projected,
   !> v^T Phi(a | s), so the blocks have the dimensions of the natural states.  Exact: rho(q) lies in the space of the
@@ -69,6 +73,7 @@ contains
     do ks = 1, ps%ns
       if (isnat) then
         ca = ps%lab(6, ks); ob = tw%lev(na)%c(ca)%off(ps%lab(7, ks))
+        ! v^T Phi with the rows of v that belong to the quanta N_a of the sector
         am(ks)%m = matmul(transpose(nat(ca)%v(ob + 1:ob + size(ps%s(ks)%m, 1), :)), ps%s(ks)%m)
         i = ks - 1
         do while (i >= 1)
@@ -84,6 +89,7 @@ contains
         am(ks)%m = ps%s(ks)%m
       end if
     end do
+    ! limits of the labels: K <= J_a' + J_a <= kmax, 2 T_s <= ntsmax
     kmax = 0
     do ca = 1, nch
       kmax = max(kmax, tw%lev(na)%c(ca)%twoJ)
@@ -106,6 +112,7 @@ contains
       i0 = i1 + 1
     end do
     allocate (gptr(nch + 1, ng), gsec(ps%ns))
+    ! sectors of channel ca in group ig: gsec(gptr(ca, ig) + 1 .. gptr(ca + 1, ig))
     gptr = 0
     do s1 = 1, ps%ns
       gptr(ps%lab(6, s1) + 1, grp(s1)) = gptr(ps%lab(6, s1) + 1, grp(s1)) + 1
@@ -139,6 +146,7 @@ contains
         do s2 = i0, i1
           nr = ps%lab(3, s2); lr = ps%lab(4, s2); twoG = ps%lab(5, s2); ca = ps%lab(6, s2)
           twoJa = tw%lev(na)%c(ca)%twoJ
+          ! selection rules and number of moments as in rhoq_moments
           do L = abs(lrp - lr), min(lrp + lr, lmaxq), 2
             do kk = 0, twoJ
               if (.not. tri(twoGp, twoG, 2 * kk)) cycle
@@ -152,7 +160,7 @@ contains
       end do
       i0 = i1 + 1
     end do
-    ! ---- file
+    ! ---- file; the last word of the header, the number of blocks, is written at the end
     open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
     if (isnat) then
       ! channels in the order of the files of the natural states (newidx), each with its number of states
@@ -178,21 +186,39 @@ contains
     do cap = 1, nch
       twoJap = tw%lev(na)%c(cap)%twoJ
       if (dimc(cap) == 0) cycle
+      ! lidx: number of the block (ca, K, L, k, T_s) of this outgoing channel in bl
       lidx = 0; nbl = 0; nelcap = 0
-      do ca = 1, nch; do K = 0, kmax; do L = 0, lmaxq; do kk = 0, twoJ; do its = 0, ntsmax
-        if (npx(cap, ca, K, L, kk, its) > 0) then
-          nbl = nbl + 1; lidx(ca, K, L, kk, its) = nbl
-        end if
-      end do; end do; end do; end do; end do
+      do ca = 1, nch
+        do K = 0, kmax
+          do L = 0, lmaxq
+            do kk = 0, twoJ
+              do its = 0, ntsmax
+                if (npx(cap, ca, K, L, kk, its) > 0) then
+                  nbl = nbl + 1; lidx(ca, K, L, kk, its) = nbl
+                end if
+              end do
+            end do
+          end do
+        end do
+      end do
       if (nbl == 0) cycle
       allocate (bl(nbl))
-      do ca = 1, nch; do K = 0, kmax; do L = 0, lmaxq; do kk = 0, twoJ; do its = 0, ntsmax
-        ib = lidx(ca, K, L, kk, its)
-        if (ib == 0) cycle
-        bl(ib)%ca = ca; bl(ib)%K = K; bl(ib)%L = L; bl(ib)%kk = kk; bl(ib)%its = its; bl(ib)%np = npx(cap, ca, K, L, kk, its)
-        allocate (bl(ib)%c(dimc(cap), dimc(ca), 0:bl(ib)%np - 1))
-        nelcap = nelcap + size(bl(ib)%c, kind=i8)
-      end do; end do; end do; end do; end do
+      do ca = 1, nch
+        do K = 0, kmax
+          do L = 0, lmaxq
+            do kk = 0, twoJ
+              do its = 0, ntsmax
+                ib = lidx(ca, K, L, kk, its)
+                if (ib == 0) cycle
+                bl(ib)%ca = ca; bl(ib)%K = K; bl(ib)%L = L
+                bl(ib)%kk = kk; bl(ib)%its = its; bl(ib)%np = npx(cap, ca, K, L, kk, its)
+                allocate (bl(ib)%c(dimc(cap), dimc(ca), 0:bl(ib)%np - 1))
+                nelcap = nelcap + size(bl(ib)%c, kind=i8)
+              end do
+            end do
+          end do
+        end do
+      end do
       gbmax = max(gbmax, nelcap * 8.0e-9_dp)
       !$omp parallel do schedule(static)
       do ib = 1, nbl
@@ -212,11 +238,13 @@ contains
         twoJa = tw%lev(na)%c(ca)%twoJ
         do il = 1, nl
           s1 = s1l(il); ig = grp(s1)
+          ! projected sector that was added into another one, or without natural states
           if (size(am(s1)%m, 1) == 0) cycle
           if (gptr(ca + 1, ig) == gptr(ca, ig)) cycle
           twoJs = tw%lev(ms)%c(ps%lab(1, s1))%twoJ; its = tw%lev(ms)%c(ps%lab(1, s1))%twoT
           nrp = ps%lab(3, s1); lrp = ps%lab(4, s1); twoGp = ps%lab(5, s1)
           ob = tw%lev(na)%c(cap)%off(ps%lab(7, s1))
+          ! projected sectors run over all natural states of the channel
           if (isnat) ob = 0
           do js = gptr(ca, ig) + 1, gptr(ca + 1, ig)
             s2 = gsec(js)
@@ -235,6 +263,7 @@ contains
               call radpoly(nrp, lrp, nr, lr, L, d, np)
               do kk = 0, twoJ
                 if (.not. tri(twoGp, twoG, 2 * kk)) cycle
+                ! c1 c2 ry: factors of the formula of rhoq (c1 with the hats of G', k, G; c2 with that of K)
                 c1 = phase((twoJs + twoG + twoJ + 2 * kk) / 2) * (twoJ + 1) * sixj(twoGp, twoJ, twoJs, twoJ, twoG, 2 * kk) &
                      * sqrt(real((twoGp + 1) * (2 * kk + 1) * (twoG + 1), dp))
                 if (c1 == 0.0_dp) cycle
@@ -274,6 +303,7 @@ contains
         end if
         write (u) bl(ib)%c(:, :, 0:np - 1)
         nbw = nbw + 1; nel = nel + size(bl(ib)%c(:, :, 0:np - 1), kind=i8)
+        ! K = L = k = 0: contribution to the scalar form factor (rhoq_ff), as moments trp(p)
         if (bl(ib)%ca == cap .and. bl(ib)%K == 0 .and. bl(ib)%L == 0 .and. bl(ib)%kk == 0) then
           x = sqrt(4.0_dp * pi) * sqrt(real(twoJap + 1, dp) / (twoJ + 1))
           do ip = 0, np - 1
@@ -285,9 +315,11 @@ contains
       end do
       deallocate (bl)
     end do
+    ! number of blocks into the header (word 11, byte 41)
     write (u, pos=41) int(nbw, int32)
     close (u)
     gbfile = nel * 8.0e-9_dp
+    ! exp(-Y) sum_p trp(p) Y^p
     do iq = 1, size(ffq)
       s = ffq(iq) * scale; y = 0.25_dp * s * s
       f = trp(ubound(trp, 1))
@@ -297,8 +329,7 @@ contains
       ff(iq) = f * exp(-y)
     end do
   contains
-    !> Angular factor of the product of two spherical harmonics:
-    !> (-1)^lk sqrt((2 lp + 1)(2 lk + 1) / (4 pi)) <lp 0 lk 0|l0 0>.
+    !> Reduced matrix element <lp||Y_lk||l0> = (-1)^lk sqrt((2 lp + 1)(2 lk + 1) / (4 pi)) <lp 0 lk 0|l0 0>.
     real(dp) function redy3(lp, lk, l0) result(yy)
       integer, intent(in) :: lp, lk, l0
       yy = phase(lk) * sqrt((2 * lp + 1) * (2 * lk + 1) / (4.0_dp * pi)) * cgc(2 * lp, 0, 2 * lk, 0, 2 * l0, 0)

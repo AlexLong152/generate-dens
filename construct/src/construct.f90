@@ -15,9 +15,13 @@
 !> 10 fm^-1), directions on a Lebedev-Laikov grid (routine of the kernel code; mesh_nleb points).
 !>
 !> Store: directory `store` (if not set: $DENS_SAVED, else ~/.dens-saved; sub-directories phi/ and rho/).  File names
-!> carry Z=, N=, energy=, Theta= (the angle), n= (densities), the wave function, the p3 mesh and a time stamp.  Each call
-!> first looks there (unless lookup = .false.): a result for the same arguments is read, not recomputed.  Nothing is
-!> written unless save = .true.
+!> carry Z=, N=, energy=, Theta= (the angle), n= (densities), the label of the wave function, the p3 mesh and a time
+!> stamp.  Each call first looks there (unless lookup = .false.): a result for the same arguments is read, not recomputed.
+!> Nothing is written unless save = .true.
+!> Energy and angle are rounded to three decimals in the names; a file is used only if the omega and the angle stored in
+!> it agree with the arguments to 1e-9 (fm^-1, rad), otherwise the result is computed.  The names do not carry the content
+!> of the wave-function file, jdens or pauli_forbidden_pairs, and these are not compared either: when one of them has
+!> changed, lookup = .false. (option --fresh) is needed.
 !>
 !> Conventions (../../SPEC.md): pair (1,2), spectator 3; k along z, k' at the angle in the
 !> xz-plane, q = k - k' = omega (-sin(angle), 0, 1 - cos(angle)); momenta in fm^-1; hbar c = 197.327 MeV fm.
@@ -29,8 +33,7 @@
 !>   rho%r2(row', row, M', M),  row = (alpha_2 - 1) * np + p12 index        eq. (A3b), real part
 !> Primed = outgoing.  Both densities are normalised to the norm of the wave function at q = 0.
 !>
-!> The amplitudes on a shell of p3 and the contributions of a shell to the densities come from ../../dens/src/phi_rho.f90,
-!> the routines that he3dens uses.
+!> The amplitudes on a shell of p3 and the contributions of a shell to the densities come from ../../dens/src/phi_rho.f90.
 !>
 !> route = 'classic':   Phi is eq. (uncoupled), the wave function with the pair (1,2) and nucleon 3; rho_1 and rho_2 are
 !>                      two contractions of this one array.
@@ -58,56 +61,58 @@ module construct_mod
   !> Settings of constructPhi and constructRho.  They are set as a whole with construct_configure before the first
   !> call; without that call the defaults below hold.
   type construct_settings
-    character(len=400) :: store = ''                 ! store; '' = $DENS_SAVED, else $HOME/.dens-saved
-    character(len=400) :: wfdir = ''                 ! folder of the wave functions; '' = $GENDENS_WFDIR, else run/output
-                                                     ! of the repository (GENDENS_ROOT, set by the Makefile)
-    character(len=16) :: wfset = 'fit'               ! wave function sms450_<nucleus>_<wfset>_full.wf ('fit' or 'pub')
-    integer :: mesh_nleb = 0                         ! directions of p3: Lebedev-Laikov grid with mesh_nleb points;
-                                                     ! 0: nleb_coarse points for |q| <= qmax_coarse, nleb_fine above
-    integer :: mesh_nth = 0, mesh_nph = 0            ! both > 0: product grid instead (Gauss-Legendre x equidistant)
-    character(len=16) :: route = 'classic'           ! 'classic' or 'inductive' (successor step)
-    integer :: succ_nomega = 434                     ! inductive route: Lebedev-Laikov points of the inner integral
-    integer :: jdens = 5                             ! pair partial waves of the densities: j12 <= jdens
-    logical :: lookup = .true.                       ! .false.: do not read results from the store, compute
-    logical :: verbose = .true.
-    logical :: pauli_forbidden_pairs = .false.       ! also the pair states with (-1)^(l+s+t) = +1 (wf_channels)
+    character(len=400) :: store = ''                 !< store; '' = $DENS_SAVED, else $HOME/.dens-saved
+    character(len=400) :: wfdir = ''                 !< folder of the wave functions; '' = $GENDENS_WFDIR, else run/output
+                                                     !< of the repository (GENDENS_ROOT, set by the Makefile)
+    character(len=16) :: wfset = 'fit'               !< wave function sms450_<nucleus>_<wfset>_full.wf ('fit' or 'pub')
+    integer :: mesh_nleb = 0                         !< directions of p3: Lebedev-Laikov grid with mesh_nleb points;
+                                                     !< 0: nleb_coarse points for |q| <= qmax_coarse, nleb_fine above
+    integer :: mesh_nth = 0, mesh_nph = 0            !< both > 0: product grid instead (Gauss-Legendre x equidistant)
+    character(len=16) :: route = 'classic'           !< 'classic' or 'inductive' (successor step)
+    integer :: succ_nomega = 434                     !< inductive route: Lebedev-Laikov points of the inner integral
+    integer :: jdens = 5                             !< pair partial waves of the densities: j12 <= jdens
+    logical :: lookup = .true.                       !< .false.: do not read results from the store, compute
+    logical :: verbose = .true.                      !< messages of constructPhi and constructRho
+    logical :: pauli_forbidden_pairs = .false.       !< also the pair states with (-1)^(l+s+t) = +1 (wf_channels)
   end type construct_settings
-  type(construct_settings), protected :: cfg         ! the settings in force (read-only outside this module)
-  real(dp), parameter :: qmax_coarse = 0.70_dp       ! fm^-1
-  integer, parameter :: nleb_coarse = 110, nleb_fine = 194
-  integer, parameter :: np3a = 20, np3b = 6          ! radial mesh of p3: Gauss-Legendre, map TRNS of the kernel code
-  real(dp), parameter :: p3a = 1.0_dp, p3b = 4.0_dp, p3c = 10.0_dp
+  type(construct_settings), protected :: cfg         !< the settings in force (read-only outside this module)
+  real(dp), parameter :: qmax_coarse = 0.70_dp       !< fm^-1
+  integer, parameter :: nleb_coarse = 110, nleb_fine = 194            !< directions for |q| up to and above qmax_coarse
+  integer, parameter :: np3a = 20, np3b = 6          !< radial mesh of p3: Gauss-Legendre, map TRNS of the kernel code
+  real(dp), parameter :: p3a = 1.0_dp, p3b = 4.0_dp, p3c = 10.0_dp     !< fm^-1: np3a points to p3b, half below p3a; np3b to p3c
 
+  !> Amplitudes of a nucleus with their kinematics and meshes (constructPhi)
   type phi_t
-    integer :: Z = 0, N = 0
-    real(dp) :: energy = 0.0_dp, angle = 0.0_dp                    ! MeV, degrees
-    real(dp) :: omega = 0.0_dp, theta_rad = 0.0_dp, q(3) = 0.0_dp  ! fm^-1, rad, fm^-1
-    integer :: nleb = 0, nth = 0, nph = 0, np3 = 0, nang = 0      ! Lebedev-Laikov (nleb > 0) or product grid (nth x nph)
-    real(dp), allocatable :: p3(:), w3(:), dir(:, :), wang(:)      ! int d^3p3 -> sum w3 p3^2 wang
-    type(wf_t) :: wf        ! p12 mesh (pg, wpg), pair channels (c2l, c2s, c2j, c2t), alpha_2 (a2c, a2m, a2mt), twoMT
-    complex(dp), allocatable :: phi(:, :, :, :, :, :, :)           ! (alpha_2, p12, direction, ms3, M, shift, ip3)
-    character(len=600) :: file = ''                                ! file of the store (read or written), or ''
-    logical :: loaded = .false.                                    ! taken from the store
-    character(len=16) :: route = ''                                ! 'classic' or 'inductive'
+    integer :: Z = 0, N = 0                                        !< numbers of protons and neutrons
+    real(dp) :: energy = 0.0_dp, angle = 0.0_dp                    !< MeV, degrees
+    real(dp) :: omega = 0.0_dp, theta_rad = 0.0_dp, q(3) = 0.0_dp  !< fm^-1, rad, fm^-1
+    integer :: nleb = 0, nth = 0, nph = 0, np3 = 0, nang = 0      !< Lebedev-Laikov (nleb > 0) or product grid (nth x nph)
+    real(dp), allocatable :: p3(:), w3(:), dir(:, :), wang(:)      !< int d^3p3 -> sum w3 p3^2 wang; dir: unit vectors
+    type(wf_t) :: wf        !< p12 mesh (pg, wpg), pair channels (c2l, c2s, c2j, c2t), alpha_2 (a2c, a2m, a2mt), twoMT
+    complex(dp), allocatable :: phi(:, :, :, :, :, :, :)           !< (alpha_2, p12, direction, ms3, M, shift, ip3), fm^3
+    character(len=600) :: file = ''                                !< file of the store (read or written), or ''
+    logical :: loaded = .false.                                    !< taken from the store
+    character(len=16) :: route = ''                                !< 'classic' or 'inductive'
   end type phi_t
 
+  !> Density of a nucleus with its kinematics and labels (constructRho)
   type rho_t
-    integer :: nbody = 0, Z = 0, N = 0, twoMT = 0
-    real(dp) :: energy = 0.0_dp, angle = 0.0_dp, omega = 0.0_dp, theta_rad = 0.0_dp, q(3) = 0.0_dp
-    integer :: np = 0, na2 = 0, nc2 = 0
-    real(dp), allocatable :: p12(:), w12(:)
-    integer, allocatable :: l12(:), s12(:), j12(:), t12(:), chan(:), twom12(:), twomt12(:)
-    complex(dp) :: r1(2, 2, 2, 2, 2) = (0.0_dp, 0.0_dp)            ! nbody = 1
-    complex(dp) :: r1k(-1:1, 2, 2, 2, 2, 2) = (0.0_dp, 0.0_dp)
-    real(dp), allocatable :: r2(:, :, :, :)                        ! nbody = 2
-    character(len=600) :: file = ''
-    logical :: loaded = .false.
+    integer :: nbody = 0, Z = 0, N = 0, twoMT = 0                  !< active nucleons; nucleus; 2 M_T
+    real(dp) :: energy = 0.0_dp, angle = 0.0_dp, omega = 0.0_dp, theta_rad = 0.0_dp, q(3) = 0.0_dp !< as in phi_t
+    integer :: np = 0, na2 = 0, nc2 = 0                            !< numbers of p12 points, alpha_2, pair channels
+    real(dp), allocatable :: p12(:), w12(:)                        !< mesh of p12 in fm^-1
+    integer, allocatable :: l12(:), s12(:), j12(:), t12(:), chan(:), twom12(:), twomt12(:) !< (nc2); alpha_2: channel, 2 m12, 2 mt12
+    complex(dp) :: r1(2, 2, 2, 2, 2) = (0.0_dp, 0.0_dp)            !< nbody = 1: (ms3', ms3, mt3, M', M)
+    complex(dp) :: r1k(-1:1, 2, 2, 2, 2, 2) = (0.0_dp, 0.0_dp)     !< its K = 1 part (kappa, ms3', ms3, mt3, M', M), fm^-1
+    real(dp), allocatable :: r2(:, :, :, :)                        !< nbody = 2: (row', row, M', M), fm^3
+    character(len=600) :: file = ''                                !< as in phi_t
+    logical :: loaded = .false.                                    !< taken from the store
   end type rho_t
 
 contains
 
   ! ====================================================================================================== Phi
-  !> Amplitudes of the nucleus (Z, N) at the momenta that the densities at (energy, angle) need.
+  !> Amplitudes of the nucleus (Z, N) at the momenta that the densities at (energy, angle) need: p3, p3 + q/3, p3 + 2q/3.
   subroutine constructPhi(energy, angle, Z, N, Phi, save)
     real(dp), intent(in) :: energy, angle
     integer, intent(in) :: Z, N
@@ -130,13 +135,16 @@ contains
       error stop 1
     end if
     Phi%route = cfg%route
+    ! ---- kinematics, directions, and the part of the file names that follows from them
     call kinematics(energy, angle, Phi%omega, Phi%theta_rad, Phi%q)
     call choose_mesh(Phi%q, nleb, nth, nph)
-    Phi%Z = Z; Phi%N = N; Phi%energy = energy; Phi%angle = angle; Phi%nleb = nleb; Phi%nth = nth; Phi%nph = nph
+    Phi%Z = Z; Phi%N = N; Phi%energy = energy; Phi%angle = angle
+    Phi%nleb = nleb; Phi%nth = nth; Phi%nph = nph
     Phi%nang = merge(nleb, nth * nph, nleb > 0)
     call nucleus_name(Z, N, nuc)
     tag = make_tag(Z, N, energy, angle, nleb, nth, nph)
 
+    ! ---- a result in the store
     fn = ''
     if (cfg%lookup) call find_newest(trim(cfg%store)//'/phi', 'Phi_'//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
@@ -149,6 +157,7 @@ contains
       if (cfg%verbose) write (*, '(a,a)') ' constructPhi: not usable (incomplete or other kinematics), recomputing: ', trim(fn)
     end if
 
+    ! ---- wave function: all channels of the file (99: no cut), pair channels with j12 <= jdens
     t0 = omp_get_wtime()
     call angmom_init()
     wffile = trim(cfg%wfdir)//'/sms450_'//trim(nuc)//'_'//trim(cfg%wfset)//'_full.wf'
@@ -158,6 +167,7 @@ contains
       error stop 1
     end if
     call wf_channels(Phi%wf, cfg%jdens, cfg%pauli_forbidden_pairs)
+    ! ---- mesh of p3 and splines of the wave function in p3
     Phi%np3 = np3a + np3b
     allocate (Phi%p3(Phi%np3), Phi%w3(Phi%np3), Phi%dir(3, Phi%nang), Phi%wang(Phi%nang), acth(Phi%nang), aphi(Phi%nang))
     call radial_mesh(np3a, np3b, p3a, p3b, p3c, Phi%p3, Phi%w3)
@@ -167,9 +177,12 @@ contains
       call sphere_grid(nth, nph, Phi%dir, acth, aphi, Phi%wang)
     end if
     call wf_splines(Phi%wf)
+    ! ---- the three arguments p3, p3 + q/3, p3 + 2q/3: rho_1 needs the first (incoming) and the third (outgoing), rho_2
+    !      the first (outgoing) and the second (incoming).  At q = 0 a shift that is not computed is copied from the first
     allocate (Phi%phi(Phi%wf%na2, Phi%wf%np, Phi%nang, 2, 2, 3, Phi%np3))
     zero3 = 0.0_dp
     if (trim(cfg%route) == 'inductive') then
+      ! mode 1: active pair (2,3), spectator 1; the sum runs over all pair states of the file
       call succ_setup(Phi%wf, cfg%succ_nomega, 1, sc)
       if (cfg%verbose) write (*, '(a,i0,a,i0,a,i0,a)') ' constructPhi: successor step with ', Phi%wf%nch, ' channels, ', sc%nb, &
         ' pair states (channel, m12, mt12) and ', cfg%succ_nomega, ' directions of the relative momentum of the new pair'
@@ -220,6 +233,7 @@ contains
       write (*, '(a,a)') ' constructPhi: cannot write ', trim(fn)
       return
     end if
+    ! int32 sizes, float64 meshes, int32 labels, float64 kinematics, complex amplitudes; the length is tested in phi_read
     write (u) Phi%wf%twoMT, Phi%wf%np, Phi%wf%na2, Phi%wf%nc2, Phi%np3, Phi%nang
     write (u) Phi%wf%pg, Phi%wf%wpg, Phi%p3, Phi%w3, Phi%dir, Phi%wang
     write (u) Phi%wf%c2l(1:Phi%wf%nc2), Phi%wf%c2s(1:Phi%wf%nc2), Phi%wf%c2j(1:Phi%wf%nc2), Phi%wf%c2t(1:Phi%wf%nc2), &
@@ -234,7 +248,8 @@ contains
     if (cfg%verbose) write (*, '(a,a)') ' constructPhi: saved ', trim(fn)
   end subroutine phi_write
 
-  !> Read a Phi file of the store; ok = .false. if it is incomplete or belongs to other kinematics.
+  !> Read a Phi file of the store; ok = .false. if it is incomplete or belongs to other kinematics.  Phi has the kinematics
+  !> and the number of directions wanted on entry.
   subroutine phi_read(fn, Phi, ok)
     character(len=*), intent(in) :: fn
     type(phi_t), intent(inout) :: Phi
@@ -251,6 +266,7 @@ contains
       close (u); return
     end if
     nc2 = Phi%wf%nc2
+    ! bytes of a complete file, record by record as in phi_write; 12 = 2 (ms3) x 2 (M) x 3 (shifts)
     need = 24_int64 + 8_int64 * (2 * Phi%wf%np + 2 * Phi%np3 + 4 * Phi%nang) + 4_int64 * (4 * nc2 + 3 * Phi%wf%na2) + 40_int64 &
            + 16_int64 * Phi%wf%na2 * Phi%wf%np * Phi%nang * 12_int64 * Phi%np3
     if (fsize /= need) then
@@ -280,7 +296,7 @@ contains
   ! ====================================================================================================== rho
   !> Density rho_nbody of the nucleus (Z, N) at (energy, angle) from the amplitudes Phi of constructPhi.
   !> If the density is in the store it is read and Phi is not used.  If it is not and Phi is empty (never constructed),
-  !> Phi is constructed here.
+  !> Phi is constructed here.  A Phi for another nucleus, kinematics (5e-4 MeV, 5e-4 degrees) or route is refused.
   subroutine constructRho(energy, angle, Z, N, Phi, nbody, rho, save)
     real(dp), intent(in) :: energy, angle
     integer, intent(in) :: Z, N, nbody
@@ -304,6 +320,7 @@ contains
     end if
     call default_folders()
     call kinematics(energy, angle, omega, theta_rad, q)
+    ! the directions of a Phi that is passed are kept, also in the file name
     if (allocated(Phi%phi)) then
       if (Phi%Z /= Z .or. Phi%N /= N .or. abs(Phi%energy - energy) > 5.0e-4_dp .or. abs(Phi%angle - angle) > 5.0e-4_dp &
           .or. trim(Phi%route) /= trim(cfg%route)) then
@@ -317,6 +334,7 @@ contains
     tag = make_tag(Z, N, energy, angle, nleb, nth, nph)
     write (stem, '(a,i0,a)') 'Rho_n=', nbody, '_'
 
+    ! ---- a result in the store
     fn = ''
     if (cfg%lookup) call find_newest(trim(cfg%store)//'/rho', trim(stem)//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
@@ -332,14 +350,17 @@ contains
 
     if (.not. allocated(Phi%phi)) call constructPhi(energy, angle, Z, N, Phi)
     t0 = omp_get_wtime()
+    ! ---- kinematics and labels of the pair states, from Phi
     rho%nbody = nbody; rho%Z = Z; rho%N = N; rho%twoMT = Phi%wf%twoMT
-    rho%energy = energy; rho%angle = angle; rho%omega = Phi%omega; rho%theta_rad = Phi%theta_rad; rho%q = Phi%q
+    rho%energy = energy; rho%angle = angle; rho%omega = Phi%omega
+    rho%theta_rad = Phi%theta_rad; rho%q = Phi%q
     rho%np = Phi%wf%np; rho%na2 = Phi%wf%na2; rho%nc2 = Phi%wf%nc2
     rho%p12 = Phi%wf%pg; rho%w12 = Phi%wf%wpg
     rho%l12 = Phi%wf%c2l(1:rho%nc2); rho%s12 = Phi%wf%c2s(1:rho%nc2); rho%j12 = Phi%wf%c2j(1:rho%nc2)
     rho%t12 = Phi%wf%c2t(1:rho%nc2)
     rho%chan = Phi%wf%a2c; rho%twom12 = Phi%wf%a2m; rho%twomt12 = Phi%wf%a2mt
     if (nbody == 1) then
+      ! ---- rho_1: sum over the shells of p3; tr2 and nrm of rho1_shell are not used
       allocate (sphk(-1:1, Phi%nang))
       tr2 = 0.0_dp; nrm = 0.0_dp
       do ip3 = 1, Phi%np3
@@ -349,6 +370,7 @@ contains
                         Phi%phi(:, :, :, :, :, 3, ip3), .false., rho%r1, rho%r1k, tr2, nrm)
       end do
     else
+      ! ---- rho_2: sum over the shells of p3, matrix in (alpha_2, p12) with row = (alpha_2 - 1) * np + p12 index
       nrow = rho%na2 * rho%np
       allocate (rho%r2(nrow, nrow, 2, 2), av(4 * Phi%nang, nrow), bv(4 * Phi%nang, nrow))
       rho%r2 = 0.0_dp
@@ -394,7 +416,8 @@ contains
     if (cfg%verbose) write (*, '(a,a)') ' constructRho: saved ', trim(fn)
   end subroutine rho_write
 
-  !> Reads a density written by rho_write; ok = .false. if the file is missing or incomplete.
+  !> Reads a density written by rho_write; ok = .false. if the file is missing or incomplete.  The caller compares the
+  !> kinematics.
   subroutine rho_read(fn, rho, ok)
     character(len=*), intent(in) :: fn
     type(rho_t), intent(inout) :: rho
@@ -426,6 +449,8 @@ contains
   end subroutine rho_read
 
   ! ====================================================================================================== helpers
+  !> Photon momentum omega = energy / (hbar c) in fm^-1, angle in rad, and q = k - k' in fm^-1 for k along z and k' at the
+  !> angle in the xz-plane; energy in MeV, angle in degrees.
   subroutine kinematics(energy, angle, omega, theta_rad, q)
     real(dp), intent(in) :: energy, angle
     real(dp), intent(out) :: omega, theta_rad, q(3)
@@ -468,7 +493,8 @@ contains
   !> Part of the file names that identifies the arguments, e.g.
   !> Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_mesh=20+6xLL110   (Theta = scattering angle; LL110 =
   !> Lebedev-Laikov grid with 110 directions; a product grid appears as 8x16); the inductive route adds
-  !> _gen=inductive-LL434 (grid of the inner integral), the classic route nothing.
+  !> _gen=inductive-LL434 (grid of the inner integral), the classic route nothing.  Energy (MeV) and angle (degrees) are
+  !> rounded to three decimals.
   function make_tag(Z, N, energy, angle, nleb, nth, nph) result(tag)
     integer, intent(in) :: Z, N, nleb, nth, nph
     real(dp), intent(in) :: energy, angle
@@ -496,7 +522,9 @@ contains
     write (s, '(i4.4,2i2.2,a,3i2.2)') v(1), v(2), v(3), 'T', v(5), v(6), v(7)
   end function stamp
 
-  !> Newest file dir/stem_<time stamp>ext, or '' if there is none (the time stamps sort like the names).
+  !> Last file in the order of the names that fits dir/stem_*ext, or '' if there is none.  With only a time stamp behind
+  !> the stem it is the newest one.  The pattern also fits names that go on behind the stem: for the classic route those of
+  !> the inductive route (_gen=inductive-..., make_tag), which come after the time stamps in this order.
   subroutine find_newest(dir, stem, ext, fn)
     character(len=*), intent(in) :: dir, stem, ext
     character(len=*), intent(out) :: fn

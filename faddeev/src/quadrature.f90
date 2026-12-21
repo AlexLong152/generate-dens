@@ -1,5 +1,5 @@
-!> Quadrature: Gauss-Legendre points, the radial mesh of the kernel code (hyperbolic + linear map),
-!> and a product grid on the sphere.
+!> Quadrature: Gauss-Legendre points and the radial mesh of the kernel code (hyperbolic + linear map); second
+!> derivatives of the natural cubic spline.
 module quadrature
   use kinds, only: dp, pi
   implicit none
@@ -13,6 +13,7 @@ contains
     real(dp), intent(out) :: x(n), w(n)
     integer :: i, j, it
     real(dp) :: z, z1, p1, p2, p3, pp
+    ! Newton iteration for the i-th zero of P_n (p1 = P_n, p2 = P_(n-1), pp = derivative); the zeros are symmetric
     do i = 1, (n + 1) / 2
       z = cos(pi * (i - 0.25_dp) / (n + 0.5_dp))
       do it = 1, 100
@@ -60,6 +61,7 @@ contains
     real(dp), intent(out) :: y2(n)
     real(dp) :: u(n), sig, p
     integer :: i
+    ! tridiagonal system of the continuity conditions: elimination, then back substitution
     y2(1) = 0.0_dp; u(1) = 0.0_dp
     do i = 2, n - 1
       sig = (x(i) - x(i - 1)) / (x(i + 1) - x(i - 1))

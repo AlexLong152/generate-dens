@@ -36,65 +36,72 @@ module tnf_mod
   !> Options of tnf_init (argument options); the defaults are the values of the production runs.
   type, public :: tnf_options
     ! ---- physical parameters (MeV; hbarc in MeV fm)
-    real(dp) :: gA = 1.29_dp, Fpi = 92.4_dp, Mpi = 138.03_dp, LamChi = 700.0_dp
+    real(dp) :: gA = 1.29_dp, Fpi = 92.4_dp, Mpi = 138.03_dp, LamChi = 700.0_dp   !< g_A, F_pi, M_pi, Lambda_chi
     real(dp) :: hbarc = hbarc
     ! ---- numerical parameters
     integer :: nx = 48                 !< Gauss-Legendre points in x = cos(r,R) (two-pion exchange)
     integer :: nxD = 200               !< Gauss-Legendre points in the angle of the cD kernel
     integer :: interp = 0              !< Psi between its mesh points: 0 quadrature of the mesh, 1 cubic
                                        !< splines, 2 local polynomials of degree ideg
-    integer :: ideg = 7
-    logical :: checkmode = .false.     !< .true.: sum over both M, no selection rule imposed by hand
-    integer :: nrpan = 4, nspan = 4
+    integer :: ideg = 7                !< degree of the polynomials for interp = 2
+    logical :: checkmode = .false.     !< .true.: sum over all M, no selection rule imposed by hand
+    integer :: nrpan = 4, nspan = 4    !< number of panels of the coordinate meshes in r and R (at most 12)
+    ! panel edges in fm (redge for r, sedge for R) and Gauss-Legendre points per panel (nrpts, nspts)
     real(dp) :: redge(0:12) = [0.0_dp, 3.0_dp, 6.0_dp, 12.0_dp, 20.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
       0.0_dp, 0.0_dp, 0.0_dp]
     integer :: nrpts(12) = [48, 40, 48, 32, 0, 0, 0, 0, 0, 0, 0, 0]
     real(dp) :: sedge(0:12) = [0.0_dp, 2.0_dp, 4.0_dp, 8.0_dp, 14.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, 0.0_dp, &
       0.0_dp, 0.0_dp, 0.0_dp]
     integer :: nspts(12) = [36, 32, 44, 28, 0, 0, 0, 0, 0, 0, 0, 0]
-    logical :: verbose = .false.
+    logical :: verbose = .false.       !< tnf_init prints tnf_info on unit 6
     logical :: unreg = .false.         !< for tests only: tnf_radial returns the unregularised functions (x > 0)
     integer :: twoJ = 1                !< twice the total angular momentum
   end type tnf_options
-  type(tnf_options) :: opt             ! the options in force: those of the last tnf_init
+  type(tnf_options) :: opt             !< the options in force: those of the last tnf_init
 
-  integer :: twoJ = 1
+  integer :: twoJ = 1   !< twice the total angular momentum in force
   public :: tnf_nr, tnf_ns, tnf_rg, tnf_sg, Tp, Tq, Bp, Bq, phi_ph, pho_ph
-  integer, parameter :: mxcls = 4, nser = 26
+  integer, parameter :: mxcls = 4, nser = 26   !< largest number of isospin classes (t, T); order of the series of U(x)
 
   ! ---- state
-  logical :: ready = .false.
+  logical :: ready = .false.   !< the tables of tnf_init exist
+  ! Lambda, M_pi, F_pi, Lambda_chi in fm^-1, g_A, constant C of the subtraction, hbarc in MeV fm
   real(dp) :: lam = 0.0_dp, mpi = 0.0_dp, fpi = 0.0_dp, lchi = 0.0_dp, gA = 0.0_dp, Csub = 0.0_dp, hc = 0.0_dp
-  real(dp) :: cpl(5) = 0.0_dp                    ! strengths of the c1, c3, c4, cD, cE terms, see tnf_init
-  real(dp) :: cser(0:nser) = 0.0_dp
-  integer :: np_s = 0, nq_s = 0, nci = 0, nco = 0, nM = 1
-  real(dp), allocatable :: pm(:), wpm(:), qm(:), wqm(:)
-  integer, allocatable :: chi(:, :), cho(:, :)   ! (7, nch): l s j t lam twoI twoT
-  integer, allocatable :: clsi(:), clso(:)
-  real(dp), allocatable, protected :: phi_ph(:), pho_ph(:)
-  integer :: ncls = 0, cls_t(mxcls) = 0, cls_tt(mxcls) = 0
+  real(dp) :: cpl(5) = 0.0_dp                    !< strengths of the c1, c3, c4, cD, cE terms, see tnf_init
+  real(dp) :: cser(0:nser) = 0.0_dp   !< U(x) = sum_n cser(n) (Lam x)^(2n)
+  integer :: np_s = 0, nq_s = 0, nci = 0, nco = 0, nM = 1   !< mesh points p, q; input, output channels; values of M
+  real(dp), allocatable :: pm(:), wpm(:), qm(:), wqm(:)   !< meshes of the wave function with bare weights, fm^-1
+  integer, allocatable :: chi(:, :), cho(:, :)   !< input, output channels (7, nch): l s j t lam twoI twoT
+  integer, allocatable :: clsi(:), clso(:)   !< isospin class of the input and output channels
+  real(dp), allocatable, protected :: phi_ph(:), pho_ph(:)   !< phases i^(l+lam) and (-i)^(l+lam), see tnf_init
+  integer :: ncls = 0, cls_t(mxcls) = 0, cls_tt(mxcls) = 0   !< isospin classes: number, t and 2T
+  ! isospin matrix elements (output class, input class) of tau_1.tau_2, -i tau_1 x tau_2 . tau_3, tau_1.tau_3, tau_2.tau_3
   real(dp) :: iso12(mxcls, mxcls) = 0.0_dp, iso123(mxcls, mxcls) = 0.0_dp
   real(dp) :: iso13(mxcls, mxcls) = 0.0_dp, iso23(mxcls, mxcls) = 0.0_dp
-  integer :: nr = 0, ns = 0, nx = 0
+  integer :: nr = 0, ns = 0, nx = 0   !< points of the meshes in r, R and x = cos(r, R)
   integer, protected :: tnf_nr = 0, tnf_ns = 0
-  real(dp), allocatable, protected :: tnf_rg(:), tnf_sg(:)
-  real(dp), allocatable :: rg(:), wrg(:), sg(:), wsg(:), xg(:), wxg(:), sxg(:)
+  real(dp), allocatable, protected :: tnf_rg(:), tnf_sg(:)   !< nr, ns, rg, sg for the users of the module
+  real(dp), allocatable :: rg(:), wrg(:), sg(:), wsg(:), xg(:), wxg(:), sxg(:)   !< r, R (fm), x, weights; sxg = sqrt(1 - x^2)
+  ! Fourier-Bessel matrices: Tp(ir, ip, l), Tq(is, iq, lam) to (r, R), Bp(ip, ir, l), Bq(iq, is, lam) back to (p, q)
   real(dp), allocatable, protected :: Tp(:, :, :), Tq(:, :, :), Bp(:, :, :), Bq(:, :, :)
-  real(dp), allocatable :: yin(:, :, :, :), yout(:, :, :, :)     ! (8, nch, nM, nx)
-  integer :: ndi = 0, ndo = 0
-  integer, allocatable :: dchi(:), dcho(:)
+  real(dp), allocatable :: yin(:, :, :, :), yout(:, :, :, :)     !< spin-angle functions (8, nch, nM, nx)
+  integer :: ndi = 0, ndo = 0   !< number of input and output channels with l = 0 (cD term)
+  integer, allocatable :: dchi(:), dcho(:)   !< their channel numbers
+  ! KDtab(iq, iq', i, k): cD kernel, i, k: positions in dcho, dchi; gp = exp(-p^2/Lam^2), hq = exp(-(3/4) q^2/Lam^2)
   real(dp), allocatable :: KDtab(:, :, :, :), gp(:), hq(:)
 
-  ! ---- spin operators in the product basis |m1 m2 m3>, one non-zero element per column
+  ! ---- spin operators in the product basis |m1 m2 m3>, one non-zero element per column: s..r(i, ...) is its row, s..v(i, ...)
+  !      its value in column i; s12: sigma_1^a sigma_2^b, s31: sigma_3^a sigma_1^b, s32: sigma_3^a sigma_2^b,
+  !      s123: i sigma_1^a sigma_2^b sigma_3^e
   integer :: s12r(8, 3, 3), s31r(8, 3, 3), s32r(8, 3, 3), s123r(8, 3, 3, 3)
   real(dp) :: s12v(8, 3, 3), s31v(8, 3, 3), s32v(8, 3, 3), s123v(8, 3, 3, 3)
-  integer :: n13 = 0, l13(2, 9), n4 = 0, l4(3, 27)
-  real(dp) :: eps(3, 3, 3)
-  logical :: ops_ready = .false.
+  integer :: n13 = 0, l13(2, 9), n4 = 0, l4(3, 27)   !< index pairs (a, b) and triples (a, b, e) with real matrices
+  real(dp) :: eps(3, 3, 3)   !< Levi-Civita symbol
+  logical :: ops_ready = .false.   !< tables of setup_ops filled
 
 contains
 
-  !> twice the magnetic quantum number of the term im of the sum over M
+  !> twice the magnetic quantum number of the term im of the sum over M: 1, 3 ... 2J, or 2J ... -2J with checkmode
   pure integer function mtwo(im) result(m)
     integer, intent(in) :: im
     m = 2 * im - 1
@@ -105,7 +112,7 @@ contains
   !  Elementary tools
   ! =====================================================================================================
 
-  !> Index of the product state with twice the projections m1, m2, m3 (+1 or -1)
+  !> Index of the product state with twice the projections m1, m2, m3 (+1 or -1); m1 runs fastest.
   pure integer function istate(m1, m2, m3) result(i)
     integer, intent(in) :: m1, m2, m3
     i = 1 + (1 - m1) / 2 + (1 - m2) + 2 * (1 - m3)
@@ -120,7 +127,7 @@ contains
     real(dp) :: t, term, s, f0, f1, f2, j0, j1, sc
     real(dp), allocatable :: f(:)
     if (x < 0.5_dp) then
-      ! power series
+      ! power series, which starts with x^l / (2l + 1)!!
       t = 1.0_dp
       do l = 0, lmax
         if (l > 0) t = t * x / (2 * l + 1)
@@ -133,13 +140,14 @@ contains
         jl(l) = t * s
       end do
     else if (x >= lmax + 0.5_dp) then
+      ! upward recurrence, stable for l < x
       jl(0) = sin(x) / x
       if (lmax >= 1) jl(1) = sin(x) / (x * x) - cos(x) / x
       do l = 1, lmax - 1
         jl(l + 1) = (2 * l + 1) / x * jl(l) - jl(l - 1)
       end do
     else
-      ! Miller's algorithm: downward recurrence, normalised with j_0 or j_1
+      ! Miller's algorithm: downward recurrence from l = lst with arbitrary scale, normalised with the larger one of j_0, j_1
       lst = lmax + 30 + int(x)
       allocate (f(0:lst + 1))
       f2 = 0.0_dp; f1 = 1.0e-250_dp
@@ -195,6 +203,7 @@ contains
         ny = count([a, b] == 2)
         if (mod(ny, 2) == 0) then
           n13 = n13 + 1; l13(:, n13) = [a, b]
+          ! column i of the operator products; the rightmost factor acts first
           do i = 1, 8
             call pauli_act(b, 2, i, j1, v1); call pauli_act(a, 1, j1, j2, v2); v = v1 * v2
             if (abs(aimag(v)) > 0.0_dp) error stop 'tnf: spin operator not real'
@@ -225,6 +234,7 @@ contains
   !> Spin-angle function of the channel (l s) j, (lam 1/2) I, total J M, for the pair direction along z and
   !> the spectator direction (sin(theta), 0, cos(theta)); the eight spin components are real.
   !> Y(m1 m2 m3) = <j mj I mI|J M> <l 0 s mj|j mj> Y_l0(z) <lam mlam 1/2 m3|I mI> <1/2 m1 1/2 m2|s mj> Y_lam,mlam
+  !> lamb = lam; twoI, twoJJ, twoM: twice I, J, M; cth = cos(theta).
   subroutine spinang(l, s, j, lamb, twoI, twoJJ, twoM, cth, y)
     integer, intent(in) :: l, s, j, lamb, twoI, twoJJ, twoM
     real(dp), intent(in) :: cth
@@ -301,6 +311,7 @@ contains
           error stop 'tnf: isospin matrix element of -i tau1 x tau2 . tau3 not real'
       end do
     end do
+    ! exact zeros: kernel_point and dkernel_row skip the vanishing elements
     if (.not. opt%checkmode) then
       where (abs(iso12) < 1.0e-13_dp) iso12 = 0.0_dp
       where (abs(iso13) < 1.0e-13_dp) iso13 = 0.0_dp
@@ -319,7 +330,8 @@ contains
     real(dp) :: mu, z, fact
     integer :: n
     hc = opt%hbarc
-    lam = lambda_MeV / hc; mpi = opt%Mpi / hc; fpi = opt%Fpi / hc; lchi = opt%LamChi / hc; gA = opt%gA
+    lam = lambda_MeV / hc; mpi = opt%Mpi / hc; fpi = opt%Fpi / hc
+    lchi = opt%LamChi / hc; gA = opt%gA
     z = mpi / lam
     ! subtraction constant C of Eq. (2) of arXiv:2012.12396 (= C(M_pi) of arXiv:1711.08821)
     Csub = -(lam * (lam**2 - 2.0_dp * mpi**2) + 2.0_dp * sqrt(pi) * mpi**3 * erfc_scaled(z)) / (3.0_dp * lam**3)
@@ -338,6 +350,7 @@ contains
   !>   d = U'/x,   a = C G - U'/x,   e = -(U'' - U'/x)/x^2,
   !> so that  int d^3q/(2pi)^3 exp(i q.x) q^a W            = -i x^a d(x),
   !>          int d^3q/(2pi)^3 exp(i q.x) (q^a q^c W + C delta^ac F) = a(x) delta^ac + e(x) x^a x^c.
+  !> U in fm^-1, a and d in fm^-3, e in fm^-5.
   subroutine tnf_radial(x, a, e, d, u)
     real(dp), intent(in) :: x
     real(dp), intent(out) :: a, e, d
@@ -355,6 +368,7 @@ contains
     end if
     t = lam * x
     if (t < 1.2_dp) then
+      ! small x: series in y = (Lam x)^2 (Horner scheme), because the terms of the closed form cancel; gg = G(x)
       y = t * t
       uu = 0.0_dp; d = 0.0_dp; e = 0.0_dp
       do n = nser, 0, -1
@@ -371,12 +385,14 @@ contains
       gg = lam**3 / (8.0_dp * pi * sqrt(pi)) * exp(-(mpi / lam)**2 - 0.25_dp * y)
       a = Csub * gg - d
     else
+      ! closed form:  U = [exp(-M x) erfc(M/Lam - Lam x/2) - exp(M x) erfc(M/Lam + Lam x/2)] / (8 pi x) = dd / (8 pi x)
       zm = mpi / lam - 0.5_dp * t; zp = mpi / lam + 0.5_dp * t
       g = lam / sqrt(pi) * exp(-(mpi / lam)**2 - 0.25_dp * t * t)
       em = exp(-mpi * x) * erfc(zm)
       ep = exp(-(mpi / lam)**2 - 0.25_dp * t * t) * erfc_scaled(zp)
       dd = em - ep; ss = em + ep
       uu = dd / (8.0_dp * pi * x)
+      ! up = U';  U'' follows from (-Laplace + M^2) U = G
       up = (-mpi * ss + 2.0_dp * g) / (8.0_dp * pi * x) - dd / (8.0_dp * pi * x * x)
       gg = lam**2 * g / (8.0_dp * pi)
       d = up / x
@@ -393,7 +409,8 @@ contains
   !> lambda_MeV: cutoff; c1, c3, c4 in GeV^-1; cD, cE dimensionless; (p, wp), (q, wq): meshes of the wave
   !> function with bare weights; channel tables of the input (Psi) and of the output (V^(3) Psi):
   !> l s j t lam 2I 2T (total J = options%twoJ/2); twoMT = +1 (3He), -1 (3H).
-  !> options: constants and numerical settings (default: tnf_options(), the production values).
+  !> options: constants and numerical settings (default: tnf_options(), the production values).  The tables belong to one
+  !> force at a time: a new call replaces them.
   subroutine tnf_init(lambda_MeV, c1, c3, c4, cD, cE, np, p, wp, nq, q, wq, &
                       nch_in, l_in, s_in, j_in, t_in, lam_in, twoI_in, twoT_in, &
                       nch_out, l_out, s_out, j_out, t_out, lam_out, twoI_out, twoT_out, twoMT, options)
@@ -444,6 +461,7 @@ contains
     do i = 1, nco
       pho_ph(i) = (-1.0_dp)**((cho(1, i) + cho(5, i)) / 2)
     end do
+    ! the reflection relation between M and -M needs input channels of one parity
     par_in = mod(chi(1, 1) + chi(5, 1), 2)
     if (.not. opt%checkmode) then
       if (any(mod(chi(1, :) + chi(5, :), 2) /= par_in)) error stop 'tnf_init: input channels of both parities'
@@ -475,7 +493,7 @@ contains
         end do
         do i = 1, nco
           call spinang(cho(1, i), cho(2, i), cho(3, i), cho(5, i), cho(6, i), twoJ, twoM, xg(ix), yout(:, i, im, ix))
-          ! with M = +1/2 only, the relation between M and -M (reflection at the xz plane) is used; it holds
+          ! with M > 0 only, the relation between M and -M (reflection at the xz plane) is used; it holds
           ! between states of equal parity, and the force conserves parity
           if (.not. opt%checkmode .and. mod(cho(1, i) + cho(5, i), 2) /= par_in) yout(:, i, im, ix) = 0.0_dp
         end do
@@ -496,6 +514,7 @@ contains
     ! ---- cD and cE terms
     allocate (gp(np), hq(nq))
     gp = exp(-(pm / lam)**2); hq = exp(-0.75_dp * (qm / lam)**2)
+    ! the cD term acts between states with l = 0 of the pair only
     ndi = count(chi(1, :) == 0); ndo = count(cho(1, :) == 0)
     allocate (dchi(ndi), dcho(ndo))
     k = 0
@@ -513,6 +532,7 @@ contains
     allocate (KDtab(nq, nq, max(ndo, 1), max(ndi, 1)))
     KDtab = 0.0_dp
     if (cpl(4) /= 0.0_dp .and. ndi > 0 .and. ndo > 0) then
+      ! KDtab(iq, ip, i, k): final spectator momentum qm(iq), initial one qm(ip)
       !$omp parallel do private(ip, i, k) schedule(dynamic)
       do ip = 1, nq
         do k = 1, ndi
@@ -596,11 +616,11 @@ contains
   end subroutine panel_mesh
 
   !> T(ir, j, l) = sqrt(2/pi) int dp p^2 j_l(p r_ir) C_j(p), where sum_j C_j(p) f(p_j) represents f(p):
-  !> options%interp = 0: C_j(p) = w_j delta(p - p_j) (quadrature of the mesh);
+  !> options%interp = 0: C_j(p) = w_j delta(p - p_j) (quadrature of the mesh; also for fewer than 4 mesh points);
   !> options%interp = 1: natural cubic spline through the mesh points;
   !> options%interp = 2: local polynomial of degree ideg through the nearest ideg + 1 mesh points.
   !> For 1 and 2 the integral over p is done between the mesh points with Gauss-Legendre points fine enough for
-  !> the largest r (for 2 from p = 0, for 1 from the first mesh point; up to the last mesh point).
+  !> the largest r (for 2 from p = 0, for 1 from the first mesh point; up to the last mesh point).  r in ascending order.
   subroutine forward_matrix(n, x, w, lmax, nrr, r, T)
     integer, intent(in) :: n, lmax, nrr
     real(dp), intent(in) :: x(n), w(n), r(nrr)
@@ -625,22 +645,27 @@ contains
     kfirst = 1
     ideg = min(opt%ideg, n - 1)
     if (opt%interp == 1) then
+      ! y2c(:, j): second derivatives of the spline that is 1 at x_j and 0 at the other mesh points
       do j = 1, n
         e = 0.0_dp; e(j) = 1.0_dp
         call spline_setup(n, x, e, y2c(:, j))
       end do
     else
+      ! the interval k = 0 is (0, x_1)
       kfirst = 0
     end if
+    ! sum over the intervals (x_k, x_k+1), shared between the threads
     !$omp parallel do private(k, h, nf, xf, wf, cj, bes, i, pf, a, b, ir, jl, l, j, xlo, i0, m, mm) reduction(+:T) schedule(dynamic)
     do k = kfirst, n - 1
       xlo = 0.0_dp; if (k >= 1) xlo = x(k)
       h = x(k + 1) - xlo
+      ! number of points from the phase h r of j_l(p r) in the interval at the largest r
       nf = max(8, int(0.5_dp * h * r(nrr)) + 10)
       allocate (xf(nf), wf(nf), cj(n), bes(nrr, 0:lmax))
       call gauleg(nf, xf, wf)
       do i = 1, nf
         pf = xlo + 0.5_dp * h * (xf(i) + 1.0_dp)
+        ! cj(j) = C_j(pf)
         if (opt%interp == 1) then
           a = (x(k + 1) - pf) / h; b = (pf - x(k)) / h
           cj = ((a**3 - a) * y2c(k, :) + (b**3 - b) * y2c(k + 1, :)) * h * h / 6.0_dp
@@ -698,7 +723,8 @@ contains
   !> V_{alpha alpha'}(r, R) = int dr^ dR^ Y_alpha^+ V(r, R) Y_alpha' = (8 pi^2/(2J+1)) sum_M int dx Y^+ V Y
   !> in the frame r || z, R in the xz plane. pre(1:3): strengths of the c1, c3, c4 terms.
   !> V = pre1 T12 (s1.x1)(s2.x2) d1 d2 + pre3 T12 s1^a s2^b M1^ac M2^bc + pre4 T123 eps^cde s3^e s1^a s2^b M1^ac M2^bd,
-  !> x1 = r/2 - R, x2 = -r/2 - R, M^ac(x) = a(x) delta^ac + e(x) x^a x^c.
+  !> x1 = r/2 - R, x2 = -r/2 - R, M^ac(x) = a(x) delta^ac + e(x) x^a x^c;  pre1, pre3, pre4 are pre(1), pre(2), pre(3).
+  !> fv(alpha') = f_alpha'(r, R), gv(alpha) = g_alpha(r, R).
   subroutine kernel_point(r, bigR, pre, fv, gv)
     real(dp), intent(in) :: r, bigR, pre(3), fv(nci)
     real(dp), intent(out) :: gv(nco)
@@ -707,11 +733,13 @@ contains
     integer :: ix, im, i, a, b, e, c, cp, n, col
     gv = 0.0_dp
     do ix = 1, nx
+      ! x1 = r_1 - r_3, x2 = r_2 - r_3 for r = r (0, 0, 1), R = R (sin, 0, cos)
       x1 = [-bigR * sxg(ix), 0.0_dp, 0.5_dp * r - bigR * xg(ix)]
       x2 = [-bigR * sxg(ix), 0.0_dp, -0.5_dp * r - bigR * xg(ix)]
       call tnf_radial(sqrt(x1(1)**2 + x1(3)**2), a1, e1, d1)
       call tnf_radial(sqrt(x2(1)**2 + x2(3)**2), a2, e2, d2)
       dot = x1(1) * x2(1) + x1(3) * x2(3)
+      ! k13(a, b): coefficient of sigma_1^a sigma_2^b in the c1 and c3 terms
       do b = 1, 3
         do a = 1, 3
           k13(a, b) = pre(1) * d1 * d2 * x1(a) * x2(b) &
@@ -720,6 +748,7 @@ contains
         k13(b, b) = k13(b, b) + pre(2) * a1 * a2
       end do
       if (pre(3) /= 0.0_dp) then
+        ! k4(a, b, e): coefficient of sigma_1^a sigma_2^b sigma_3^e in the c4 term; w = x1 x x2
         w = [x1(2) * x2(3) - x1(3) * x2(2), x1(3) * x2(1) - x1(1) * x2(3), x1(1) * x2(2) - x1(2) * x2(1)]
         do e = 1, 3
           do a = 1, 3
@@ -737,10 +766,12 @@ contains
         end do
       end if
       do im = 1, nM
+        ! ph(:, c): spin components of sum_alpha' Y_alpha' f_alpha' over the input channels of the isospin class c
         ph(:, 1:ncls) = 0.0_dp
         do i = 1, nci
           if (fv(i) /= 0.0_dp) ph(:, clsi(i)) = ph(:, clsi(i)) + yin(:, i, im, ix) * fv(i)
         end do
+        ! spin operators on ph; t13: c1 and c3 terms (index pairs l13), t4: c4 term (triples l4)
         t13(:, 1:ncls) = 0.0_dp; t4(:, 1:ncls) = 0.0_dp
         do n = 1, n13
           a = l13(1, n); b = l13(2, n); kk = k13(a, b)
@@ -760,6 +791,7 @@ contains
             end do
           end do
         end if
+        ! isospin operators between the classes, then the projection on the output channels
         do c = 1, ncls
           xi(:, c) = 0.0_dp
           do cp = 1, ncls
@@ -773,6 +805,7 @@ contains
       end do
     end do
     fac = 8.0_dp * pi**2 / (twoJ + 1)
+    ! the sum contains only M > 0; the terms with -M are equal
     if (.not. opt%checkmode) fac = 2.0_dp * fac
     gv = fac * gv
   end subroutine kernel_point
@@ -790,7 +823,7 @@ contains
     end do
   end subroutine tnf_coord_matrix
 
-  !> fc(nr, ns, nci) -> gc(nr, ns, nco) on the coordinate mesh.
+  !> fc(nr, ns, nci) -> gc(nr, ns, nco) on the coordinate mesh, with the strengths pre(1:3) of kernel_point.
   subroutine coord_kernel(pre, fc, gc)
     real(dp), intent(in) :: pre(3), fc(nr, ns, nci)
     real(dp), intent(out) :: gc(nr, ns, nco)
@@ -816,6 +849,7 @@ contains
   !> K = cpl4 /pi^2 * (2/(2J+1)) sum_M int dx  Y^+(z) [ T13 s3^a s1^b + T23 s3^a s2^b ] M^ab(Q) Y(q'^),
   !> Q = q - q', M^ab(Q) = (Q^a Q^b/(Q^2 + M^2) + C delta^ab) exp(-(Q^2 + M^2)/Lam^2), Y: spin-angle functions with
   !> l = 0 (including Y_00 of the pair; the integrals over the two pair directions give the factor (4 pi)^2).
+  !> io, ii: output and input channel; qf(n): final spectator momenta in fm^-1.
   subroutine dkernel_row(io, ii, n, qf, qp, kd)
     integer, intent(in) :: io, ii, n
     real(dp), intent(in) :: qf(n), qp
@@ -824,6 +858,7 @@ contains
     real(dp) :: yb(8, twoJ + 1), yk(8), qq(3), q2, ff, ww, mab(3, 3), t1(8), t2(8), s, c1, c2
     integer :: ix, im, twoM, iq, a, b, nn, col, nmm, nxd
     kd = 0.0_dp
+    ! selection rules: l = 0 on both sides, parity, isospin
     if (chi(1, ii) /= 0 .or. cho(1, io) /= 0) return
     if (.not. opt%checkmode .and. mod(chi(5, ii) + cho(5, io), 2) /= 0) return
     c1 = iso13(clso(io), clsi(ii)); c2 = iso23(clso(io), clsi(ii))
@@ -832,6 +867,7 @@ contains
     nxd = opt%nxD
     allocate (x(nxd), w(nxd))
     call gauleg(nxd, x, w)
+    ! yb: final state with the direction of q along z
     do im = 1, nmm
       twoM = mtwo(im)
       call spinang(0, cho(2, io), cho(3, io), cho(5, io), cho(6, io), twoJ, twoM, 1.0_dp, yb(:, im))
@@ -841,6 +877,7 @@ contains
         twoM = mtwo(im)
         call spinang(0, chi(2, ii), chi(3, ii), chi(5, ii), chi(6, ii), twoJ, twoM, x(ix), yk)
         do iq = 1, n
+          ! qq = Q = q - q' with q along z and q' in the xz plane; mab = M^ab(Q)
           qq = [-qp * sqrt(max(0.0_dp, 1.0_dp - x(ix)**2)), 0.0_dp, qf(iq) - qp * x(ix)]
           q2 = qq(1)**2 + qq(3)**2
           ff = exp(-(q2 + mpi**2) / lam**2); ww = ff / (q2 + mpi**2)
@@ -850,6 +887,7 @@ contains
             end do
             mab(b, b) = mab(b, b) + Csub * ff
           end do
+          ! t1, t2: M^ab sigma_3^a sigma_1^b and M^ab sigma_3^a sigma_2^b on the spin-angle function of the initial state
           t1 = 0.0_dp; t2 = 0.0_dp
           do nn = 1, n13
             a = l13(1, nn); b = l13(2, nn)
@@ -894,6 +932,7 @@ contains
     ! ---- two-pion exchange
     if (any(pre /= 0.0_dp)) then
       allocate (fc(nr, ns, nci), gc(nr, ns, nco))
+      ! wave function in coordinate space, f(r, R) = i^(l+lam) sum_pq Tp(r, p) psi(p, q) Tq(R, q), one channel per thread
       !$omp parallel do private(i, tmp) schedule(dynamic)
       do i = 1, nci
         allocate (tmp(nr, nq_s))
@@ -903,6 +942,7 @@ contains
       end do
       !$omp end parallel do
       call coord_kernel(pre, fc, gc)
+      ! back to the momentum meshes with Bp, Bq
       !$omp parallel do private(i, tmp) schedule(dynamic)
       do i = 1, nco
         allocate (tmp(np_s, ns))
@@ -917,6 +957,7 @@ contains
     ! ---- cD term
     if (wt(4) * cpl(4) /= 0.0_dp .and. ndi > 0 .and. ndo > 0) then
       allocate (phq(nq_s, ndi), acc(nq_s))
+      ! phq(q', k) = w q'^2 int dp' p'^2 exp(-p'^2/Lam^2) psi(p', q'); the strength cpl(4) is contained in KDtab
       do k = 1, ndi
         do iq = 1, nq_s
           phq(iq, k) = wqm(iq) * qm(iq)**2 * sum(wpm * pm**2 * gp * psi_in(:, iq, dchi(k)))
@@ -938,6 +979,7 @@ contains
     if (wt(5) * cpl(5) /= 0.0_dp) then
       do ii = 1, nci
         if (chi(1, ii) /= 0 .or. chi(5, ii) /= 0) cycle
+        ! s: overlap of psi with the regulator exp(-(p^2 + 3 q^2/4)/Lam^2)
         s = 0.0_dp
         do iq = 1, nq_s
           s = s + wqm(iq) * qm(iq)**2 * hq(iq) * sum(wpm * pm**2 * gp * psi_in(:, iq, ii))
@@ -946,6 +988,7 @@ contains
           if (cho(1, io) /= 0 .or. cho(5, io) /= 0) cycle
           if (cho(2, io) /= chi(2, ii) .or. cho(3, io) /= chi(3, ii) .or. cho(6, io) /= chi(6, ii)) cycle
           if (iso12(clso(io), clsi(ii)) == 0.0_dp) cycle
+          ! 1/(4 pi^4) = (2 pi)^-6 (4 pi)^2, the second factor from the angular integrals over four Y_00
           do iq = 1, nq_s
             do ip = 1, np_s
               psi_out(ip, iq, io) = psi_out(ip, iq, io) + wt(5) * cpl(5) * iso12(clso(io), clsi(ii)) &
@@ -1007,6 +1050,7 @@ contains
     do is = 1, ns
       call sphbes(lamm, qp * sg(is), jl(0:lamm)); jq(is, :) = jl(0:lamm)
     end do
+    ! input state |pp qp alpha_ii> in coordinate space
     fc = 0.0_dp
     do is = 1, ns
       do ir = 1, nr
@@ -1015,6 +1059,7 @@ contains
     end do
     call coord_kernel(pre, fc, gc)
     me = 0.0_dp
+    ! projection on <p_k q_k alpha_io|
     do k = 1, n
       do ir = 1, nr
         call sphbes(lm, p(k) * rg(ir), jl(0:lm)); jp(ir, :) = jl(0:lm)

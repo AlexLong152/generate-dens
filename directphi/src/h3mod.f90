@@ -16,7 +16,9 @@ module h3mod
   use srg3file, only: srg3hd, srg3_open
   implicit none
   private
-  public :: h3_build, op_lift, op_need, op_tri, op_lift_tri
+  public :: h3_build, op_need, op_tri, op_lift_tri
+  !> Momentum mesh of the NN potential files (arguments of radial_mesh, fm^-1): 200 points on (0, 10), half of them
+  !> below 5, and 48 points on (10, 36)
   real(dp), parameter :: mesh(5) = [200.0_dp, 48.0_dp, 5.0_dp, 10.0_dp, 36.0_dp]
 contains
 
@@ -28,6 +30,8 @@ contains
     write (fn, '(a,a,i0,a,a)') trim(prefix), '_J', twoJ, 'pm'(par + 1:par + 1), '.bin'
   end function srg_name
 
+  !> Cluster operators h3 and T3 (MeV) for the nucleus of ma = A nucleons: one matrix per channel of level 3 of tw,
+  !> between the antisymmetric states of the channel.  omega: oscillator energy in MeV.
   !> fpot: charge-averaged NN potential (evolved, if srg files are used); wcoul: weight of alpha/r in the isospin-1
   !> pairs (1/3 for T = 0; 0: none); pre(1), pre(2): prefixes of the three-nucleon files for T3 = 1/2, 3/2 ('none').
   !> h3: cluster operator; t3: kinetic energy T3.  nfile: channels with a file.
@@ -35,6 +39,11 @@ contains
   !> pair force is C hbar omega rho^2 / A - V0 (pairme), for which the nucleus has the energy
   !> (N_0 + 3 (A - 1) / 2) hbar omega sqrt(C) - V0 A (A - 1) / 2, exactly in every model space for C = 1.  This tests
   !> the solver without any input file (the Lanczos iteration finds a bound state: V0 large enough for E < 0).
+  !> A channel without a three-nucleon file is used without V_3N and without a message; only the count nfile shows it.
+  !> The states of a file are compared with those of the channel by their labels (N, L, 2S, i), i = number of the state
+  !> in its block (N, L, S, T).  A block is an orthonormal basis of its space and is fixed only up to a rotation, which
+  !> the labels do not show: the file must have been made with the folder of three-nucleon blocks that is in use here
+  !> (a3_set_cache).
   subroutine h3_build(tw, ma, omega, fpot, wcoul, pre, h3, t3, nfile)
     type(tower), intent(in) :: tw
     integer, intent(in) :: ma
@@ -54,9 +63,12 @@ contains
     logical :: ex
     character(500) :: fn
     ntot = tw%ntot
+    ! kinetic energy of k nucleons: 1/k of the sum of hbar omega x^2 over their pairs (k = 3: T3; k = A: the nucleus);
+    ! each pair of the nucleus lies in A - 2 of its triples
     alpha = 3.0_dp / (ma * (ma - 2.0_dp)); beta = 1.0_dp / (ma - 2.0_dp)
     call pair_kinetic(omega, ntot, opt)
     if (fpot(1:min(10, len(fpot))) == 'oscillator') then
+      ! C and V0: the text behind the first colon with the colons as blanks; a missing V0 is 0
       word = '1 0 0'
       if (len_trim(fpot) > 11) word = trim(fpot(12:))//' 0'
       do i = 1, len(word)
@@ -65,11 +77,13 @@ contains
       read (word, *) cosc, v0
       call pair_oscillator(omega, ntot, cosc / ma, v0, opv)
     else
+      ! the charge average is stored as the state mt = 0 of the isospin-1 pairs: weight 1 there, 0 for nn and pp
       call pair_from_file(trim(fpot), mesh, omega, ntot, [0.0_dp, 1.0_dp, 0.0_dp], opv)
     end if
     if (wcoul /= 0.0_dp) call pair_coulomb(omega, ntot, wcoul, opc)
     h3%n = 3; t3%n = 3; nfile = 0
     allocate (h3%c(tw%lev(3)%nch), t3%c(tw%lev(3)%nch))
+    ! isospin 1/2, then 3/2, of the three nucleons: a3_build makes the blocks of one isospin
     do twoT = 1, tw%lev(3)%tmax2, 2
       call a3_build(set, ntot, ntot, twoT, .false.)
       do ic = 1, tw%lev(3)%nch
@@ -79,12 +93,15 @@ contains
           d = ch%d
           if (d /= c%d) error stop 'h3_build: dimension of the channel differs from the tower'
           allocate (tm(d, d), vm(d, d), vc(d, d), h3%c(ic)%m(d, d), t3%c(ic)%m(d, d))
+          ! matrices of the pair 1 2; between antisymmetric states the sum over the three pairs is three times this, so
+          ! that T3 = hbar omega x_12^2 (x = p b sqrt(2))
           call a3_pair_matrix(ch, opt, tm); call a3_pair_matrix(ch, opv, vm)
           vc = 0.0_dp
           if (wcoul /= 0.0_dp) call a3_pair_matrix(ch, opc, vc)
           h3%c(ic)%m = alpha * tm + 3.0_dp * beta * (vm + vc)
           fn = srg_name(pre((twoT + 1) / 2), c%twoJ, c%par)
           inquire (file=trim(fn), exist=ex)
+          ! V_3N = H3(lambda) - T3 - 3 V_NN from the file; the Coulomb force is not part of the evolved Hamiltonian
           if (ex .and. trim(pre((twoT + 1) / 2)) /= 'none') then
             call srg3_open(fn, u, sh)
             if (sh%twoJ /= c%twoJ .or. sh%par /= c%par) error stop 'h3_build: channel of the three-nucleon file differs'
@@ -93,6 +110,8 @@ contains
             allocate (lab(4 * sh%d), g(sh%dlow, sh%dlow))
             read (u) lab, g
             close (u)
+            ! lab: N, L, 2S, i of the sh%d states, one list after the other; the states are ordered in N, so that the
+            ! first d of them are those with N <= ntot
             if (any(lab(1:d) /= ch%aN) .or. any(lab(sh%d + 1:sh%d + d) /= ch%aL) .or. &
                 any(lab(2 * sh%d + 1:2 * sh%d + d) /= ch%aS) .or. any(lab(3 * sh%d + 1:3 * sh%d + d) /= ch%ai)) &
               error stop 'h3_build: states of the three-nucleon file differ'
@@ -100,6 +119,7 @@ contains
             nfile = nfile + 1
             deallocate (lab, g)
           end if
+          ! exactly symmetric, since op_tri keeps only the upper triangles
           h3%c(ic)%m = 0.5_dp * (h3%c(ic)%m + transpose(h3%c(ic)%m))
           t3%c(ic)%m = 0.5_dp * (tm + transpose(tm))
           deallocate (tm, vm, vc)
@@ -108,57 +128,6 @@ contains
       end do
     end do
   end subroutine h3_build
-
-  !> Operator of m + 1 nucleons from the operator om of m nucleons, between the antisymmetric states of level m + 1:
-  !>   on(c) = fac B^T [om(parent channel) x 1(nucleon m + 1)] B
-  !> for every channel c of level m + 1 and all pairs of its quanta (the nucleon keeps its state).  With
-  !> fac = (m + 1)/(A - m) the sum of on over the clusters of m + 1 nucleons of a nucleus of A nucleons is the sum of
-  !> om over its clusters of m nucleons.
-  subroutine op_lift(tw, m, fac, om, on)
-    type(tower), intent(in) :: tw
-    integer, intent(in) :: m
-    real(dp), intent(in) :: fac
-    type(opset), intent(in) :: om
-    type(opset), intent(out) :: on
-    real(dp), allocatable :: w(:, :)
-    integer :: ic, nb, nk, g, gp, cp, npb, npk
-    on%n = m + 1
-    allocate (on%c(tw%lev(m + 1)%nch))
-    do ic = 1, tw%lev(m + 1)%nch
-      associate (c => tw%lev(m + 1)%c(ic))
-        allocate (on%c(ic)%m(c%d, c%d)); on%c(ic)%m = 0.0_dp
-        do nk = c%par, c%nmax, 2
-          if (chan_dimn(c, nk) == 0) cycle
-          do nb = c%par, c%nmax, 2
-            if (chan_dimn(c, nb) == 0) cycle
-            associate (bk => c%b(nk), bb => c%b(nb))
-              if (bk%ident .or. bb%ident) error stop 'op_lift: level without a table'
-              ! w = [om x 1] B of the ket block, in the rows of the bra block
-              allocate (w(bb%nrow, bk%ncol)); w = 0.0_dp
-              do gp = 1, bb%ngrp
-                do g = 1, bk%ngrp
-                  if (bk%gcp(g) /= bb%gcp(gp) .or. bk%gn(g) /= bb%gn(gp) .or. bk%gl(g) /= bb%gl(gp) &
-                      .or. bk%gj(g) /= bb%gj(gp)) cycle
-                  cp = bk%gcp(g)
-                  npk = nk - 2 * bk%gn(g) - bk%gl(g); npb = nb - 2 * bb%gn(gp) - bb%gl(gp)
-                  associate (pc => tw%lev(m)%c(cp))
-                    call scipy_dgemm_64('N', 'N', int(bb%gdim(gp), i8), int(bk%ncol, i8), int(bk%gdim(g), i8), 1.0_dp, &
-                                        om%c(cp)%m(pc%off(npb) + 1, pc%off(npk) + 1), int(pc%d, i8), &
-                                        bk%B(bk%goff(g) + 1, 1), int(bk%nrow, i8), 0.0_dp, w(bb%goff(gp) + 1, 1), &
-                                        int(bb%nrow, i8))
-                  end associate
-                end do
-              end do
-              call scipy_dgemm_64('T', 'N', int(bb%ncol, i8), int(bk%ncol, i8), int(bb%nrow, i8), fac, bb%B, &
-                                  int(bb%nrow, i8), w, int(bb%nrow, i8), 0.0_dp, on%c(ic)%m(c%off(nb) + 1, c%off(nk) + 1), &
-                                  int(c%d, i8))
-              deallocate (w)
-            end associate
-          end do
-        end do
-      end associate
-    end do
-  end subroutine op_lift
 
   !> Quanta needed at level m from those needed at level m + 1: needn(c) is the largest N of channel c of level m + 1
   !> that is used (-1: none); a block (N, N') of level m + 1 is made from the blocks (N_p, N_p') of the parents with
@@ -195,6 +164,7 @@ contains
         t%nmx = min(need(ic), c%nmax)
         if (t%nmx < 0) cycle
         allocate (t%b(0:t%nmx, 0:t%nmx))
+        ! N and N' have the parity of the channel
         do nk = c%par, t%nmx, 2
           do nb = c%par, nk, 2
             t%b(nb, nk)%m = om%c(ic)%m(c%off(nb) + 1:c%off(nb + 1), c%off(nk) + 1:c%off(nk + 1))
@@ -204,12 +174,16 @@ contains
     end do
   end subroutine op_tri
 
-  !> op_lift between upper triangles of blocks: on = fac B^T [om x 1] B for the blocks N <= N' <= need(c) of every
-  !> channel c of level m + 1.  A block (N_p, N_p') of om below the diagonal is the transpose of the kept one.  Half
-  !> the work of op_lift, and only the blocks that are used.  single = .true.: every block of on is kept in single
-  !> precision (s in place of m, as topset_single of clusterop) as soon as it is computed.  A table kept in single
-  !> precision (Bs) is converted to double precision by row groups of the ket block and by chunks of rows of the bra
-  !> block, so that the level is not held in double precision.
+  !> Operator of m + 1 nucleons from the operator om of m nucleons, between the antisymmetric states of level m + 1:
+  !>   on(c) = fac B^T [om(parent channel) x 1(nucleon m + 1)] B
+  !> for every channel c of level m + 1 (the added nucleon keeps its state).  With fac = (m + 1)/(A - m) the sum of on
+  !> over the clusters of m + 1 nucleons of a nucleus of A nucleons is the sum of om over its clusters of m nucleons.
+  !> Both operators are symmetric and are kept as the upper triangles of their blocks, N <= N' <= need(c) for on; a
+  !> block (N_p, N_p') of om below the diagonal is the transpose of the kept one.
+  !> single = .true.: every block of on is kept in single precision (s in place of m, as topset_single of clusterop) as
+  !> soon as it is computed.  A table kept in single precision (Bs) is converted to double precision by row groups of
+  !> the ket block and by chunks of rows of the bra block, so that the level is not held in double precision.
+  !> om: triangles of level m, with all blocks that need asks for (op_need); need(c): largest N used of channel c.
   subroutine op_lift_tri(tw, m, fac, om, need, on, single)
     type(tower), intent(in) :: tw
     integer, intent(in) :: m, need(:)
@@ -228,6 +202,7 @@ contains
         t%nmx = min(need(ic), c%nmax)
         if (t%nmx < 0) cycle
         allocate (t%b(0:t%nmx, 0:t%nmx))
+        ! kept block (N, N') = (nb, nk), both of the parity of the channel; size 0 where there are no such states
         do nk = c%par, t%nmx, 2
           do nb = c%par, nk, 2
             allocate (t%b(nb, nk)%m(chan_dimn(c, nb), chan_dimn(c, nk))); t%b(nb, nk)%m = 0.0_dp
@@ -239,6 +214,8 @@ contains
               if (bk%ident .or. bb%ident) error stop 'op_lift_tri: level without a table'
               ! w = [om x 1] B of the ket block, in the rows of the bra block
               allocate (w(bb%nrow, bk%ncol)); w = 0.0_dp
+              ! om is a scalar and an isoscalar of the first m nucleons: bra and ket rows need the same parent channel
+              ! and the same state (n_x l_x j_x) of nucleon m + 1; the quanta N_p of the parents may differ
               do gp = 1, bb%ngrp
                 do g = 1, bk%ngrp
                   if (bk%gcp(g) /= bb%gcp(gp) .or. bk%gn(g) /= bb%gn(gp) .or. bk%gl(g) /= bb%gl(gp) &
@@ -255,6 +232,7 @@ contains
                   end if
                 end do
               end do
+              ! on(N, N') = fac B^T w with the table of the bra block
               if (allocated(bb%Bs)) then
                 call bs_mm(bb, 'T', int(bk%ncol, i8), fac, w, int(bb%nrow, i8), 0.0_dp, t%b(nb, nk)%m, int(bb%ncol, i8))
               else

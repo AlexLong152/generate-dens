@@ -15,6 +15,7 @@ contains
   !> pls(L, iS, iT): L = 0..2, iS = 1, 2 for S = 1/2, 3/2, iT = 1, 2 for T = 1/2, 3/2.
   !> psym: part of L = 0, S = T = 1/2 with a symmetric space function, i.e. the projection on the antisymmetric
   !> spin-isospin state (chi_{s=0} eta_{t=1} - chi_{s=1} eta_{t=0}) / sqrt 2 (principal S state).
+  !> wpq(np, nq): integration weights w_p p^2 w_q q^2.
   subroutine ls_probs(set, np, nq, wpq, psi, pls, psym)
     type(chset_t), intent(in) :: set
     integer, intent(in) :: np, nq
@@ -30,6 +31,7 @@ contains
         do iT = 1, 2
           do bigL = abs(l - lam), min(l + lam, 2)
             do iS = 1, 2
+              ! L and S couple to J = 1/2; a pair with s = 0 has S = 1/2 only
               if (abs(2 * bigL - (2 * iS - 1)) /= 1) cycle
               phi = 0.0_dp; any_ch = .false.
               do s = 0, 1
@@ -43,6 +45,7 @@ contains
                 end do
                 if (any_ch(s)) pls(bigL, iS, iT) = pls(bigL, iS, iT) + sum(wpq * phi(:, :, s)**2)
               end do
+              ! even l: the Pauli principle gives t = 1 for s = 0 and t = 0 for s = 1, the two terms of the principal S state
               if (bigL == 0 .and. iS == 1 .and. iT == 1 .and. mod(l, 2) == 0) &
                 psym = psym + 0.5_dp * sum(wpq * (phi(:, :, 0) - phi(:, :, 1))**2)
             end do
@@ -57,7 +60,7 @@ contains
   !>   <Psi| Pi^x rho^2 |Psi> = sum pi^x_{TT'}(t) int dp p^2 int dq q^2 [dPsi/dq dPsi'/dq + lam(lam+1)/q^2 Psi Psi'],
   !>   pi^x_{TT'}(t) = <t mt 1/2 m3|T M_T> <t mt 1/2 m3|T' M_T>,  m3 = +1/2 (x = proton), -1/2 (neutron).
   !> The derivative is that of the Lagrange polynomial through 7 neighbouring mesh points.
-  !> zp, zn: 3 <Psi|Pi_3^x|Psi> (proton and neutron number times the norm of Psi in the basis).
+  !> zp, zn: 3 <Psi|Pi_3^x|Psi> (proton and neutron number times the norm of Psi in the basis).  rp, rn in fm.
   subroutine radii(set, twoMT, np, p, wp, nq, q, wq, psi, rp, rn, zp, zn)
     type(chset_t), intent(in) :: set
     integer, intent(in) :: twoMT, np, nq
@@ -67,6 +70,7 @@ contains
     real(dp) :: d(nd, nq), r2(2), nn(2), pr(2), s0, s2, wgt
     real(dp), allocatable :: dpsi(:, :, :)
     integer :: i0(nq), iq, ip, k, kp, a, iT, iTp, m, t, lam
+    ! dPsi/dq on the q mesh
     do iq = 1, nq
       call deriv_stencil(nq, q, iq, nd, i0(iq), d(:, iq))
     end do
@@ -79,6 +83,8 @@ contains
         end do
       end do
     end do
+    ! Pi_3^x and rho^2 conserve l, s, j, lam, I and t: only channels that differ in T interfere.  Index 1: proton,
+    ! 2: neutron; nn = <Pi_3^x>, r2 = <Pi_3^x rho^2>
     r2 = 0.0_dp; nn = 0.0_dp
     do a = 1, set%nss
       t = set%t(a); lam = set%lam(a)
@@ -88,8 +94,10 @@ contains
         do iTp = 1, 2
           kp = set%ss_ch(iTp, a)
           if (kp == 0) cycle
+          ! isospin factors with mt = M_T - m3
           pr(1) = cg(2 * t, twoMT - 1, 1, 1, 2 * iT - 1, twoMT) * cg(2 * t, twoMT - 1, 1, 1, 2 * iTp - 1, twoMT)
           pr(2) = cg(2 * t, twoMT + 1, 1, -1, 2 * iT - 1, twoMT) * cg(2 * t, twoMT + 1, 1, -1, 2 * iTp - 1, twoMT)
+          ! s0 = <Psi|Psi'>, s2 = <Psi|rho^2|Psi'> (the 1/q^2 of the centrifugal term cancels the q^2 of the measure)
           s0 = 0.0_dp; s2 = 0.0_dp
           do iq = 1, nq
             do ip = 1, np
@@ -109,7 +117,8 @@ contains
     deallocate (dpsi)
   end subroutine radii
 
-  !> Wave-function file of SPEC Sec. 4 (binary stream, little endian on this machine).
+  !> Wave-function file of SPEC Sec. 4 (binary stream in the byte order of the machine; SPEC: little endian).
+  !> e, ekin, evnn, ev3n: energy and expectation values in MeV; psi on the meshes p, q (fm^-1; wp, wq bare weights).
   subroutine write_wf(fname, twoMT, np, p, wp, nq, q, wq, set, psi, e, ekin, evnn, ev3n)
     character(*), intent(in) :: fname
     type(chset_t), intent(in) :: set
@@ -117,6 +126,7 @@ contains
     real(dp), intent(in) :: p(np), wp(np), q(nq), wq(nq), psi(np, nq, set%nch), e, ekin, evnn, ev3n
     integer :: u, k
     integer(int32) :: tab(set%nch, 7)
+    ! the seven columns of tab are written one after the other: l, s, j, t, lam, 2I, 2T
     do k = 1, set%nch
       tab(k, :) = [set%l(set%ch_ss(k)), set%s(set%ch_ss(k)), set%j(set%ch_ss(k)), set%t(set%ch_ss(k)), &
                    set%lam(set%ch_ss(k)), set%twoI(set%ch_ss(k)), set%ch_twoT(k)]

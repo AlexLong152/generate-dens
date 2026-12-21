@@ -14,15 +14,15 @@ module ho_lib
   implicit none
   private
   public :: ho_init, tri, cgc, sixj, ninej, ho_radial, twoblock, twoblock_make, twoblock_gen, expm_skew, phase
-  integer, parameter :: qp = selected_real_kind(30)
-  integer, parameter :: nfac = 600
-  real(qp) :: lf(0:nfac)
-  logical :: ready = .false.
+  integer, parameter :: qp = selected_real_kind(30)  !< quadruple precision
+  integer, parameter :: nfac = 600                   !< largest factorial of the table
+  real(qp) :: lf(0:nfac)                             !< logarithms of the factorials
+  logical :: ready = .false.                         !< .true. after ho_init
 
   !> States (n1 l1 n2 l2) with 2 n1 + l1 + 2 n2 + l2 = N coupled to L
   type twoblock
-    integer :: N = 0, L = 0, d = 0
-    integer, allocatable :: n1(:), l1(:), n2(:), l2(:)
+    integer :: N = 0, L = 0, d = 0                      !< quanta, total orbital angular momentum, number of states
+    integer, allocatable :: n1(:), l1(:), n2(:), l2(:)  !< (d): the states
   end type twoblock
 contains
 
@@ -55,7 +55,8 @@ contains
     d = lf((a + b - c) / 2) + lf((a - b + c) / 2) + lf((-a + b + c) / 2) - lf((a + b + c) / 2 + 1)
   end function ldelta
 
-  !> Clebsch-Gordan coefficient <j1 m1 j2 m2 | j m>; all arguments are twice the quantum numbers.
+  !> Clebsch-Gordan coefficient <j1 m1 j2 m2 | j m>; all arguments are twice the quantum numbers.  Racah's sum over k, in
+  !> quadruple precision because its terms alternate in sign.  Like sixj and ninej it needs the table of ho_init.
   real(dp) function cgc(j1, m1, j2, m2, j, m) result(c)
     integer, intent(in) :: j1, m1, j2, m2, j, m
     integer :: k, k1, k2
@@ -95,7 +96,8 @@ contains
     w = real(s, dp)
   end function sixj
 
-  !> 9j symbol {a b c; d e f; g h i}; twice the quantum numbers.
+  !> 9j symbol {a b c; d e f; g h i}; twice the quantum numbers.  Sum over x of (-1)^(2x) (2x + 1) times three 6j symbols;
+  !> the loop variable is 2x.
   real(dp) function ninej(a, b, c, d, e, f, g, h, i) result(w)
     integer, intent(in) :: a, b, c, d, e, f, g, h, i
     integer :: x, x1, x2
@@ -107,7 +109,7 @@ contains
     end do
   end function ninej
 
-  !> R_nl(x), n = 0 .. nmax
+  !> R_nl(x), n = 0 .. nmax, by upward recurrence in n of the normalised functions
   subroutine ho_radial(nmax, l, x, r)
     integer, intent(in) :: nmax, l
     real(dp), intent(in) :: x
@@ -115,6 +117,7 @@ contains
     real(dp) :: al, y
     integer :: n
     al = l + 0.5_dp; y = x * x
+    ! only R_n0 is not zero at x = 0; there R_n0/R_(n-1)0 = sqrt((n + 1/2)/n)
     if (x <= 0.0_dp) then
       r = 0.0_dp
       if (l == 0) then
@@ -181,6 +184,8 @@ contains
     real(dp), intent(out) :: g(b%d, b%d)
     integer :: i, f, e1i, e1f
     real(dp) :: v
+    ! elements of a_1^+.a_2, which moves one quantum from the second momentum to the first; between such states a^+ and a
+    ! are sqrt(2) times the momentum, hence the factor 2
     g = 0.0_dp
     !$omp parallel do private(i, f, e1i, e1f, v) schedule(dynamic, 16)
     do i = 1, b%d
@@ -195,6 +200,7 @@ contains
       end do
     end do
     !$omp end parallel do
+    ! a_2^+.a_1 is the transpose
     g = g - transpose(g)
   end subroutine twoblock_gen
 
@@ -208,6 +214,7 @@ contains
     d = size(g, 1)
     if (d == 0) return
     allocate (a(d, d), t(d, d), w(d, d))
+    ! the scaled matrix has a norm of at most 1/4, for which 16 terms of the series are converged in double precision
     nrm = abs(theta) * maxval(sum(abs(g), dim=1))
     s = 0
     do while (nrm / 2.0_dp**s > 0.25_dp)

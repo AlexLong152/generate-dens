@@ -24,15 +24,17 @@
 !>              cos(theta_n) = 1/(n-1), sin(theta_n) = sqrt(n (n-2))/(n-1),
 !>            evaluated with the parents expanded once more, [gamma (n-2 nucleons) x nucleon n-1] x nucleon n.
 !>
-!> Product level (tower_build with product = .true.): the top level is not antisymmetrised.  Its "states" are the
-!> rows themselves, [antisymmetric state of n-1 nucleons] x [nucleon n], so B is the unit matrix; it is not stored
-!> (jblock%ident).  A spectator cluster written in this basis carries the same amplitudes as in the antisymmetric
-!> basis, multiplied by B (an isometry), so every density summed over the spectators is the same.  Used for Phi_1
-!> of 6Li: the five spectators need no table of five nucleons.
+!> Product level (tower_build with product = .true. or nprod): the level is not antisymmetrised.  Its "states" are the
+!> rows themselves, [state of level n-1] x [nucleon n], so B is the unit matrix; it is not stored (jblock%ident).  A
+!> spectator cluster written in this basis carries the same amplitudes as in the antisymmetric basis, multiplied by B
+!> (an isometry), so every density summed over the spectators is the same.  Used for the spectators of Phi_2 and Phi_1
+!> (phi3_dens), whose levels then need no tables, and for level n + 1 of the solver, where the antisymmetriser of the
+!> rows takes the place of B B^T (qrows_apply of step3).
 !>
-!> The antisymmetric states of a block are fixed only up to a rotation.  Every block is therefore computed once and
-!> kept in tower_dir; all later files (amplitudes, densities) refer to these states.  A block depends on the blocks
-!> of the lower levels: if a file of a lower level is deleted, delete the whole folder.
+!> The antisymmetric states of a block are fixed only up to a rotation.  Every block of a level n >= 4 is therefore
+!> computed once and kept in tower_dir (three nucleons: in the folder of a3basis); all later files (amplitudes,
+!> densities) refer to these states.  A block depends on the blocks of the lower levels: if a file of a lower level is
+!> deleted, delete the whole folder.
 module jtower
   use kinds, only: int32, int64, dp, i8
   use, intrinsic :: iso_fortran_env, only: sp => real32
@@ -55,68 +57,76 @@ module jtower
   ! ---- settings of the algorithm (compile time)
   character(*), parameter :: tower_method = 'proj'   !< proj: antisymmetriser applied to vectors; eig: full diagonalisation
   integer, parameter :: tower_nbig = 3000            !< blocks with more rows are built one at a time with all threads
-  real(dp), parameter :: tower_wmax = 1.0e6_dp       !< apply_a: elements of each work array of P, per thread
+  real(dp), parameter :: tower_wmax = 1.0e6_dp       !< elements of each work array of P, per thread (4.2e6 in a parallel region)
   logical, parameter :: tower_verbose = .false.      !< one line per computed block
   integer, parameter :: bs_chunk = 262144            !< single-precision B: elements converted at a time (brows)
   ! ---- table of ln n! for w6 and w9, filled once by w_init (tower_build calls it before any parallel region)
-  integer, parameter :: nlf = 400
-  real(dp) :: lfd(0:nlf)
-  logical :: wready = .false.
+  integer, parameter :: nlf = 400             !< largest n of the table
+  real(dp) :: lfd(0:nlf)                      !< lfd(n) = ln n!
+  logical :: wready = .false.                 !< the table is filled
 
   !> Parent expansion of the states with N quanta of one channel.  Group g: parent channel gcp, nucleon (gn gl gj),
   !> rows goff+1 .. goff+gdim = the parent states with N - 2 gn - gl quanta, in their order.
   type jblock
-    integer :: nrow = 0, ncol = 0, ngrp = 0
+    integer :: nrow = 0, ncol = 0, ngrp = 0   !< rows; columns (antisymmetric states); row groups
     logical :: ident = .false.                !< product level: B = unit matrix (nrow x nrow), not stored
-    integer, allocatable :: gcp(:), gn(:), gl(:), gj(:), goff(:), gdim(:)
-    real(dp), allocatable :: B(:, :)
+    integer, allocatable :: gcp(:), gn(:), gl(:), gj(:), goff(:), gdim(:)   !< (ngrp) labels of the groups; gj = 2 j_x
+    real(dp), allocatable :: B(:, :)          !< (nrow, ncol) coefficients of fractional parentage
     real(sp), allocatable :: Bs(:, :)         !< B rounded to single precision (tower_single); B is then not kept
   end type jblock
 
+  !> One channel (J, parity, T) of a level: its states, ordered in N, and their parent expansion
   type jchan
-    integer :: twoJ = 0, par = 0, twoT = 0, nmax = -1, d = 0
+    integer :: twoJ = 0, par = 0, twoT = 0, nmax = -1, d = 0   !< 2J, parity (0: +, 1: -), 2T; largest N; number of states
     integer, allocatable :: off(:)            !< (0:nmax+1): the states with N quanta are off(N)+1 .. off(N+1)
-    type(jblock), allocatable :: b(:)         !< (0:nmax)
+    type(jblock), allocatable :: b(:)         !< (0:nmax); no rows where N does not have the parity of the channel
     integer, allocatable :: qn(:), ql(:), qs(:)   !< level 2 only: n, l, s of the pair states
   end type jchan
 
+  !> Level n of the tower: all channels of the states of n nucleons
   type jlevel
-    integer :: n = 0, nch = 0, jmax2 = 0, tmax2 = 0
-    type(jchan), allocatable :: c(:)
+    integer :: n = 0, nch = 0, jmax2 = 0, tmax2 = 0   !< nucleons; number of channels; largest 2J and 2T
+    type(jchan), allocatable :: c(:)          !< the first nch elements are used
     integer, allocatable :: idx(:, :, :)      !< (0:jmax2, 0:1, 0:tmax2) -> channel (0: none)
   end type jlevel
 
+  !> Levels 0 .. amax.  After tower_build the programs set amax to A, from which step3 and the densities take the
+  !> number of spectators and the kinematics; lev keeps the levels that were built.
   type tower
-    integer :: amax = 0, ntot = 0, twoTA = 0
-    type(jlevel), allocatable :: lev(:)
+    integer :: amax = 0, ntot = 0, twoTA = 0   !< highest level (later A); largest N; 2T of the highest level
+    type(jlevel), allocatable :: lev(:)       !< (0:amax), amax of tower_build
   end type tower
 
-  !> P_(n-1,n) restricted to one channel and quanta of level n - 2 (make_pieces)
+  !> P_(n-1,n) restricted to one channel and quanta of level n - 2 (make_pieces).  A row k is a row group of the block
+  !> together with a row group of its parent block, i.e. the states of the nucleons n and n - 1; on the ngam states of the
+  !> other n - 2 nucleons P is the unit matrix.
   type piece
-    integer :: nk = 0, ngam = 0
-    integer, allocatable :: kr(:), kq(:)
-    real(dp), allocatable :: r(:, :)
+    integer :: nk = 0, ngam = 0               !< rows k; states of the n - 2 nucleons
+    integer, allocatable :: kr(:), kq(:)      !< (nk) row group of the block, row group of its parent block
+    real(dp), allocatable :: r(:, :)          !< (nk, nk) matrix R of P between the rows k
     ! compact form (make_pieces with compact, r not kept): the factors of R, which piece_apply uses without forming R,
     !   R(k', k) = iso(k', k) sum_m (-1)^(S+1) am(m, k') e_Lambda(pos(Lambda, k'), pos(Lambda, k)) am(m, k),
-    !   m = (j12, Lambda, S),  iso(k', k) = u(1, k') u(1, k) - u(0, k') u(0, k);  am sparse by columns k
+    !   m = (j12, Lambda, S),  iso(k', k) = u(1, k') u(1, k) - u(0, k') u(0, k)
+    !   am sparse by columns k: entries aoff(k)+1 .. aoff(k+1) with the row am_m and the value am_v
     !   slots: the pairs (m, position of the pair state in the rotation) that occur; sl(j): slot of the entry j of am,
     !   soff(m)+1 .. soff(m+1): the slots of m, sp: their positions (piece_apply)
-    integer :: eq = 0, nm = 0, ns = 0
-    integer, allocatable :: pos(:, :), aoff(:), am_m(:), sl(:), soff(:), sp(:)
-    real(dp), allocatable :: am_v(:), u(:, :)
+    integer :: eq = 0, nm = 0, ns = 0         !< quanta of the nucleons n - 1 and n; number of m; number of slots
+    integer, allocatable :: pos(:, :), aoff(:), am_m(:), sl(:), soff(:), sp(:)   !< pos(0:eq, nk): place in the block e_Lambda
+    real(dp), allocatable :: am_v(:), u(:, :)   !< u(t, k), t = 0, 1: isospin of the nucleons n - 1 and n
   end type piece
 
+  !> One block (E, Lambda) of a rotation of two momenta
   type rotblk
-    type(twoblock) :: tb
-    real(dp), allocatable :: e(:, :)
-    integer, allocatable :: idx(:, :, :)      !< (n1, l1, l2) -> state of the block
+    type(twoblock) :: tb                      !< its states (n1 l1, n2 l2) Lambda with E quanta
+    real(dp), allocatable :: e(:, :)          !< (d, d) matrix of the rotation, d = tb%d
+    integer, allocatable :: idx(:, :, :)      !< (n1, l1, l2) -> state of the block (0: none)
   end type rotblk
 
   !> exp(theta G) in all blocks (E, Lambda), E <= emax; with rowphase the rows carry (-1)^l2 (reflection of pi_2)
   type rotset
-    integer :: emax = -1
-    real(dp) :: theta = 0.0_dp
-    type(rotblk), allocatable :: r(:, :)
+    integer :: emax = -1                      !< largest E
+    real(dp) :: theta = 0.0_dp                !< angle (radian)
+    type(rotblk), allocatable :: r(:, :)      !< (0:emax, 0:emax): E, Lambda <= E
   end type rotset
 contains
 
@@ -160,6 +170,7 @@ contains
     w = 0.0_dp
     if (.not. (tri(a, b, c) .and. tri(a, e, f) .and. tri(d, b, f) .and. tri(d, e, c))) return
     pre = 0.5_dp * (ldel(a, b, c) + ldel(a, e, f) + ldel(d, b, f) + ldel(d, e, c))
+    ! Racah formula in logarithms; k runs over the values for which no factorial has a negative argument
     k1 = max(a + b + c, a + e + f, d + b + f, d + e + c) / 2
     k2 = min(a + b + d + e, b + c + e + f, a + c + d + f) / 2
     s = 0.0_dp
@@ -200,6 +211,7 @@ contains
           if (r%tb%d == 0) cycle
           allocate (g(r%tb%d, r%tb%d), r%e(r%tb%d, r%tb%d), r%idx(0:E / 2, 0:E, 0:E)); r%idx = 0
           call twoblock_gen(r%tb, g); call expm_skew(theta, g, r%e)
+          ! (n1, l1, l2) labels the state: n2 = (E - l1 - l2)/2 - n1
           do i = 1, r%tb%d
             if (rowphase) r%e(i, :) = phase(r%tb%l2(i)) * r%e(i, :)
             r%idx(r%tb%n1(i), r%tb%l1(i), r%tb%l2(i)) = i
@@ -228,11 +240,12 @@ contains
     allocate (lv%c((lv%jmax2 + 1) * (tmax2 + 1)))
   end subroutine level_alloc
 
-  !> Levels 0 .. amax with N <= ntot.  The isospins of level n are those that can lead to twoTA at level amax.
-  !> With twoJA, parA only this channel is built at level amax (>= 4).  With product = .true. the level amax (>= 4)
-  !> is the product level (rows, no antisymmetrisation; header of the module).  With nprod (>= 4) every level
-  !> n >= nprod is a product level: its rows are [row of level n - 1] x [nucleon] (spectators of several nucleons
-  !> in the product basis [antisymmetric state of nprod - 1 nucleons] x [nucleon] x ... x [nucleon]).
+  !> Levels 0 .. amax with N <= ntot.  The isospins of level n go up to 2T = twoTA + amax - n (at most n), the largest
+  !> that can lead to twoTA at level amax.  With twoJA, parA only the channel (twoJA, parA, twoTA) is built at level amax
+  !> (>= 4).  With product = .true. the level amax (>= 4) is the product level (rows, no antisymmetrisation; header of
+  !> the module).  With nprod (>= 4) every level n >= nprod is a product level: its rows are [row of level n - 1] x
+  !> [nucleon] (spectators of several nucleons in the product basis [antisymmetric state of nprod - 1 nucleons] x
+  !> [nucleon] x ... x [nucleon]).
   !> With ncap the antisymmetric levels n >= 4 are built for N <= ncap only (the product level keeps N <= ntot, with
   !> the parents it finds): the clusters of a nucleus whose other nucleons carry at least ntot - ncap quanta.
   !> With chcap (tower_caps) every channel (2J, parity, 2T) of an antisymmetric level n >= 4 is built up to its own
@@ -240,7 +253,7 @@ contains
   !> With release = .true. the matrices B of the levels n >= 4 are not kept: a level is read from tower_dir only while
   !> level n + 1 is computed from it, and released when that is done (a computed top level at the end).  The row
   !> groups and dimensions stay; tower_load reads the matrices of a level when they are needed, tower_free releases
-  !> them again.
+  !> them again.  verbose: one line per level n >= 4 with its number of states and the time since the start.
   subroutine tower_build(tw, amax, twoTA, ntot, verbose, twoJA, parA, product, ncap, nprod, chcap, release)
     type(tower), intent(out) :: tw
     integer, intent(in) :: amax, twoTA, ntot
@@ -253,11 +266,12 @@ contains
     logical, intent(in), optional :: release
     logical :: prod, lazy
     type(rotset) :: rs
-    integer :: n, tcap, N_, k, nstates, nl, np0
+    integer :: n, tcap, k, nstates, nl, np0
     integer(int64) :: c0, c1, rate
     call w_init()
     prod = .false.; if (present(product)) prod = product
     if (prod .and. amax < 4) error stop 'tower_build: the product level must be level 4 or higher'
+    ! np0: lowest product level (amax + 1: none)
     np0 = amax + 1; if (prod) np0 = amax
     if (present(nprod)) np0 = min(np0, nprod)
     if (np0 < 4) error stop 'tower_build: the product levels must be level 4 or higher'
@@ -269,20 +283,24 @@ contains
     call level_alloc(tw%lev(0), 0, 0, 0)
     tw%lev(0)%nch = 1; tw%lev(0)%idx(0, 0, 0) = 1
     associate (c => tw%lev(0)%c(1))
-      c%twoJ = 0; c%par = 0; c%twoT = 0; c%nmax = 0; c%d = 1
+      c%twoJ = 0; c%par = 0; c%twoT = 0
+      c%nmax = 0; c%d = 1
       allocate (c%off(0:1), c%b(0:0)); c%off = [0, 1]; c%b(0)%ncol = 1
     end associate
     call level_alloc(tw%lev(1), 1, 0, 1)
     tw%lev(1)%nch = 1; tw%lev(1)%idx(1, 0, 1) = 1
     associate (c => tw%lev(1)%c(1))
-      c%twoJ = 1; c%par = 0; c%twoT = 1; c%nmax = 0; c%d = 1
+      c%twoJ = 1; c%par = 0; c%twoT = 1
+      c%nmax = 0; c%d = 1
       allocate (c%off(0:1), c%b(0:0)); c%off = [0, 1]
       associate (b => c%b(0))
         b%nrow = 1; b%ncol = 1; b%ngrp = 1
         allocate (b%gcp(1), b%gn(1), b%gl(1), b%gj(1), b%goff(1), b%gdim(1), b%B(1, 1))
-        b%gcp = 1; b%gn = 0; b%gl = 0; b%gj = 1; b%goff = 0; b%gdim = 1; b%B = 1.0_dp
+        b%gcp = 1; b%gn = 0; b%gl = 0; b%gj = 1
+        b%goff = 0; b%gdim = 1; b%B = 1.0_dp
       end associate
     end associate
+    ! 2T <= twoTA + amax - n: every further nucleon changes 2T by one
     if (amax >= 2) call level2(tw, min(2, twoTA + amax - 2))
     if (amax >= 3) call level3(tw, min(3, twoTA + amax - 3))
     do n = 4, amax
@@ -293,6 +311,7 @@ contains
         call build_level(tw, n, tcap, rs, amax, twoTA, ntot, twoJA, parA, .true.)
       else
         nl = ntot; if (present(ncap)) nl = min(ntot, ncap)
+        ! spatial part of P_(n-1,n): tan(theta_n) = sqrt(n (n-2)), rows with (-1)^l_n
         call rot_make(rs, atan2(sqrt(real(n * (n - 2), dp)), 1.0_dp), ntot, .true.)
         if (present(chcap)) then
           call build_level(tw, n, tcap, rs, amax, twoTA, nl, twoJA, parA, lcap=chcap(:, :, :, n), lazy=lazy)
@@ -318,11 +337,11 @@ contains
         end if
       end if
     end do
-    N_ = 0
   end subroutine tower_build
 
   !> All blocks of level n >= 4 (only the channel (twoJA, parA, twoTA) at the top level, if given), then the channels.
-  !> lcap(2J, parity, 2T): largest N of the channel (tower_caps), below nlev.
+  !> tcap: largest 2T of the level; rs: rotation of P_(n-1,n) (not used for a product level); product: the rows are the
+  !> states.  lcap(2J, parity, 2T): largest N of the channel (tower_caps), below nlev.
   subroutine build_level(tw, n, tcap, rs, amax, twoTA, nlev, twoJA, parA, product, lcap, lazy)
     type(tower), intent(inout) :: tw
     integer, intent(in) :: n, tcap, amax, twoTA
@@ -337,6 +356,8 @@ contains
     integer :: pass, nb, twoT, twoJ, par, nq, nm, ib, ii, nt, k, nc, i0, i1
     logical :: prodl, lz, ex
     nt = omp_get_max_threads()
+    ! ---- labels (2J, parity, 2T, N) of all blocks, the blocks of a channel consecutive and ascending in N; the first
+    !      pass counts them
     do pass = 1, 2
       nb = 0
       do twoT = mod(n, 2), tcap, 2
@@ -345,6 +366,7 @@ contains
             if (n == amax .and. present(twoJA) .and. present(parA)) then
               if (twoJ /= twoJA .or. par /= parA .or. twoT /= twoTA) cycle
             end if
+            ! largest N of the channel, lowered to an N of its parity
             nm = nlev
             if (present(lcap)) nm = min(nlev, lcap(twoJ, par, twoT))
             if (mod(nm, 2) /= par) nm = nm - 1
@@ -359,6 +381,7 @@ contains
       end do
       if (pass == 1) allocate (bj(nb), bp(nb), bt(nb), bn(nb), bl(nb), ord(nb))
     end do
+    ! ---- rows of the blocks; for a product level that is all, the rows are the states
     do ib = 1, nb
       call block_rows(tw, n, bj(ib), bt(ib), bn(ib), bl(ib))
     end do
@@ -390,6 +413,7 @@ contains
         end do
         ord(ii + 1) = k
       end do
+      ! blocks above tower_nbig one at a time with all threads, then the others in parallel with one thread each
       do ii = 1, nb
         ib = ord(ii)
         if (bl(ib)%nrow > tower_nbig) call block_states(tw, n, bj(ib), bt(ib), bn(ib), bl(ib), rs, lz)
@@ -403,7 +427,7 @@ contains
       !$omp end parallel do
       call la_threads(nt)
     end if
-    ! channels
+    ! ---- channels: the consecutive blocks i0 .. i1 with the same (J, parity, T); a channel without states is left out
     i0 = 1
     do while (i0 <= nb)
       i1 = i0
@@ -418,6 +442,7 @@ contains
           c%twoJ = bj(i0); c%par = bp(i0); c%twoT = bt(i0); c%d = k
           c%nmax = maxval(bn(i0:i1))
           allocate (c%off(0:c%nmax + 1), c%b(0:c%nmax)); c%off = 0
+          ! off(N) for every N: the states with fewer quanta; at the N of the other parity there are none to add
           k = 0
           do nq = 0, c%nmax
             c%off(nq) = k
@@ -463,6 +488,7 @@ contains
             c%nmax = ntot; if (mod(ntot, 2) /= par) c%nmax = ntot - 1
             if (c%nmax < 0) cycle
             allocate (c%off(0:c%nmax + 1)); c%off = 0
+            ! ---- pair states ordered by N, l, s: 2 n + l = N, T from the Pauli principle, (-1)^(l+s+T) = -1
             do pass = 1, 2
               k = 0
               do N = 0, c%nmax
@@ -493,6 +519,7 @@ contains
               associate (b => c%b(N))
                 b%ncol = c%off(N + 1) - c%off(N)
                 if (b%ncol == 0) cycle
+                ! ---- rows [nucleon 1] x [(n l 1/2) j_x] with 2 n + l = N, one row per group: level 1 has one state
                 do pass = 1, 2
                   g = 0
                   do l = max(0, J - 1), min(J + 1, N)
@@ -502,7 +529,10 @@ contains
                       if (.not. tri(1, twoj, 2 * J)) cycle
                       g = g + 1
                       if (pass == 2) then
-                        b%gcp(g) = 1; b%gn(g) = nn; b%gl(g) = l; b%gj(g) = twoj; b%goff(g) = g - 1; b%gdim(g) = 1
+                        b%gcp(g) = 1; b%gn(g) = nn; b%gl(g) = l
+                        b%gj(g) = twoj; b%goff(g) = g - 1; b%gdim(g) = 1
+                        ! recoupling [1/2, (l 1/2) j_x] J -> (l (1/2 1/2) s) J, diagonal in n and l:
+                        !   B = (-1)^(j_x+1/2+s) hat(j_x) hat(s) {l 1/2 j_x; 1/2 J s},  the phase includes the (-1)^l of p = -q_2
                         do col = 1, b%ncol
                           k = c%off(N) + col
                           if (c%ql(k) /= l) cycle
@@ -517,6 +547,7 @@ contains
                     allocate (b%gcp(g), b%gn(g), b%gl(g), b%gj(g), b%goff(g), b%gdim(g), b%B(g, b%ncol)); b%B = 0.0_dp
                   end if
                 end do
+                ! the recoupling is orthogonal: every column has the norm 1
                 do col = 1, b%ncol
                   tower_dev = max(tower_dev, abs(sum(b%B(:, col)**2) - 1.0_dp))
                 end do
@@ -551,8 +582,10 @@ contains
           end if
           nc = tw%lev(3)%nch + 1
           associate (c => tw%lev(3)%c(nc))
-            c%twoJ = twoJ; c%par = par; c%twoT = twoT; c%nmax = nm; c%d = ch%d
+            c%twoJ = twoJ; c%par = par; c%twoT = twoT
+            c%nmax = nm; c%d = ch%d
             allocate (c%off(0:nm + 1), c%b(0:nm))
+            ! off(N) counts the states with fewer quanta, which come first (checked below)
             do N = 0, nm + 1
               c%off(N) = count(ch%aN < N)
             end do
@@ -564,6 +597,7 @@ contains
               associate (b => c%b(N))
                 b%ncol = dN
                 if (dN == 0) cycle
+                ! ---- rows [pair state of level 2] x [(n2 l2 1/2) I], in the order of block_rows
                 do pass = 1, 2
                   g = 0; row = 0
                   do cp = 1, tw%lev(2)%nch
@@ -578,7 +612,9 @@ contains
                               if (dimn == 0) cycle
                               g = g + 1
                               if (pass == 2) then
-                                b%gcp(g) = cp; b%gn(g) = n2; b%gl(g) = l2; b%gj(g) = twoI; b%goff(g) = row; b%gdim(g) = dimn
+                                b%gcp(g) = cp; b%gn(g) = n2; b%gl(g) = l2
+                                b%gj(g) = twoI; b%goff(g) = row; b%gdim(g) = dimn
+                                ! row = jj state ig of a3basis; the last two indices of idx: j1 - l1, and 1, 2 for I = l2 -+ 1/2
                                 do ip = 1, dimn
                                   k = p%off(Np) + ip
                                   n1 = p%qn(k); l1 = p%ql(k); s = p%qs(k); j1 = p%twoJ / 2
@@ -599,6 +635,7 @@ contains
                     allocate (b%gcp(g), b%gn(g), b%gl(g), b%gj(g), b%goff(g), b%gdim(g), b%B(row, dN)); b%B = 0.0_dp
                   end if
                 end do
+                ! norm 1 only if every jj component of the states has found its row
                 do a = 1, dN
                   tower_dev = max(tower_dev, abs(sum(b%B(:, a)**2) - 1.0_dp))
                 end do
@@ -618,6 +655,7 @@ contains
     integer, intent(in) :: n, twoJ, twoT, nq
     type(jblock), intent(out) :: b
     integer :: pass, g, row, cp, l, twoj1, nn, npq, dimn
+    ! groups ordered by parent channel, l, j_x, n; the parents carry N_p = N - 2 n - l quanta.  The first pass counts
     do pass = 1, 2
       g = 0; row = 0
       do cp = 1, tw%lev(n - 1)%nch
@@ -632,7 +670,8 @@ contains
                   if (dimn == 0) cycle
                   g = g + 1
                   if (pass == 2) then
-                    b%gcp(g) = cp; b%gn(g) = nn; b%gl(g) = l; b%gj(g) = twoj1; b%goff(g) = row; b%gdim(g) = dimn
+                    b%gcp(g) = cp; b%gn(g) = nn; b%gl(g) = l
+                    b%gj(g) = twoj1; b%goff(g) = row; b%gdim(g) = dimn
                   end if
                   row = row + dimn
                 end do
@@ -656,6 +695,7 @@ contains
   !> factors (recoupling of the two nucleons to their pair, isospin, positions in the rotation rs), about 6 numbers per
   !> row k instead of nk, and apply_p uses them directly (piece_apply).  R depends on the labels of the rows only
   !> through these factors and the two-nucleon rotation, so that its rank is that of the pair space, not nk.
+  !> b: the block (its row groups), rs: rotation of P_(n-1,n) (rot_make with rowphase), npc: number of pieces.
   subroutine make_pieces(tw, n, twoJ, twoT, nq, b, rs, pcs, npc, compact)
     type(tower), intent(in) :: tw
     integer, intent(in) :: n, twoJ, twoT, nq
@@ -672,6 +712,7 @@ contains
     integer :: cmcols
     cmcols = 0; if (present(compact)) cmcols = compact
     cmp = cmcols > 0
+    ! ipass = 1 counts the pieces, ipass = 2 computes them
     do ipass = 1, 2
       npc = 0
       do cg = 1, tw%lev(n - 2)%nch
@@ -679,9 +720,11 @@ contains
         do ngq = tw%lev(n - 2)%c(cg)%par, nq, 2
           ngam = chan_dimn(tw%lev(n - 2)%c(cg), ngq)
           if (ngam == 0) cycle
+          ! quanta of the nucleons n - 1 (n_y l_y j_y) and n (n_x l_x j_x) together, conserved by the exchange
           eq = nq - ngq
           do pass = 1, 2
             nk = 0
+            ! rows k: a group ir of the block and a group iq of its parent block that leads to this grandparent
             do ir = 1, b%ngrp
               cp = b%gcp(ir); npq = nq - 2 * b%gn(ir) - b%gl(ir)
               associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
@@ -706,18 +749,22 @@ contains
           if (nk == 0) cycle
           npc = npc + 1
           if (ipass == 1) cycle
+          ! ---- am(m, k), m = (j12, Lambda, S): the row k on the coupled states of the two nucleons,
+          !      [(J_g j_y) J_p, j_x] J -> [J_g, (j_y j_x) j12] J  and  (l_y 1/2) j_y, (l_x 1/2) j_x -> [(l_y l_x) Lambda, S] j12
           j12lo = abs(jg2 - twoJ) / 2; j12hi = (jg2 + twoJ) / 2; nj = j12hi - j12lo + 1
           lmx = eq
           nm = nj * (lmx + 1) * 2
           allocate (am(nm, nk), pos(0:lmx, nk)); am = 0.0_dp; pos = 0
           !$omp parallel do private(k, j12, lam, sp, m, f) schedule(dynamic, 8)
           do k = 1, nk
+            ! position of the orbital state in the block (eq, Lambda) of the rotation
             do lam = abs(kly(k) - klx(k)), min(kly(k) + klx(k), lmx)
               pos(lam, k) = rs%r(eq, lam)%idx(kny(k), kly(k), klx(k))
               if (pos(lam, k) == 0) error stop 'make_pieces: orbital state not found'
             end do
             do j12 = j12lo, j12hi
               if (.not. tri(kjy(k), kjx(k), 2 * j12)) cycle
+              ! (-1)^(J_g+j_y+j_x+J) hat(J_p) hat(j12) {J_g j_y J_p; j_x J j12}, times hat(j_y) hat(j_x) of the 9j coefficient
               f = phase((jg2 + kjy(k) + kjx(k) + twoJ) / 2) * hat(kjp(k)) * hat(2 * j12) &
                   * w6(jg2, kjy(k), kjp(k), kjx(k), twoJ, 2 * j12) * hat(kjy(k)) * hat(kjx(k))
               if (f == 0.0_dp) cycle
@@ -737,10 +784,12 @@ contains
             call piece_compact()
             cycle
           end if
+          ! ---- R = [isospin] x [spin (-1)^(S+1)] x [orbital e_Lambda] exchange, diagonal in j12, Lambda and S
           allocate (rk(nk, nk))
           !$omp parallel do private(k, kp, j12, lam, sp, m, v, iso, ig, f) schedule(dynamic, 8)
           do k = 1, nk
             do kp = 1, nk
+              ! sum over the isospin ig of the two nucleons (formula in piece_compact)
               iso = 0.0_dp
               do ig = 0, 1
                 iso = iso + phase(ig + 1) * (2 * ig + 1) * w6(tg2, 1, ktp(kp), 1, twoT, 2 * ig) &
@@ -764,6 +813,7 @@ contains
             end do
           end do
           !$omp end parallel do
+          ! R is symmetric up to rounding; the mean of R and R^T is kept
           pcs(npc)%nk = nk; pcs(npc)%ngam = ngam
           allocate (pcs(npc)%kr(nk), pcs(npc)%kq(nk), pcs(npc)%r(nk, nk))
           pcs(npc)%kr = kr(1:nk); pcs(npc)%kq = kq(1:nk); pcs(npc)%r = 0.5_dp * (rk + transpose(rk))
@@ -781,6 +831,7 @@ contains
         p%nk = nk; p%ngam = ngam; p%eq = eq; p%nm = nm
         allocate (p%kr(nk), p%kq(nk), p%pos(0:lmx, nk), p%aoff(nk + 1), p%u(0:1, nk))
         p%kr = kr(1:nk); p%kq = kq(1:nk); p%pos = pos
+        ! am without its zeros, column by column
         nnz = count(am /= 0.0_dp)
         allocate (p%am_m(nnz), p%am_v(nnz))
         j = 0
@@ -796,7 +847,8 @@ contains
           end do
         end do
         p%aoff(nk + 1) = j
-        ! slots (m, position), numbered by m, then position
+        ! slots (m, position), numbered by m, then position.  sidx: first a mark, then the number of the slot;
+        ! m = 2 ((j12 - j12lo) (lmx + 1) + Lambda) + S + 1, so that Lambda = mod((m - 1)/2, lmx + 1)
         block
           integer, allocatable :: sidx(:, :)
           integer :: pmax, l2, ps
@@ -845,12 +897,14 @@ contains
     integer :: k, j, s, s2, ig, m, lam, nl
     integer(i8) :: lb, i0, i1, nb
     real(dp) :: f, f0, f1
+    ! nl: number of Lambda in the index m; lb: rows of tx in one chunk
     nl = p%eq + 1
     lb = max(1_i8, min(l, 262144_i8 / max(p%ns, 1)))
     allocate (y(lb, p%ns, 0:1), yr(lb, p%ns, 0:1))
     do i0 = 1, l, lb
       i1 = min(l, i0 + lb - 1); nb = i1 - i0 + 1
       y(1:nb, :, :) = 0.0_dp
+      ! y(:, s, t) = sum_k u(t, k) am(m, k) tx(:, k) on the slots s = (m, position), t = ig: isospin of the pair
       do k = 1, p%nk
         do j = p%aoff(k) + 1, p%aoff(k + 1)
           s = p%sl(j)
@@ -860,6 +914,7 @@ contains
           end do
         end do
       end do
+      ! exchange of the orbits and spins within every m, S = mod(m - 1, 2)
       do m = 1, p%nm
         if (p%soff(m + 1) == p%soff(m)) cycle
         lam = mod((m - 1) / 2, nl)
@@ -873,6 +928,7 @@ contains
           end do
         end associate
       end do
+      ! back to the rows k, with the isospin exchange (-1)^(t+1)
       do k = 1, p%nk
         tz(i0:i1, k) = 0.0_dp
         do j = p%aoff(k) + 1, p%aoff(k + 1)
@@ -883,7 +939,7 @@ contains
     end do
   end subroutine piece_apply
 
-  !> Rows of the parent block that belong to the group q of the parent and the row group r of the block
+  !> Parent of the row group ir of a block b with nq quanta: channel cp of level n - 1 and its quanta npq
   subroutine piece_parent(nq, b, ir, cp, npq)
     integer, intent(in) :: nq, ir
     type(jblock), intent(in) :: b
@@ -893,7 +949,8 @@ contains
 
   !> px = P x (x, px: dd x mc).  Z = rows of the parent blocks, Z_r = B_parent(r) x_r for every row group r of the
   !> block; then for every piece Z -> R Z on its rows; then px_r = B_parent(r)^T Z_r.  Large matrix products only.
-  !> Compact pieces (no R kept) act through their factors and the rotation rs (piece_apply).
+  !> Compact pieces (no R kept) act through their factors and the rotation rs (piece_apply).  dd: rows of the block b (nq
+  !> quanta), mc: number of vectors.  z and w hold Z transposed, (mc, rows), so that the rows of a group are contiguous.
   subroutine apply_p(tw, n, nq, b, pcs, npc, dd, mc, x, px, rs)
     type(tower), intent(in) :: tw
     integer, intent(in) :: n, nq, npc, dd, mc
@@ -904,8 +961,9 @@ contains
     type(rotset), intent(in), optional :: rs
     real(dp), allocatable :: z(:, :), w(:, :), tx(:, :, :), tz(:, :, :)
     integer, allocatable :: zoff(:)
-    integer :: ir, cp, npq, nzr, ip, k, nk, ngam, r0, j, q0, q1, qc
-    integer(i8) :: pn, gd, mc8, nz8, dd8
+    integer :: ir, cp, npq, nzr, ip, k, nk, ngam, r0, q0, q1, qc
+    integer(i8) :: pn, gd, mc8, dd8
+    ! zoff(ir): offset of the parent block of the group ir in the rows of Z
     allocate (zoff(b%ngrp + 1))
     nzr = 0
     do ir = 1, b%ngrp
@@ -915,7 +973,8 @@ contains
     end do
     zoff(b%ngrp + 1) = nzr
     allocate (z(mc, nzr), w(mc, nzr)); w = 0.0_dp
-    mc8 = mc; nz8 = nzr; dd8 = dd
+    mc8 = mc; dd8 = dd
+    ! ---- Z_r^T = x_r^T B_parent(r)^T
     do ir = 1, b%ngrp
       call piece_parent(nq, b, ir, cp, npq)
       associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
@@ -933,10 +992,11 @@ contains
         end if
       end associate
     end do
+    ! ---- R of every piece on its rows; a row of Z belongs to one piece and one k only, so that w is written once
     do ip = 1, npc
       nk = pcs(ip)%nk; ngam = pcs(ip)%ngam
       allocate (tx(mc, ngam, nk), tz(mc, ngam, nk))
-      !$omp parallel do private(k, ir, cp, npq, r0, j) schedule(static)
+      !$omp parallel do private(k, ir, cp, npq, r0) schedule(static)
       do k = 1, nk
         ir = pcs(ip)%kr(k); call piece_parent(nq, b, ir, cp, npq)
         r0 = zoff(ir) + tw%lev(n - 1)%c(cp)%b(npq)%goff(pcs(ip)%kq(k))
@@ -951,7 +1011,7 @@ contains
         if (.not. present(rs)) error stop 'apply_p: a compact piece needs its rotation'
         call piece_apply(pcs(ip), rs, int(ngam, i8) * mc8, tx, tz)
       end if
-      !$omp parallel do private(k, ir, cp, npq, r0, j) schedule(static)
+      !$omp parallel do private(k, ir, cp, npq, r0) schedule(static)
       do k = 1, nk
         ir = pcs(ip)%kr(k); call piece_parent(nq, b, ir, cp, npq)
         r0 = zoff(ir) + tw%lev(n - 1)%c(cp)%b(npq)%goff(pcs(ip)%kq(k))
@@ -961,6 +1021,7 @@ contains
       deallocate (tx, tz)
     end do
     deallocate (z)
+    ! ---- px_r = B_parent(r)^T Z_r; with a table in chunks the first one sets px, the others add to it
     do ir = 1, b%ngrp
       call piece_parent(nq, b, ir, cp, npq)
       associate (pb => tw%lev(n - 1)%c(cp)%b(npq))
@@ -1004,6 +1065,7 @@ contains
     type(rotset), intent(in), optional :: rs     !< rotation of the compact pieces (make_pieces with compact)
     integer :: mc, dd, ir, cp, npq, nzr, chunk, j0, j1, nt
     dd = size(x, 1); mc = size(x, 2)
+    ! rows of all parent blocks: the length of the work arrays of apply_p for one column of x
     nzr = 0
     do ir = 1, b%ngrp
       call piece_parent(nq, b, ir, cp, npq)
@@ -1053,6 +1115,7 @@ contains
     allocate (g(m, m), w(m))
     call tmm(y, y, g); g = 0.5_dp * (g + transpose(g))
     call symeig(g, w)
+    ! smaller eigenvalues belong to linearly dependent columns; the kept ones are the last (ascending order)
     nkeep = count(w > 1.0e-10_dp * max(w(m), 1.0e-300_dp))
     allocate (v(m, nkeep), s(size(y, 1), nkeep))
     do i = 1, nkeep
@@ -1103,12 +1166,13 @@ contains
       return
     end if
     call system_clock(t0, rate)
+    ! pieces with R formed, as the trace below needs it
     call make_pieces(tw, n, twoJ, twoT, nq, b, rs, pcs, npc)
     call system_clock(t1)
     tapp = 0.0_dp; tort = 0.0_dp
     dev = 0.0_dp
     if (trim(tower_method) == 'eig' .or. dd <= 400) then
-      ! ---- full matrix of the antisymmetriser and its eigenvectors
+      ! ---- full matrix of the antisymmetriser and its eigenvectors (blocks of up to 400 rows always)
       allocate (pm(dd, dd), x(dd, dd))
       do i = 1, dd
         x(:, i) = 0.0_dp; x(i, i) = 1.0_dp
@@ -1117,6 +1181,7 @@ contains
       deallocate (x)
       pm = 0.5_dp * (pm + transpose(pm))
       allocate (ev(dd))
+      ! eigenvalues 0 and 1 up to rounding, ascending: the last d4 vectors are the antisymmetric states
       call symeig(pm, ev)
       dev = maxval(abs(ev * (ev - 1.0_dp)))
       d4 = count(ev > 0.5_dp)
@@ -1124,6 +1189,8 @@ contains
       b%B = pm(:, dd - d4 + 1:dd)
     else
       ! ---- number of antisymmetric states = Tr A = (D - (n-1) Tr P)/n
+      ! Tr P = sum R(k', k) T(k, gamma, i) T(k', gamma, i) over the pieces: k and k' must have the same row group r, as i
+      ! is a state of the parent in this group
       trp = 0.0_dp
       do ip = 1, npc
         do k = 1, pcs(ip)%nk
@@ -1146,6 +1213,8 @@ contains
         !      one array of the size of the block: the block is never held twice.
         m = d4
         allocate (x(dd, m))
+        ! generator x -> 48271 x mod (2^31 - 1), seeded with the labels of the block: the random vectors do not depend on
+        ! the order in which the threads take the blocks
         seed = 1 + mod(int(n, int64) * 1000003_int64 + int(twoJ, int64) * 10007_int64 + int(twoT, int64) * 101_int64 &
           + int(nq, int64) * 7_int64, 2147483646_int64)
         do j = 1, m
@@ -1174,9 +1243,11 @@ contains
           call orthonormalise(x, s1, nk1)
           call move_alloc(s1, x)
         end if
+        ! second projection: the first orthonormalisation has amplified the rounding outside the antisymmetric states
         call system_clock(ta)
         call apply_a_ip(tw, n, nq, b, pcs, npc, x)
         call system_clock(tb); tapp = tapp + real(tb - ta, dp) / rate
+        ! the rank must be the number of states from the trace
         dev = max(dev, real(abs(nk1 - d4), dp))
         call system_clock(ta)
         call orth_chol(x, ok); nk2 = nk1
@@ -1204,6 +1275,7 @@ contains
         allocate (b%B(dd, 0))
       end if
     end if
+    ! the smaller blocks are built in parallel (build_level)
     !$omp critical (tower_dev_update)
     tower_dev = max(tower_dev, dev)
     !$omp end critical (tower_dev_update)
@@ -1212,6 +1284,7 @@ contains
       '   block L', n, ' J', twoJ, ' T', twoT, &
       ' N', nq, ': rows', dd, ', states', b%ncol, ', pieces', npc, ', R', real(t1 - t0, dp) / rate, ' s, states', &
       real(t2 - t1, dp) / rate, ' s (A x', tapp, ', orth.', tort, '), dev', dev
+    ! written under a name of its own and then renamed: no other run sees an incomplete file
     write (tmpn, '(a,a,i0,a,i0)') trim(fn), '.tmp', process_id(), '_', omp_get_thread_num()
     open (newunit=u, file=tmpn, access='stream', form='unformatted', status='replace', action='write')
     write (u) int([dd, b%ncol, b%ngrp], int32); write (u) b%B
@@ -1301,6 +1374,7 @@ contains
     integer(int32) :: hd(3)
     integer :: u
     open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
+    ! rows, states, row groups
     read (u) hd
     if (hd(1) /= b%nrow .or. hd(3) /= b%ngrp) error stop 'jtower: cached block does not fit (delete the tower folder)'
     b%ncol = hd(2)
@@ -1325,10 +1399,12 @@ contains
     integer :: mx, e, l, tj, tm, c, ee, z, ep, m1, m2, lim1, lim2, ec, lc, mc, twoT, twoJ, lo, hi
     integer(int64) :: d
     nm = -1
+    ! largest 2M of k nucleons: 2j <= 2 ntot + 1 for each
     mx = k * (2 * ntot + 1)
     allocate (g(0:k, 0:ntot, -mx:mx), fi(0:ntot, -mx:mx, 0:k), ft(0:ntot, -mx:mx)); g = 0; fi = 0
     g(0, 0, 0) = 1
-    ! one kind of nucleon: g(c, E, 2M) = number of determinants of c nucleons
+    ! one kind of nucleon: g(c, E, 2M) = number of determinants of c nucleons.  The orbitals (e, l, j, m) are added one
+    ! after the other; c runs downwards, so that no orbital is occupied twice
     do e = 0, ntot
       do l = mod(e, 2), e, 2
         do tj = 2 * l - 1, 2 * l + 1, 2
@@ -1345,7 +1421,7 @@ contains
       end do
     end do
     do z = 0, k
-      ! protons and neutrons, then the intrinsic part
+      ! z protons and k - z neutrons; then the intrinsic part
       lim1 = z * (2 * ntot + 1); lim2 = (k - z) * (2 * ntot + 1)
       do ee = 0, ntot
         do ep = 0, ee
@@ -1356,6 +1432,7 @@ contains
             end do
           end do
         end do
+        ! the states with c.m. quanta ec > 0 taken off; fi at the lower quanta ee - ec is intrinsic already
         do ec = 1, ee
           do lc = mod(ec, 2), ec, 2
             do mc = -lc, lc
@@ -1367,10 +1444,12 @@ contains
       end do
     end do
     do twoT = mod(k, 2), min(tmax, k), 2
+      ! number of states of isospin T: those with T_z = T less those with T_z = T + 1
       z = (k + twoT) / 2
       ft = fi(:, :, z)
       if (z < k) ft = ft - fi(:, :, z + 1)
       do twoJ = mod(k, 2), min(mx, ubound(nm, 1)), 2
+        ! d: number of states of angular momentum J; ee runs downwards, so that the lowest N is the last one set
         do ee = ntot, 0, -1
           d = ft(ee, twoJ)
           if (twoJ + 2 <= mx) d = d - ft(ee, twoJ + 2)
@@ -1389,7 +1468,8 @@ contains
   !> clusters of Phi_(n+1)) with level ma - na - 1, where it has a table.  A table block of level m is needed only as a
   !> parent of the needed blocks of level m + 1: N_p <= cap(child) - smallest 2 n_x + l_x of the nucleon that couples
   !> it to the child.  The product level (prodtop) asks nothing: its rows are the parents that exist.  N_min from
-  !> chan_nmin.  Levels below 4 are not limited (cap = ntot).
+  !> chan_nmin.  Levels below 4 are not limited (cap = ntot).  ltop: highest level of the tower; prodtop: it is a
+  !> product level.
   subroutine tower_caps(ma, na, twoJ, par, twoT, ntot, ltop, prodtop, cap)
     integer, intent(in) :: ma, na, twoJ, par, twoT, ntot, ltop
     logical, intent(in) :: prodtop
@@ -1400,12 +1480,15 @@ contains
     ltab = ltop; if (prodtop) ltab = ltop - 1
     allocate (cap(0:jm, 0:1, 0:ltop, 0:ltop), nm(0:jm, 0:1, 0:ltop, 0:ltop))
     cap = -1; nm = -1
+    ! no nucleon (level 0): one state without quanta
     nm(0, 0, 0, 0) = 0
     do lv = 1, ltab
       call chan_nmin(lv, ntot, min(lv, twoT + ma - lv), nm(:, :, :, lv))
     end do
+    ! the two clusters of Phi_n, and those of Phi_(n+1) where level n + 1 has a table
     call need(na, ma - na); call need(ma - na, na)
     if (.not. prodtop .and. ma > na) call need(na + 1, ma - na - 1)
+    ! parents of the needed blocks, level by level downwards
     do lv = ltab, 5, -1
       do tc = 0, ltop
         do pc = 0, 1
@@ -1437,6 +1520,7 @@ contains
         do p1 = 0, 1
           do j1 = 0, jm
             if (nm(j1, p1, t1, l) < 0) cycle
+            ! best: fewest quanta of a partner channel and the relative motion together
             best = huge(best)
             do t2 = 0, ltop
               if (.not. tri(t1, t2, twoT)) cycle
@@ -1459,6 +1543,7 @@ contains
       integer, intent(in) :: j1, p1, j2, p2
       integer :: g
       do lr = mod(par + p1 + p2, 2), ntot, 2
+        ! g = 2G: (l_r J_1) G, (J_2 G) J
         do g = abs(j2 - twoJ), j2 + twoJ, 2
           if (tri(2 * lr, j1, g)) return
         end do
@@ -1499,6 +1584,7 @@ contains
     logical :: sgl
     if (n < 4) return
     sgl = .false.; if (present(single)) sgl = single
+    ! list of the blocks with rows whose matrix is not in memory; first an upper limit of their number
     nb = 0
     do ic = 1, tw%lev(n)%nch
       nb = nb + tw%lev(n)%c(ic)%nmax + 1

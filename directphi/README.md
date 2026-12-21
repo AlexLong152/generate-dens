@@ -540,13 +540,14 @@ E, ⟨T⟩ and the form factors of ρ₂ and ρ₁ equal to 1e-10.
 
 Tried, no gain: BLAS for the small products inside a unit of the step (six times slower without a size threshold,
 equal with one), allocator settings, pinning of the threads.
+
 ## Any split n | A − n: the solver for general nuclei (19 Dec 2026)
 
 `phi3_solve` now solves for Φ_n with any number n = `nact` of active nucleons, 3 ≤ n ≤ A, and has no upper limit
 for A; ⁶Li as 3 | 3 is the default and one case of it. What was tied to n = 3 and A ≤ 7, and what replaced it:
 
 - **Hamiltonian.** H = C(A, n) P (h_n ⊗ 1) P. h_n follows from h₃ through the tables,
-  h_(m+1) = (m + 1)/(A − m) · Bᵀ (h_m ⊗ 1) B (`op_lift` of `src/h3mod.f90`), so that the sum of h_n over the clusters
+  h_(m+1) = (m + 1)/(A − m) · Bᵀ (h_m ⊗ 1) B (`op_lift_tri` of `src/h3mod.f90`), so that the sum of h_n over the clusters
   of n nucleons is the sum of h₃ over the triples. The cut N_a + N_s + 2n_r + l_r ≤ N_cut is the same for every n.
 - **Projector.** Q_k = 1 − k(A − k + 1)/((n + 1)(A − n)), k = 0 … min(n, A − n), as before with n in place of 3.
   For A = 2n the exchange W of the two clusters (`swap_apply`) is (−1)^(n+k) on k, so

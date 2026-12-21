@@ -4,14 +4,14 @@
 !>        4, 6, 8: Lagrange polynomial through that many neighbouring points (interp_default = 6).
 !> The mode is an argument of every routine: the module holds no state.
 !> Beyond the last mesh point the function is taken to be zero (i0 = 0); below the first point the polynomial of
-!> the first interval is continued.
+!> the first interval is continued.  The mesh must have at least as many points as the stencil.
 module interp
   use kinds, only: dp
   implicit none
   private
   public :: stencil_size, stencil, deriv_stencil, nsmax, interp_default
-  integer, parameter :: nsmax = 8
-  integer, parameter :: interp_default = 6
+  integer, parameter :: nsmax = 8           !< points of the largest stencil
+  integer, parameter :: interp_default = 6  !< mode used if the input does not set another one
 contains
 
   !> Number of mesh points of the interpolation stencil: 6 or 8 for the modes 6 and 8, otherwise 4.
@@ -63,6 +63,7 @@ contains
     if (mode == 1) then
       i0 = min(max(i - 1, 1), n - 3)
       h = x(i + 1) - x(i); t = (xv - x(i)) / h
+      ! Hermite polynomials: f1, f2 multiply the values at x(i), x(i+1), f3, f4 the derivatives there
       f1 = (1.0_dp - t)**2 * (1.0_dp + 2.0_dp * t); f2 = t * t * (3.0_dp - 2.0_dp * t)
       f3 = t * (1.0_dp - t)**2 * h; f4 = t * t * (t - 1.0_dp) * h
       w(i - i0 + 1) = w(i - i0 + 1) + f1
@@ -80,6 +81,7 @@ contains
         w(kb + k - i0) = w(kb + k - i0) + f4 * d(k)
       end do
     else
+      ! ns points around the interval (i, i+1), shifted at the ends of the mesh
       i0 = min(max(i - ns / 2 + 1, 1), n - ns + 1)
       do k = 1, ns
         prod = 1.0_dp
@@ -101,6 +103,7 @@ contains
     integer :: k, m, mm, ii
     real(dp) :: s, prod
     i0 = min(max(i - nd / 2, 1), n - nd + 1)
+    ! ii: position of x(i) in the stencil; d(k) is the derivative of the k-th Lagrange polynomial at x(i)
     ii = i - i0 + 1
     do k = 1, nd
       if (k == ii) then

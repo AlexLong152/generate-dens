@@ -6,6 +6,7 @@ module fastla
   private
   public :: mm, mmt, tmm, symeig, la_threads
   public :: scipy_dgemm_64, scipy_dsyrk_64, scipy_dpotrf_64, scipy_dtrsm_64, scipy_dsyevd_64
+  !> BLAS and LAPACK routines with their usual arguments, and the thread setting of OpenBLAS; all integers are 64-bit
   interface
     subroutine scipy_dgemm_64(ta, tb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc)
       import :: dp, i8
@@ -89,7 +90,7 @@ contains
                         int(size(a, 1), i8), b, int(size(b, 1), i8), 0.0_dp, c, int(size(c, 1), i8))
   end subroutine tmm
 
-  !> Eigenvalues (ascending) and eigenvectors (columns of a on return) of the symmetric matrix a.
+  !> Eigenvalues (ascending) and eigenvectors (columns of a on return) of the symmetric matrix a; stops if dsyevd fails.
   subroutine symeig(a, w)
     real(dp), intent(inout) :: a(:, :)
     real(dp), intent(out) :: w(:)
@@ -99,6 +100,7 @@ contains
     integer(i8), allocatable :: iwork(:)
     n = size(a, 1)
     if (n == 0) return
+    ! first call with lwork = liwork = -1: only the sizes of the work arrays are returned
     call scipy_dsyevd_64('V', 'U', n, a, n, w, q, -1_i8, iq, -1_i8, info)
     lwork = int(q(1), i8) + 1; liwork = iq(1) + 1
     allocate (work(lwork), iwork(liwork))

@@ -24,20 +24,21 @@ module faddeev
   private
   public :: papply, fad_channels, fad_init, fad_perm, fad_tnf_channels, tmatrix, vnn_apply, tnf_wave, kernel, dotw, &
             arnoldi, np, nq, twoMT, p, wp, q, wq, wpq, g0, fset, tset, pff, use_tnf, tnf_same, nkernel
-  integer, protected :: np = 0, nq = 0, twoMT = -1
-  real(dp), allocatable, protected :: p(:), wp(:), q(:), wq(:), wpq(:, :), g0(:, :)
-  type(chset_t), protected :: fset, tset      ! Faddeev channels; channels of (1 + P) psi handed to the 3N force
-  type(perm_t), protected :: pff              ! P between the Faddeev channels
-  type(perm_t) :: pft                         ! P from the Faddeev channels to the channels of the 3N force
-  logical, protected :: use_tnf = .false., tnf_same = .true.
-  integer, allocatable :: f2t(:)
+  integer, protected :: np = 0, nq = 0, twoMT = -1   !< points of the p and q meshes; 2 M_T
+  real(dp), allocatable, protected :: p(:), wp(:), q(:), wq(:), wpq(:, :), g0(:, :)   !< fm^-1; wpq = w_p p^2 w_q q^2; g0: 1/MeV
+  type(chset_t), protected :: fset, tset      !< Faddeev channels; channels of (1 + P) psi handed to the 3N force
+  type(perm_t), protected :: pff              !< P between the Faddeev channels
+  type(perm_t) :: pft                         !< P from the Faddeev channels to the channels of the 3N force
+  logical, protected :: use_tnf = .false., tnf_same = .true.   !< three-nucleon force switched on; tset is fset
+  integer, allocatable :: f2t(:)   !< (fset%nch): channel of tset for a channel of fset, if not tnf_same
+  !> t-matrix of a pair block, multiplied with the weight w p'^2 of the second momentum (MeV).
   type tblk_t
-    real(dp), allocatable :: t(:, :, :, :)    ! (n, n, nq, imt)
+    real(dp), allocatable :: t(:, :, :, :)    !< (n, n, nq, imt), n = nc*np; imt = 1: np, 2: pp or nn
   end type tblk_t
-  type(tblk_t), allocatable :: tm(:)
-  real(dp) :: cmt(2, 2, 0:1) = 0.0_dp         ! cmt(iT, imt, t)
-  integer, protected :: nkernel = 0           ! number of kernel applications so far
-  logical :: smooth = .true.                  ! interpolate (E - H0) psi instead of psi in the permutation operator
+  type(tblk_t), allocatable :: tm(:)   !< (nblk), allocated for the blocks with j <= largest j of fset
+  real(dp) :: cmt(2, 2, 0:1) = 0.0_dp         !< cmt(iT, imt, t) = <t mt 1/2 M_T - mt|T M_T>, T = iT - 1/2
+  integer, protected :: nkernel = 0           !< number of kernel applications so far
+  logical :: smooth = .true.                  !< interpolate (E - H0) psi instead of psi in the permutation operator
 
 contains
 
@@ -131,7 +132,8 @@ contains
     end if
   end subroutine fad_tnf_channels
 
-  !> Free propagator and two-body t-matrices for the three-body energy e.
+  !> Free propagator g0 and two-body t-matrices tm for the three-body energy e (MeV).  The poles of the t-matrix are not
+  !> treated: e must be negative and below the energies of the two-body bound states.
   subroutine tmatrix(e)
     real(dp), intent(in) :: e
     integer :: ib, iq, imt, n, k, info, ip
@@ -150,6 +152,8 @@ contains
       do imt = 1, 1 + bt(ib)
         do iq = 1, nq
           eq = e - 0.75_dp * hb2m * q(iq)**2
+          ! Lippmann-Schwinger equation (1 - V G0) t = V for all columns: a = 1 - V G0 with the weight w p'^2; b contains V and,
+          ! after dgesv, t.  The point Coulomb force belongs to the pp pair only
           do k = 1, n
             ip = mod(k - 1, np) + 1
             gk = wp(ip) * p(ip)**2 / (eq - hb2m * p(ip)**2)
@@ -172,7 +176,8 @@ contains
     end do
   end subroutine tmatrix
 
-  !> out = G0 t chi
+  !> out = G0 t chi, separately for every q and every group of channels (pair block, lam, I):
+  !>   (t chi)_T' = sum_mt <t mt 1/2 m3|T' M_T> t^(mt) sum_T <t mt 1/2 m3|T M_T> chi_T
   subroutine apply_g0t(chi, out)
     real(dp), intent(in) :: chi(np, nq, fset%nch)
     real(dp), intent(out) :: out(np, nq, fset%nch)
@@ -184,6 +189,7 @@ contains
       do g = 1, fset%ngrp
         ib = fset%gblk(g); nc = bnc(ib); t = bt(ib); n = nc * np
         do imt = 1, 1 + t
+          ! u: part of chi with the pair in the charge state imt, both partial waves of a coupled block
           u = 0.0_dp
           do ic = 1, nc
             do iT = 1, 2
@@ -208,7 +214,7 @@ contains
 
   !> out = V_12 psi for a function on the solver meshes in the channels of set.
   !> mode = 1: strong potential, mode = 2: Coulomb potential of the pp pair,
-  !> mode = 3: strong 1S0 potential of the pp (nn) pair only.
+  !> mode = 3: strong 1S0 potential of the pp (nn) pair only.  The isospin sums are those of apply_g0t.
   subroutine vnn_apply(set, psi, out, mode)
     type(chset_t), intent(in) :: set
     real(dp), intent(in) :: psi(np, nq, set%nch)
@@ -224,12 +230,14 @@ contains
         ib = set%gblk(g); nc = bnc(ib); t = bt(ib); n = nc * np
         if (mode == 3 .and. (bj(ib) /= 0 .or. bs(ib) /= 0)) cycle
         do imt = 1, 1 + t
+          ! modes 2 and 3 concern the pp or nn pair only
           if (mode >= 2 .and. imt == 1) cycle
           u = 0.0_dp
           do ic = 1, nc
             do iT = 1, 2
               k = set%gch(ic, iT, g)
               if (k == 0) cycle
+              ! here the weight w p'^2 is not contained in the matrix
               u((ic - 1) * np + 1:ic * np) = u((ic - 1) * np + 1:ic * np) + cmt(iT, imt, t) * wp * p**2 * psi(:, iq, k)
             end do
           end do
@@ -290,7 +298,7 @@ contains
     nkernel = nkernel + 1
   end subroutine kernel
 
-  !> Scalar product of two amplitudes with the weights of the momentum meshes.
+  !> Scalar product of two amplitudes in the channels fset with the weights wpq of the momentum meshes.
   real(dp) function dotw(a, b) result(s)
     real(dp), intent(in) :: a(np, nq, fset%nch), b(np, nq, fset%nch)
     integer :: k
@@ -300,8 +308,10 @@ contains
     end do
   end function dotw
 
-  !> Largest positive eigenvalue eta of the kernel and its eigenvector by Arnoldi iteration.
-  !> psi: start vector on input, eigenvector on output.
+  !> Largest real eigenvalue eta of the kernel and its eigenvector by Arnoldi iteration.
+  !> psi: start vector on input, eigenvector (norm 1 with dotw) on output.  niter: steps done, one kernel application
+  !> each; resid = |K psi - eta psi|.  The iteration ends when eta changes by less than tol and resid < 100 tol, or after
+  !> kmax steps without an error message: resid shows the accuracy that was reached.
   subroutine arnoldi(psi, eta, kmax, tol, niter, resid)
     real(dp), intent(inout) :: psi(np, nq, fset%nch)
     real(dp), intent(out) :: eta, resid
@@ -313,12 +323,14 @@ contains
     integer :: k, i, info, ibest, pass
     allocate (v(np, nq, fset%nch, kmax + 1), w(np, nq, fset%nch), h(kmax + 1, kmax), hc(kmax, kmax), &
               wr(kmax), wi(kmax), vr(kmax, kmax), work(8 * kmax))
+    ! v: orthonormal basis of the Krylov space, h: kernel in this basis (upper Hessenberg matrix)
     h = 0.0_dp
     nrm = sqrt(dotw(psi, psi))
     v(:, :, :, 1) = psi / nrm
     eta_old = 0.0_dp; eta = 0.0_dp; resid = 1.0_dp; niter = 0
     do k = 1, kmax
       call kernel(v(:, :, :, k), w)
+      ! Gram-Schmidt orthogonalisation, repeated once against rounding errors
       do pass = 1, 2
         do i = 1, k
           hij = dotw(v(:, :, :, i), w)
@@ -331,6 +343,7 @@ contains
       hc(1:k, 1:k) = h(1:k, 1:k)
       call dgeev('N', 'V', k, hc, kmax, wr, wi, vl, 1, vr, kmax, work, size(work), info)
       if (info /= 0) error stop 'arnoldi: dgeev failed'
+      ! largest eigenvalue among the real ones; the kernel is not symmetric
       ibest = 0
       do i = 1, k
         if (abs(wi(i)) > 1.0e-10_dp * max(1.0_dp, abs(wr(i)))) cycle
@@ -343,10 +356,12 @@ contains
       niter = k
       if (ibest == 0) cycle
       eta = wr(ibest)
+      ! residual norm from the last row of h, without another application of the kernel
       resid = abs(h(k + 1, k) * vr(k, ibest)) / sqrt(sum(vr(1:k, ibest)**2))
       if (k >= 3 .and. abs(eta - eta_old) < tol .and. resid < 100.0_dp * tol) exit
       eta_old = eta
     end do
+    ! eigenvector in the momentum representation
     k = niter
     psi = 0.0_dp
     do i = 1, k
