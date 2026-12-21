@@ -772,109 +772,15 @@ be the one of the SRG files"): with blocks made anew, the blocks with N ≥ 14 c
 
 ## Three-nucleon SRG at another oscillator energy (20 Dec 2026)
 
-The three-nucleon SRG runs in an oscillator space whose cuts were chosen for its dimension (about 3000 per channel),
-and that space is too small at low ħω: ⁴He (N = 16) has −28.106 MeV at 24 MeV but −27.321 at 18 MeV, and the NN
-part alone does not depend on ħω. The evolved three-nucleon part is short-ranged, so it is evolved once at a high
-source energy ω_s and carried to the working energy ω_t. Both Jacobi momenta scale with b, so the bases of the two
-energies are related by a dilation, ρ = β_s/β_t = √(ω_t/ω_s):
+The three-nucleon SRG runs in an oscillator space whose cuts were chosen for its dimension (about 3000 per
+channel), and that space is too small at low ħω. The evolved three-nucleon part is short-ranged, so it is evolved
+once at a high source energy and carried to the working energy with the overlap of the two oscillator bases:
+`a3_freqconv` (modules `dilation` and `srg3file`), `run_freqconv.sh` and the cut sets `SRG_CUTS` of
+`run_srg_om.sh`. We call this the frequency-converted SRG (FC-SRG); `../generateDens.py` uses FC-SRG 32→16 for ⁶Li
+by default.
 
-    ./run_srg_om.sh 24 16 '' output/om24full full     # source set, H(λ) and U stored for the whole space (2.5 GB at 24 MeV)
-    ./run_freqconv.sh output/om24full 18 output/om18c 16   # converted set (about 30 s): srg1/srg3 of phi3_solve, SRGDIR of run_rho2.sh
-
-- `a3_freqconv` (module `dilation`): overlap O(a_s, a_t) = B_sᵀ X B_t of the antisymmetric states, X the product of
-  the radial overlaps ρ^(3/2) ∫ x² R_{n_t l}(x) R_{n_s l}(ρx) dx of the two Jacobi momenta (generalised Gauss–Laguerre,
-  exact). Carried over is the three-nucleon part, V₃,s = H_s(λ) − T_s − 3 V_NN,s(λ) on the source states with N ≤ 20,
-  as H_t(λ) = T_t + 3 V_NN,t(λ) + Oᵀ V₃,s O on the target states with N ≤ 20 (the whole H would need N_s ≤ 32, since
-  T is not short-ranged), and the transformation, U_t = Oᵀ U_s: rows the target states, columns the bare source states.
-- The converted file is of version 2 (`src/srg3file.f90`): its header also gives the ω of the bare space and
-  `ukind` (1: U follows). Files of `a3_srg_t` (version 1) mean a bare space at their own ω. `h3_build` reads
-  both; a reader of version 1 stops at a file of version 2 (its first word is −2). A source stored only up to N = 20
-  gives a file without U (`ukind = 0`), good for energies and the pair-level density; `rho3_export` stops on it, and
-  on a file of version 1 whose U is exactly 1 (a conversion of the Hamiltonian alone written by an earlier script).
-- `rho3_export` writes the states in the basis of the bare energy when the files are converted (version 2 of the
-  states file, `INTERFACE.md`): the channels with a file through U_t, those without (J_a ≥ 11/2) by the dilation of
-  their jj states up to N ≤ NXS (9th argument, `NXS` of `run_rho2.sh`; default the largest cut of the files). All
-  channels are then in one basis, also the elements of ρ₃(q) between a channel with a file and one without.
-  `rho2_from3` takes the matrix elements of the third nucleon and writes the pair density in that basis, while the
-  moments of ρ₃(q) keep the scale of the density; `rho2_table` converts each pair density with its own b, so the U₂
-  term (at ω_t) and the U₃ term (at ω_s) are combined on the momentum mesh.
-- The truncation is the expansion of the target states in the source space (N ≤ cut of the channel at ω_s).
-  `a3_freqconv` prints the part outside, max (1 − Σ_s O²) for target N_t ≤ 12, 14, 16, 20, and max |U_t U_tᵀ − 1|;
-  `rho3_export` prints the weight of the natural states outside the space written and their orthonormality.
-- `run_rho2.sh` makes the natural states again when `SRGDIR` differs from the folder of the last export
-  (`PREFIX_nat_states.srgdir`) or a file of it is newer.
-
-Checks, ⁶Li at 60 MeV and 40°, source 24 MeV with the stock cuts, whole space:
-
-| check | result |
-|---|---|
-| 24 ← 24: E at N_max 8 / 10 | −28.2550 / −28.8506 MeV, as with the stock files |
-| 24 ← 24, back3N against the filed files, N_max 8 / 10 (‖d‖/‖ρ‖) | 3.7e-5 / 3.4e-5 (repeat runs differ by 3e-5) |
-| 24 ← 24 against the stock files, same Φ₃ | 2.5e-10; max \|U_t U_tᵀ − 1\| ≤ 7.4e-11 |
-| dilation of the channels without file forced at ρ = 1 (NXS = 36) | identical file |
-| triton J = 1/2⁺, lowest eigenvalue on N ≤ 20: 24 ← 24 / 18 ← 24 | −8.41904 / −8.42675 MeV (direct at 18 MeV −8.2806) |
-| 18 ← 24, max \|U_t U_tᵀ − 1\| on target N ≤ 12 / 14 / 16 / 20, worst channel | 4.3e-6 / 2.2e-4 / 3.9e-3 / 0.20 (J = 7/2⁺, cut 24) |
-| 18 ← 24, N_max 8 and 10: orthonormality of the natural states written; weight outside | 5e-10 and 4e-8; below 1e-10 |
-| 18 ← 24, NXS = 28 / 32 against 36 (N_max 8) | 7e-11 / 3e-11 |
-| source files with U = 1: back3N against 4 evolved − 3 pair level (U₃ term = evolved density), 24 ← 24 / 18 ← 24 | 1.4e-7 / 1.3e-6 (N_max 8, all natural states) |
-
-18 ← 24 with the stock cuts, N_max 8 / 10: E = −28.8973 / −29.3378 MeV; n(p) of the files of 40° at p = 0.006, 0.85,
-2.1 fm⁻¹ and the trace Σ w p² n over the stored channels:
-
-| file | N_max | n(0.006) | n(0.85) | n(2.1) | trace |
-|---|---|---|---|---|---|
-| pair level | 8 | 16.665 | 0.9276 | 0.00120 | 0.9723 |
-| back3N | 8 | 15.106 | 0.9494 | 0.00192 | 0.9533 |
-| downloaded, 18 MeV | 8 | 16.405 | 0.9357 | 0.00122 | 0.9712 |
-| pair level | 10 | 17.572 | 0.8898 | 0.00130 | 0.9691 |
-| back3N | 10 | 15.916 | 0.9141 | 0.00201 | 0.9490 |
-| downloaded, 18 MeV | 10 | 17.335 | 0.8940 | 0.00131 | 0.9672 |
-
-The three-nucleon level lies 9.4 % below the pair level at p = 0 and its trace 0.019 lower, as in the direct
-calculations at 24 MeV (10 %, 0.02). The pair level is 1.6 % (whole file) from the downloaded file; the 24 MeV source
-with the stock cuts is not the best one (32 MeV gains about 1.2 MeV in ⁶Li).
-
-Source at 32 MeV with larger cuts (N ≤ 44, 37, 35, 34, 30, 33, 25, 24, 24, 23 for J = 1/2⁺, 1/2⁻, 3/2⁻, 3/2⁺, 5/2⁺,
-5/2⁻, 7/2⁻, 7/2⁺, 9/2⁺, 9/2⁻), files of 40°; A = A(1,1,++) of the two-nucleon Compton amplitude in 1e-4 MeV⁻¹, the
-last column the weight of the natural states outside the space written (rho3_export):
-
-| ω_t | N_max | E (MeV) | n(0.006) pair / back3N | trace pair / back3N | A pair / back3N | A downloaded | outside |
-|---|---|---|---|---|---|---|---|
-| 18 | 8 | −30.3945 | 16.342 / 14.863 | 0.9718 / 0.9522 | −11.623 / −11.519 | −11.619 | 3e-9 |
-| 18 | 10 | −30.8541 | 17.234 / 15.657 | 0.9682 / 0.9475 | −11.665 / −11.551 | −11.656 | 3e-8 |
-| 18 | 12 | −31.0837 | 17.778 / 16.142 | 0.9653 / 0.9439 | −11.655 / −11.531 | −11.637 | 2e-7 |
-| 16 | 8 | −30.3448 | 17.074 / 15.600 | 0.9707 / 0.9513 | −11.394 / −11.274 | −11.378 | 4e-8 |
-| 16 | 10 | −30.8705 | 17.776 / 16.198 | 0.9670 / 0.9465 | −11.529 / −11.398 | −11.508 | 3e-7 |
-| 16 | 12 | −31.1174 | 18.167 / 16.533 | 0.9641 / 0.9427 | −11.574 / −11.432 | −11.544 | 1.4e-6 |
-| 16 | 14 | −31.2399 | 18.651 / 16.944 | 0.9618 / 0.9400 | −11.582 / −11.430 | | 5.4e-6 |
-
-From 32 MeV the target states reach further out in the source space: at 16 MeV the channels J = 7/2 and 9/2 (cuts
-23–25) lose 2–7 % of the target states with N ≤ 12 and up to 29 % of those with N ≤ 14 (`a3_freqconv`), but the
-natural states of ⁶Li lose at most 5.4e-6 of their weight (N_max 14, where their orthonormality holds to 3.4e-2;
-9.0e-3 at N_max 12). The pair-level files differ from the downloaded ones of the
-same N_max and ħω by 0.3–0.9 % (whole file).
-
-Cut sets of `run_srg_om.sh` (environment variable `SRG_CUTS`; the file names do not carry the cuts, so a set
-other than the stock one goes to a folder of its own, by default `output/om<ħω>-large`):
-
-| `SRG_CUTS` | N cuts, J = 1/2⁺, 1/2⁻, 3/2⁻, 3/2⁺, 5/2⁺, 5/2⁻, 7/2⁻, 7/2⁺, 9/2⁺, 9/2⁻ | whole space stored (`full`) |
-|---|---|---|
-| `stock` (default) | 36, 33, 27, 26, 26, 25, 25, 24, 24, 23 | at 24 MeV: 23 min with 8 threads, 2.5 GB on disk |
-| `large` | 44, 37, 35, 34, 30, 33, 25, 24, 24, 23 | at 32 MeV: 55 min with 16 threads, at most 8.9 GB of memory (5/2⁻, d = 6449), 6.1 GB on disk |
-
-A conversion takes 21 s per target energy with 16 threads (2.3 GB of memory; 1–3 min beside other jobs) and the
-converted set 0.9 GB (16 MeV). With the large set at 32 MeV the
-SRG part no longer depends on ħω: ⁴He (N = 20) has −28.2679, −28.2680, −28.2680, −28.2679 MeV at 16, 18, 20, 24 MeV
-(−28.268 at N = 16 and 18 MeV, against −27.321 directly at 18 MeV with the stock cuts), and the triton on N ≤ 20 moves by
-1.4 keV between the targets 14 and 18 MeV (−8.4579 and −8.4564 MeV). `rho2_from3` needs the quadrature of section "Radial integrals at
-high oscillator quanta" for this set (J = 1/2⁺ up to N = 44). `../generateDens.py` does all of it with
-`--srg-omega 32` (default cuts `large`): source set in `output/om32-large-full` (made once; only a new target
-energy needs it again), converted set in `output/om<ħω>-from32-large`, which is the srg folder of the solver and of
-`run_rho2.sh` and the one whose sha256 the Φ file records; file names get `-srg3=from32-large`.
-
-`../generateDens.py density` writes `nateps = 1.0e-8, lmaxq = 8` into `dens3nat.nml`: natural states of ρ₃ with
-weight above 1e-8, multipoles up to 8. At N_max 14 this step is 7.8 times faster with a ninth of the disk space,
-and the density files change by about 1e-5 (4.2e-6 at 18 MeV, N_max 8); `--all-natural` keeps everything.
+The method, the files of version 2, the density file with a converted set, the cut sets, all checks and the results
+are in [`../docs/fc-srg.md`](../docs/fc-srg.md).
 
 ## What is not done
 

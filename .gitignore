@@ -48,7 +48,7 @@ CLAUDE.md
 # --- amplitudes and densities written by generateDens.py: one folder per nucleus (default ./{nucName}-output)
 /*-output/
 
-# --- LaTeX build files of the notes (doc/, inductiveApproach/)
+# --- LaTeX build files of the notes (docs/direct-phi/, inductiveApproach/)
 *.aux
 *.bbl
 *.bcf
@@ -59,8 +59,8 @@ CLAUDE.md
 *.synctex.gz
 *.toc
 
-# --- doc/: the note on the method; only its LaTeX sources (.tex, .bib) and the PDF are tracked
-/doc/*
-!/doc/*.tex
-!/doc/*.bib
-!/doc/*.pdf
+# --- docs/direct-phi/: the note on the method; only its LaTeX sources (.tex, .bib) and the PDF are tracked
+/docs/direct-phi/*
+!/docs/direct-phi/*.tex
+!/docs/direct-phi/*.bib
+!/docs/direct-phi/*.pdf

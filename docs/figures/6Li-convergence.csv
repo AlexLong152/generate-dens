@@ -1,0 +1,17 @@
+# 6Li, two set-ups of the three-nucleon SRG. setup: standard = SRG evolved at the working hbar omega (24 MeV, stock
+# cuts, --omega 24 --srg-direct); fc = FC-SRG 32->16 (the default). E: ground-state energy. n0: two-nucleon density
+# of the 60 MeV, 40 degree file summed over the diagonal pair channels, / 3, at the lowest pair momentum
+# (p = 0.006 fm^-1). A: two-nucleon Compton amplitude A(1,1,++) at 60 MeV, 40 degrees. Density files: back3N.
+setup,hbar_omega_MeV,N_max,E_MeV,n0_fm3,A_1e-4_per_MeV
+standard,24,6,-27.1563,12.0729,-12.0080
+standard,24,8,-28.2550,13.1209,-11.8886
+standard,24,10,-28.8506,14.0709,-11.7463
+standard,24,12,-29.1988,14.8620,-11.6214
+standard,24,14,-29.4103,15.5057,-11.5217
+standard,24,16,-29.5429,,
+fc,16,6,-29.2318,14.9913,-10.9459
+fc,16,8,-30.3448,15.5997,-11.2735
+fc,16,10,-30.8705,16.1982,-11.3976
+fc,16,12,-31.1174,16.5330,-11.4321
+fc,16,14,-31.2399,16.9445,-11.4295
+fc,16,16,-31.3020,,

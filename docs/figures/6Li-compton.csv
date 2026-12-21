@@ -1,0 +1,28 @@
+# 6Li Compton scattering, differential cross section in nb/sr (centre-of-mass frame; lab frame within 2 %).
+# exp, exp_err: HIgS data at 60 MeV (Phys. Rev. C 86, 044614) and 86 MeV (Phys. Rev. C 90, 027603), statistical and
+#   systematic uncertainties added in quadrature.
+# ours_O4, ours_O2: one-nucleon part at O(e^2 delta^3) plus two-nucleon part at O(e^2 delta^4) / O(e^2 delta^2) with the
+#   two-nucleon densities of this repository (6Li, N_max 14, FC-SRG 32->16, SRG undone at the three-nucleon level).
+# down_O4, down_O2: the same with the downloaded two-nucleon densities (N_totmax 14, hbar omega 18 MeV).
+# one_body: one-nucleon part alone.  The one-nucleon part is from the downloaded densities in every column.
+energy_MeV,theta_deg,exp,exp_err,ours_O4,down_O4,ours_O2,down_O2,one_body
+60,1,,,327.88,332.67,325.10,329.18,139.48
+60,40,196,11.66,251.23,255.29,246.10,249.26,105.24
+60,55,176,10.00,205.17,208.81,198.67,201.29,84.67
+60,75,125,8.06,158.81,162.04,150.90,153.02,63.76
+60,90,135,8.06,143.99,147.14,135.49,137.51,56.65
+60,110,138,9.43,151.30,154.68,142.51,144.79,58.65
+60,125,177,10.82,170.87,174.60,162.07,164.74,66.06
+60,145,178,10.82,202.41,206.66,193.63,196.89,78.25
+60,159,193,10.00,220.41,224.95,211.64,215.22,85.23
+60,180,,,231.73,236.45,222.95,226.74,89.62
+86,1,,,228.95,,229.46,233.68,72.33
+86,40,203,20.59,168.71,,166.95,170.14,52.77
+86,55,147,13.04,134.18,,131.30,133.91,41.62
+86,75,140,13.89,100.86,,97.14,99.23,30.90
+86,90,160,15.26,90.08,,86.24,88.24,27.37
+86,110,146,21.19,92.30,,88.69,90.92,27.80
+86,125,,,101.42,,98.03,100.57,30.34
+86,145,167,19.70,115.70,,112.51,115.50,34.31
+86,159,172,15.00,123.55,,120.41,123.63,36.47
+86,180,,,128.38,,125.25,128.62,37.79
