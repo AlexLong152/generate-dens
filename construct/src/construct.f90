@@ -15,13 +15,14 @@
 !> 10 fm^-1), directions on a Lebedev-Laikov grid (routine of the kernel code; mesh_nleb points).
 !>
 !> Store: directory `store` (if not set: $DENS_SAVED, else ~/.dens-saved; sub-directories phi/ and rho/).  File names
-!> carry Z=, N=, energy=, Theta= (the angle), n= (densities), the label of the wave function, the p3 mesh and a time
-!> stamp.  Each call first looks there (unless lookup = .false.): a result for the same arguments is read, not recomputed.
-!> Nothing is written unless save = .true.
+!> carry Z=, N=, energy=, Theta= (the angle), n= (densities), the label of the wave function with a fingerprint of the
+!> bytes of its file (id=), the p3 mesh, jdens and the route if they are not the default ones, and a time stamp
+!> (make_tag).  Each call first looks there (unless lookup = .false.): the newest file with the name for the same
+!> arguments is read, not recomputed; a changed wave-function file has another name.  The wave-function file is
+!> therefore needed also for a result that is in the store.  Nothing is written unless save = .true.
 !> Energy and angle are rounded to three decimals in the names; a file is used only if the omega and the angle stored in
-!> it agree with the arguments to 1e-9 (fm^-1, rad), otherwise the result is computed.  The names do not carry the content
-!> of the wave-function file, jdens or pauli_forbidden_pairs, and these are not compared either: when one of them has
-!> changed, lookup = .false. (option --fresh) is needed.
+!> it agree with the arguments to 1e-9 (fm^-1, rad), otherwise the result is computed.  With pauli_forbidden_pairs the
+!> store is not read, and save = .true. is an error.
 !>
 !> Conventions (../../SPEC.md): pair (1,2), spectator 3; k along z, k' at the angle in the
 !> xz-plane, q = k - k' = omega (-sin(angle), 0, 1 - cos(angle)); momenta in fm^-1; hbar c = 197.327 MeV fm.
@@ -46,7 +47,7 @@
 !>        (wfset 'fitj10': j12 <= 10) enters the inductive route with all its pair states.
 module construct_mod
   use kinds, only: int64, dp, pi, hbarc
-  use sysutil, only: process_id, rename_file
+  use sysutil, only: part_name, process_id, rename_file
   use quadrature, only: radial_mesh
   use sphere_quad, only: sphere_grid, sphere_lebedev
   use angmom_mantle, only: angmom_init
@@ -57,6 +58,8 @@ module construct_mod
   private
   public :: phi_t, rho_t, constructPhi, constructRho
   public :: construct_settings, construct_configure, cfg
+
+  integer, parameter :: jdens_default = 5            !< the largest j12 of the downloaded densities; not named in the store
 
   !> Settings of constructPhi and constructRho.  They are set as a whole with construct_configure before the first
   !> call; without that call the defaults below hold.
@@ -70,10 +73,11 @@ module construct_mod
     integer :: mesh_nth = 0, mesh_nph = 0            !< both > 0: product grid instead (Gauss-Legendre x equidistant)
     character(len=16) :: route = 'classic'           !< 'classic' or 'inductive' (successor step)
     integer :: succ_nomega = 434                     !< inductive route: Lebedev-Laikov points of the inner integral
-    integer :: jdens = 5                             !< pair partial waves of the densities: j12 <= jdens
+    integer :: jdens = jdens_default                 !< pair partial waves of the densities: j12 <= jdens
     logical :: lookup = .true.                       !< .false.: do not read results from the store, compute
     logical :: verbose = .true.                      !< messages of constructPhi and constructRho
-    logical :: pauli_forbidden_pairs = .false.       !< also the pair states with (-1)^(l+s+t) = +1 (wf_channels)
+    logical :: pauli_forbidden_pairs = .false.       !< also the pair states with (-1)^(l+s+t) = +1 (wf_channels);
+                                                     !< nothing is read from the store or saved
   end type construct_settings
   type(construct_settings), protected :: cfg         !< the settings in force (read-only outside this module)
   real(dp), parameter :: qmax_coarse = 0.70_dp       !< fm^-1
@@ -93,6 +97,7 @@ module construct_mod
     character(len=600) :: file = ''                                !< file of the store (read or written), or ''
     logical :: loaded = .false.                                    !< taken from the store
     character(len=16) :: route = ''                                !< 'classic' or 'inductive'
+    character(len=8) :: wfid = ''                                  !< fingerprint of the wave-function file (file_id)
   end type phi_t
 
   !> Density of a nucleus with its kinematics and labels (constructRho)
@@ -124,11 +129,12 @@ contains
     real(dp) :: zero3(3), t0
     real(dp), allocatable :: acth(:), aphi(:)
     integer :: ios, nfile, ip3, iM, nleb, nth, nph, ish
-    logical :: dosave, ok
+    logical :: dosave, lookup, ok
     type(succ_t) :: sc
 
     dosave = .false.
     if (present(save)) dosave = save
+    call store_use('constructPhi', dosave, lookup)
     call default_folders()
     if (trim(cfg%route) /= 'classic' .and. trim(cfg%route) /= 'inductive') then
       write (*, '(a,a)') ' constructPhi: route is classic or inductive, not ', trim(cfg%route)
@@ -142,11 +148,14 @@ contains
     Phi%nleb = nleb; Phi%nth = nth; Phi%nph = nph
     Phi%nang = merge(nleb, nth * nph, nleb > 0)
     call nucleus_name(Z, N, nuc)
-    tag = make_tag(Z, N, energy, angle, nleb, nth, nph)
+    wffile = wf_file(nuc)
+    Phi%wfid = file_id(wffile)
+    tag = make_tag(Z, N, energy, angle, nleb, nth, nph, Phi%wfid)
 
-    ! ---- a result in the store
+    ! ---- a result in the store; phi_read leaves nothing allocated if it rejects the file, and the sizes that it has set
+    !      are set again below
     fn = ''
-    if (cfg%lookup) call find_newest(trim(cfg%store)//'/phi', 'Phi_'//trim(tag), '.bin', fn)
+    if (lookup) call find_newest(trim(cfg%store)//'/phi', 'Phi_'//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
       call phi_read(fn, Phi, ok)
       if (ok) then
@@ -160,7 +169,6 @@ contains
     ! ---- wave function: all channels of the file (99: no cut), pair channels with j12 <= jdens
     t0 = omp_get_wtime()
     call angmom_init()
-    wffile = trim(cfg%wfdir)//'/sms450_'//trim(nuc)//'_'//trim(cfg%wfset)//'_full.wf'
     call wf_read(wffile, Phi%wf, ios, 99, 99, 99, 99, nfile)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructPhi: cannot open the wave-function file ', trim(wffile)
@@ -228,7 +236,7 @@ contains
     integer :: u, ip3, ios
     call execute_command_line('mkdir -p "'//trim(cfg%store)//'/phi"')
     fn = trim(cfg%store)//'/phi/Phi_'//trim(tag)//'_'//stamp()//'.bin'
-    open (newunit=u, file=trim(fn)//'.part', access='stream', form='unformatted', status='replace', iostat=ios)
+    open (newunit=u, file=part_name(fn), access='stream', form='unformatted', status='replace', iostat=ios)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructPhi: cannot write ', trim(fn)
       return
@@ -243,7 +251,7 @@ contains
       write (u) Phi%phi(:, :, :, :, :, :, ip3)
     end do
     close (u)
-    call rename_file(trim(fn)//'.part', fn)
+    call rename_file(part_name(fn), fn)
     Phi%file = fn
     if (cfg%verbose) write (*, '(a,a)') ' constructPhi: saved ', trim(fn)
   end subroutine phi_write
@@ -306,21 +314,23 @@ contains
     character(len=600) :: fn
     character(len=200) :: tag
     character(len=24) :: stem
+    character(len=8) :: nuc, wfid
     real(dp) :: omega, theta_rad, q(3), wsh, tr2(-1:1, 2, 2), nrm(2), t0
     complex(dp), allocatable :: sphk(:, :)
     real(dp), allocatable :: av(:, :), bv(:, :)
     integer :: nleb, nth, nph, ip3, nrow
-    logical :: dosave, ok
+    logical :: dosave, lookup, ok
 
     dosave = .false.
     if (present(save)) dosave = save
+    call store_use('constructRho', dosave, lookup)
     if (nbody /= 1 .and. nbody /= 2) then
       write (*, '(a)') ' constructRho: nbody = 1 and nbody = 2 only (A = 3)'
       error stop 1
     end if
     call default_folders()
     call kinematics(energy, angle, omega, theta_rad, q)
-    ! the directions of a Phi that is passed are kept, also in the file name
+    ! the directions and the wave function of a Phi that is passed are kept, also in the file name
     if (allocated(Phi%phi)) then
       if (Phi%Z /= Z .or. Phi%N /= N .or. abs(Phi%energy - energy) > 5.0e-4_dp .or. abs(Phi%angle - angle) > 5.0e-4_dp &
           .or. trim(Phi%route) /= trim(cfg%route)) then
@@ -328,15 +338,18 @@ contains
         error stop 1
       end if
       nleb = Phi%nleb; nth = Phi%nth; nph = Phi%nph
+      wfid = Phi%wfid
     else
       call choose_mesh(q, nleb, nth, nph)
+      call nucleus_name(Z, N, nuc)
+      wfid = file_id(wf_file(nuc))
     end if
-    tag = make_tag(Z, N, energy, angle, nleb, nth, nph)
+    tag = make_tag(Z, N, energy, angle, nleb, nth, nph, wfid)
     write (stem, '(a,i0,a)') 'Rho_n=', nbody, '_'
 
     ! ---- a result in the store
     fn = ''
-    if (cfg%lookup) call find_newest(trim(cfg%store)//'/rho', trim(stem)//trim(tag), '.bin', fn)
+    if (lookup) call find_newest(trim(cfg%store)//'/rho', trim(stem)//trim(tag), '.bin', fn)
     if (len_trim(fn) > 0) then
       call rho_read(fn, rho, ok)
       if (ok .and. rho%nbody == nbody .and. abs(rho%omega - omega) < 1.0e-9_dp &
@@ -346,6 +359,8 @@ contains
         return
       end if
       if (cfg%verbose) write (*, '(a,a)') ' constructRho: not usable, recomputing: ', trim(fn)
+      ! rho holds what was read; the shells are added to rho%r1 and rho%r1k below, and rho%r2 must not be allocated
+      rho = rho_t()
     end if
 
     if (.not. allocated(Phi%phi)) call constructPhi(energy, angle, Z, N, Phi)
@@ -396,7 +411,7 @@ contains
     integer :: u, ios
     call execute_command_line('mkdir -p "'//trim(cfg%store)//'/rho"')
     fn = trim(cfg%store)//'/rho/'//trim(stem)//'_'//stamp()//'.bin'
-    open (newunit=u, file=trim(fn)//'.part', access='stream', form='unformatted', status='replace', iostat=ios)
+    open (newunit=u, file=part_name(fn), access='stream', form='unformatted', status='replace', iostat=ios)
     if (ios /= 0) then
       write (*, '(a,a)') ' constructRho: cannot write ', trim(fn)
       return
@@ -411,7 +426,7 @@ contains
       write (u) rho%r2
     end if
     close (u)
-    call rename_file(trim(fn)//'.part', fn)
+    call rename_file(part_name(fn), fn)
     rho%file = fn
     if (cfg%verbose) write (*, '(a,a)') ' constructRho: saved ', trim(fn)
   end subroutine rho_write
@@ -490,14 +505,62 @@ contains
     end if
   end subroutine nucleus_name
 
+  !> Whether the store is read (lookup), for the routine caller.  A result with the pair states forbidden by the Pauli
+  !> principle is neither read from the store nor saved, because the names of the files do not tell it: stops if it is to
+  !> be saved.
+  subroutine store_use(caller, dosave, lookup)
+    character(len=*), intent(in) :: caller
+    logical, intent(in) :: dosave
+    logical, intent(out) :: lookup
+    lookup = cfg%lookup .and. .not. cfg%pauli_forbidden_pairs
+    if (dosave .and. cfg%pauli_forbidden_pairs) then
+      write (*, '(3a)') ' ', caller, ': a result with the forbidden pair states (pauli_forbidden_pairs) is not saved'
+      error stop 1
+    end if
+  end subroutine store_use
+
+  !> Wave-function file of the nucleus nuc ('3He' or '3H'): sms450_<nucleus>_<wfset>_full.wf in the folder wfdir.
+  function wf_file(nuc) result(fn)
+    character(len=*), intent(in) :: nuc
+    character(len=600) :: fn
+    fn = trim(cfg%wfdir)//'/sms450_'//trim(nuc)//'_'//trim(cfg%wfset)//'_full.wf'
+  end function wf_file
+
+  !> Fingerprint of the bytes of the wave-function file fn, 8 hexadecimal digits: the 32-bit hash FNV-1a,
+  !> h = (h xor byte) * 16777619 mod 2^32 for one byte after the other, with 64-bit integers (the product is below 2^57).
+  function file_id(fn) result(id)
+    character(len=*), intent(in) :: fn
+    character(len=8) :: id
+    integer(int64), parameter :: start = 2166136261_int64, prime = 16777619_int64, low32 = 4294967295_int64
+    character(len=1), allocatable :: bytes(:)
+    integer(int64) :: h, i, nbytes
+    integer :: u, ios
+    open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read', iostat=ios)
+    if (ios /= 0) then
+      write (*, '(a,a)') ' construct: cannot open the wave-function file ', trim(fn)
+      error stop 1
+    end if
+    inquire (unit=u, size=nbytes)
+    allocate (bytes(nbytes))
+    read (u) bytes
+    close (u)
+    h = start
+    do i = 1, nbytes
+      h = iand(ieor(h, int(ichar(bytes(i)), int64)) * prime, low32)
+    end do
+    write (id, '(z8.8)') h
+  end function file_id
+
   !> Part of the file names that identifies the arguments, e.g.
-  !> Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_mesh=20+6xLL110   (Theta = scattering angle; LL110 =
-  !> Lebedev-Laikov grid with 110 directions; a product grid appears as 8x16); the inductive route adds
-  !> _gen=inductive-LL434 (grid of the inner integral), the classic route nothing.  Energy (MeV) and angle (degrees) are
-  !> rounded to three decimals.
-  function make_tag(Z, N, energy, angle, nleb, nth, nph) result(tag)
+  !> Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_id=0A1B2C3D_mesh=20+6xLL110   (Theta = scattering angle;
+  !> id = wfid, fingerprint of the wave-function file; LL110 = Lebedev-Laikov grid with 110 directions; a product grid
+  !> appears as 8x16).  _jdens=4 follows if jdens is not jdens_default, and the inductive route adds _gen=inductive-LL434
+  !> (grid of the inner integral), the classic route nothing.  Energy (MeV) and angle (degrees) are rounded to three
+  !> decimals.
+  function make_tag(Z, N, energy, angle, nleb, nth, nph, wfid) result(tag)
     integer, intent(in) :: Z, N, nleb, nth, nph
     real(dp), intent(in) :: energy, angle
+    character(len=*), intent(in) :: wfid
     character(len=200) :: tag
     character(len=24) :: se, sa, sm
     write (se, '(f16.3)') energy; write (sa, '(f16.3)') angle
@@ -506,8 +569,12 @@ contains
     else
       write (sm, '(i0,a,i0)') nth, 'x', nph
     end if
-    write (tag, '(a,i0,a,i0,a,a,a,a,a,a,a,i0,a,i0,a,a)') 'Z=', Z, '_N=', N, '_energy=', trim(adjustl(se)), 'MeV_Theta=', &
-      trim(adjustl(sa)), 'deg_wf=sms450-', trim(cfg%wfset), '_mesh=', np3a, '+', np3b, 'x', trim(sm)
+    write (tag, '(a,i0,a,i0,a,a,a,a,a,a,a,a,a,i0,a,i0,a,a)') 'Z=', Z, '_N=', N, '_energy=', trim(adjustl(se)), 'MeV_Theta=', &
+      trim(adjustl(sa)), 'deg_wf=sms450-', trim(cfg%wfset), '_id=', wfid, '_mesh=', np3a, '+', np3b, 'x', trim(sm)
+    if (cfg%jdens /= jdens_default) then
+      write (sm, '(a,i0)') '_jdens=', cfg%jdens
+      tag = trim(tag)//trim(sm)
+    end if
     if (trim(cfg%route) == 'inductive') then
       write (sm, '(a,i0)') '_gen=inductive-LL', cfg%succ_nomega
       tag = trim(tag)//trim(sm)
@@ -522,9 +589,8 @@ contains
     write (s, '(i4.4,2i2.2,a,3i2.2)') v(1), v(2), v(3), 'T', v(5), v(6), v(7)
   end function stamp
 
-  !> Last file in the order of the names that fits dir/stem_*ext, or '' if there is none.  With only a time stamp behind
-  !> the stem it is the newest one.  The pattern also fits names that go on behind the stem: for the classic route those of
-  !> the inductive route (_gen=inductive-..., make_tag), which come after the time stamps in this order.
+  !> The newest file dir/stem_<yyyymmddThhmmss>ext, or '' if there is none.  Only the time stamp may stand behind the stem:
+  !> names that go on otherwise (_jdens=..., _gen=inductive-..., make_tag) belong to other arguments and do not fit.
   subroutine find_newest(dir, stem, ext, fn)
     character(len=*), intent(in) :: dir, stem, ext
     character(len=*), intent(out) :: fn
@@ -533,7 +599,8 @@ contains
     fn = ''
     call system_clock(clock)
     write (tmp, '(a,i0,a,i0)') '/tmp/gendens_lookup_', process_id(), '_', clock
-    call execute_command_line('ls -1 "'//trim(dir)//'/'//trim(stem)//'_"*"'//trim(ext)//'" 2>/dev/null | tail -1 > '//trim(tmp))
+    call execute_command_line('ls -1 "'//trim(dir)//'/'//trim(stem)//'_"????????T??????"'//trim(ext)// &
+      '" 2>/dev/null | tail -1 > '//trim(tmp))
     open (newunit=u, file=trim(tmp), status='old', action='read', iostat=ios)
     if (ios == 0) then
       read (u, '(a)', iostat=ios) fn

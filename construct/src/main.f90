@@ -9,11 +9,11 @@
 !>   --omega      inductive route: Lebedev-Laikov points for the direction of the relative momentum of the new pair (434)
 !>   --jdens      pair partial waves of the densities: j12 <= J (5)
 !>   --allpairs   also the pair states forbidden by the Pauli principle (for a state that is not antisymmetric, ../srg);
-!>                not for results that are saved or read from the store
+!>                the store is not read, and --save, --save-phi or --save-rho with it is an error
 !>   --n          number of active nucleons of the density; may be given twice; default 1
 !>   --save       write Phi and the densities to the store (--save-phi, --save-rho: only those); default: nothing is written
-!>   --fresh      do not read results from the store.  Needed when the wave-function file, --jdens or --allpairs has
-!>                changed: the names of the stored files do not carry them
+!>   --fresh      do not read results from the store.  The names of the stored files carry the arguments, a fingerprint
+!>                of the wave-function file and --jdens, but not the version of this program
 !>   --wfset      label of the wave-function file (fit);  --store: folder of the store ($DENS_SAVED, else ~/.dens-saved)
 !>   --leb        number of points of the Lebedev-Laikov grid for the direction of p3 (default: chosen from |q|)
 !>   --mesh       product grid NTH x NPH instead (Gauss-Legendre in cos(theta), equidistant in phi)
@@ -67,6 +67,8 @@ program construct_main
     i = i + 1
   end do
   if (energy < 0.0_dp .or. angle < 0.0_dp .or. Z < 0 .or. N < 0) call usage('--energy, --angle, --Z and --N are required')
+  if (s%pauli_forbidden_pairs .and. (save_phi .or. save_rho)) &
+    call usage('--allpairs cannot be combined with --save, --save-phi or --save-rho')
   if (len_trim(outfile) > 0) want(1) = .true.
   if (.not. any(want)) want(1) = .true.
 
@@ -166,7 +168,7 @@ contains
     write (*, '(a)') ' usage: construct --energy MeV --angle deg --Z z --N n [--n 1] [--n 2] [--save] [--save-phi] [--save-rho]'
     write (*, '(a)') '                  [--fresh] [--wfset fit|pub] [--leb NLEB] [--mesh NTH NPH] [--store DIR] &
       &[--out FILE] [--quiet]'
-    write (*, '(a)') '                  [--inductive] [--omega NOMEGA] [--jdens J]'
+    write (*, '(a)') '                  [--inductive] [--omega NOMEGA] [--jdens J] [--allpairs]'
     error stop 1
   end subroutine usage
 

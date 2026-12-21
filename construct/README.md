@@ -32,7 +32,8 @@ keeps the copy `cfg`, which cannot be written from outside. The driver does this
 ```
 
 `--allpairs` adds the pair states forbidden by the Pauli principle to the pair states of the densities; they are
-needed only for a state that is not antisymmetric (`../srg/README.md`) and are not meant for saved results.
+needed only for a state that is not antisymmetric (`../srg/README.md`). The names in the store do not tell them:
+with `--allpairs` the store is not read, and `--save`, `--save-phi` or `--save-rho` with it is an error.
 
 Two ways to generate Φ (setting `route`): `classic` (default; eq. (uncoupled), one array for ρ_1 and ρ_2) and
 `inductive` (`--inductive`; successor step C(Φ_1, Φ_1), section "Inductive generation" below).
@@ -45,6 +46,12 @@ Two ways to generate Φ (setting `route`): `classic` (default; eq. (uncoupled), 
 - `save` (`--save`): logical, default `.false.`. Nothing is written to the store unless it is set.
 - `--out FILE`: densities in the layout read by `../dens/compare.py` and `write_densfiles.py` (this folder); it
   was the layout of the earlier program `he3dens`.
+
+`python write_densfiles.py OURS.bin TEMPLATE1N TEMPLATE2N OUTDIR` writes them in the layout of the downloaded files, with
+a downloaded one- and two-nucleon file as templates (`-` for the second one: one-nucleon file only). It stops if a
+template belongs to another nucleus (the nucleus in its name against 2 M_T of ours), another ω (1e-3 relative) or
+another angle (1e-3 rad). A new file has the name of its template with `denshash` replaced by the sha256 of the new file;
+existing files, also the templates, are not written to.
 
 ## Integration over p⃗_3
 
@@ -82,13 +89,19 @@ The folder given by the setting `store` (`--store`); if none is given, the envir
 `~/.dens-saved`:
 
 ```
-phi/Phi_Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_mesh=20+6xLL110_<time stamp>.bin
-rho/Rho_n=1_Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_mesh=20+6xLL110_<time stamp>.bin
+phi/Phi_Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_id=0A1B2C3D_mesh=20+6xLL110_<time stamp>.bin
+rho/Rho_n=1_Z=1_N=2_energy=60.000MeV_Theta=180.000deg_wf=sms450-fit_id=0A1B2C3D_mesh=20+6xLL110_<time stamp>.bin
 ```
 
-`Theta=` in the names is the scattering angle; `LL110` is the Lebedev–Laikov grid (a product grid appears as `8x16`).
-Each call first looks for a file with the same arguments (the newest is taken) and reads it; `lookup = .false.`
-(`--fresh`) skips this. The name does not record the version of the code or of the wave-function file.
+`Theta=` in the names is the scattering angle; `id=` is a fingerprint of the bytes of the wave-function file (32-bit
+FNV-1a hash); `LL110` is the Lebedev–Laikov grid (a product grid appears as `8x16`). Behind the mesh follow `_jdens=J`
+if `jdens` is not 5 and `_gen=inductive-LL434` for the inductive route.
+
+Each call first looks for a file with the same name up to the time stamp (the newest is taken) and reads it;
+`lookup = .false.` (`--fresh`) skips this. The names have energy and angle with three decimals, the files all digits: a
+file for another energy or angle, or an incomplete one, is not used, and the result is computed. The wave-function file
+is needed also for a result that is in the store. The name does not record the version of the code. Files that were
+stored before the names had `id=` stay on the disk but are no longer found and read.
 
 Sizes (207 α_2 × 56 p12 points, 26 radial p3 points): Φ 58 MB per direction (6.4 GB for 110), ρ_1 6 kB, ρ_2 4.3 GB.
 Times (32 threads): Φ 0.4 s, ρ_1 2 s, ρ_2 85 s (110 directions), 195 s (194); reading all three from the store 5 s.

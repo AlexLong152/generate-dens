@@ -110,6 +110,10 @@ plus two; the number of states comes from `count_states.py`, and the rank found 
 
 N counts all quanta: N_max = N − 4 for eight nucleons.
 
+The first line of a file of `pairdump` holds its ħω and its cut 2n + l ≤ NQ. `nucleus.py` stops if this ħω is not
+`--hw` or if NQ is smaller than `--N`, the largest number of quanta of a pair in the model space. Elements that the
+selection rules forbid are not in the file and are zero.
+
 ## Checks (`run_checks.py`: 36 comparisons, 36 s; `--full`: 40, 150 s; none fails)
 
 | check | result |

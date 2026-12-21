@@ -138,7 +138,7 @@ def main():
     fn = os.path.join(HERE, 'output', 'pair_sms450_srg1.88_om24_nq10.dat')
     if os.path.isfile(fn):
         K24 = op_combine((24.0, K2))
-        h2 = op_combine((0.25, K24), (1.0, pair_operator(b2, load_pair_force(fn))))
+        h2 = op_combine((0.25, K24), (1.0, pair_operator(b2, load_pair_force(fn, 24.0))))
         for ncut, ref in ((0, -24.59975870), (4, -29.38932068), (8, -29.81935630)):
             check('4He, NN force of ../directphi, N <= %d (MeV)' % ncut, he4(h2, ncut)[0], ref, 2e-7, 'reference')
         e, _, it, dimv = solve_direct(b2, 0, 0, 0, 6, h2, 6.0, tol=1e-9)

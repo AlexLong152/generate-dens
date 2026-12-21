@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """File a generated density, a Phi file or a result in the directory trees of the downloaded densities and of the
-stored results, under the naming convention of the downloaded files.  Copies; never overwrites; every file is recorded
-in GENERATED.md at the top of the nucleus directory.
+stored results, under the naming convention of the downloaded files.  Copies (under a temporary name in the target
+directory, renamed when the copy is complete); never overwrites; every file is recorded in GENERATED.md at the top of the
+nucleus directory.  The nucleus directory densities-NUC or results-NUC must exist; --new-nucleus makes a new one.
 
 Density in the layout of the downloaded files (denshash = sha256 of the file):
 
@@ -32,10 +33,14 @@ Result of a reaction code (name kept unless --name: the output name is built fro
 
     With --log (standard output of the run) and --input (its input file) the filed file has the layout of the stored
     results, i.e. of run.twobodyvia2Ndensity: output of the code, log, 'Production date', 'Real Time used', input file.
+    The run time is that of /usr/bin/time, the last line '<label> <seconds> s' of the log (/usr/bin/time -f
+    'LABEL %e s'), and the production date is the start of the run.  Without that line the run time is not known: 'Real
+    Time used' is left out and the production date is the modification time of SRC.
 
     Kernel revision: a result of a kernel other than the original one ends in '.kernel=REV.dat' (REV = the newest
     entry of KERNEL.md in the kernel folder, e.g. 2026-12; 'dev' = built from uncommitted sources).  The label is taken
-    from the line 'Kernel revision: REV' of the log, or from --kernel for a run of a binary that did not print it.
+    from --kernel, from the line 'Kernel revision: REV' of the log, or from such a line in SRC itself; where more than
+    one of them names a revision they must agree.
 
 SUBDIR for results: generated-VARIANT for results from generated densities, kernel-REV for results of kernel revision
 REV on downloaded densities.  Results never go to the directory of the stored results itself.
@@ -85,15 +90,26 @@ def density_name(kind, nuc, energy, angle, lam, srg, ntotmax, omegah, variant, s
             f"lambdaSRG{srg:.3f}setNtotmax{ntotmax:02d}omegaH{omegah:02d}.denshash={sha}.{ext}")
 
 
-def kernel_name(name, kernel, log):
+def printed_revision(path):
+    """REV of the first line 'Kernel revision: REV' of a text file, None without such a line or without a file."""
+    if path:
+        with open(path, errors="replace") as f:
+            for line in f:
+                m = re.match(r"\s*Kernel revision:\s*(\S+)", line)
+                if m:
+                    return m.group(1)
+    return None
+
+
+def kernel_name(name, kernel, log, src):
     """Name of a result with the revision of the kernel that wrote it: '....kernel=REV.dat'; no label = the original
-    kernel.  A kernel with a revision prints 'Kernel revision: REV' in its log; that line and --kernel must agree, and
-    a log with the line needs no --kernel."""
-    m = re.search(r"^\s*Kernel revision:\s*(\S+)", read_text(log), re.M) if log else None
-    logged = m.group(1) if m else None
-    if kernel and logged and kernel != logged:
-        sys.exit(f"--kernel {kernel}, but the log says 'Kernel revision: {logged}'")
-    kernel = kernel or logged or "original"
+    kernel.  A kernel with a revision prints 'Kernel revision: REV' in its log or in the result src; --kernel is needed
+    only if neither has the line.  Revisions given in more than one place must agree."""
+    given = {"--kernel": kernel, "the log": printed_revision(log), "the result": printed_revision(src)}
+    given = {where: rev for where, rev in given.items() if rev}
+    if len(set(given.values())) > 1:
+        sys.exit("different kernel revisions: " + ", ".join(f"{rev} ({where})" for where, rev in given.items()))
+    kernel = next(iter(given.values()), "original")
     if kernel == "dev":
         sys.exit("kernel revision 'dev' (built from uncommitted sources): such a result is not filed. "
                  "Commit, rebuild, rerun.")
@@ -114,24 +130,41 @@ def kernel_name(name, kernel, log):
 def assemble(raw, log, inp, out):
     """Write to out the result file in the layout of the stored results: raw output of the code, its standard output,
     production date, run time and input file (what run.twobodyvia2Ndensity appends).  The run time is the line
-    '<label> <seconds> s' of /usr/bin/time at the end of the log if there is one, else mtime(raw) - mtime(inp)."""
+    '<label> <seconds> s' of /usr/bin/time at the end of the log; the production date is then the start of the run.
+    Without the line the run time is left out and the production date is the modification time of raw."""
     logtext = read_text(log)
     m = re.search(r"^\S+ ([0-9.]+) s\s*\Z", logtext, re.M)
-    seconds = float(m.group(1)) if m else os.path.getmtime(raw) - os.path.getmtime(inp)
+    seconds, runtime = 0.0, ""
     if m:
+        seconds = float(m.group(1))
+        runtime = f"Real Time used: {round(seconds)} seconds on host {socket.gethostname()}\n"
         logtext = logtext[:m.start()]
     if "=" not in "".join(logtext.strip().splitlines()[:2]):     # readDensity._parseOldFormat stops at the first '='
         logtext = "\n " + "=" * 80 + "\n" + logtext
     stamp = datetime.datetime.fromtimestamp(os.path.getmtime(raw) - seconds).astimezone().isoformat(" ", "seconds")
     star = "*" * 50
     with open(out, "w") as f:
-        f.write(read_text(raw) + logtext.rstrip("\n") + "\n" + f"Production date: {stamp}\n"
-                f"Real Time used: {round(seconds)} seconds on host {socket.gethostname()}\n"
+        f.write(read_text(raw) + logtext.rstrip("\n") + "\n" + f"Production date: {stamp}\n" + runtime +
                 f"{star}\n*********            INPUT FILE          *********\n{star}\n" + read_text(inp))
 
 
+def nucleus_dir(root, kind, nuc, new):
+    """The directory root/kind-nuc (kind = densities or results).  It must exist unless new is set, so that a misspelt
+    nucleus does not start a tree of its own."""
+    top = os.path.join(root, f"{kind}-{nuc}")
+    if not new and not os.path.isdir(top):
+        sys.exit(f"no directory {top} (--new-nucleus makes it)")
+    return top
+
+
+def recorded(manifest, rel):
+    """True if a row of the table in the manifest has the file name rel as one of its cells."""
+    return any(f"`{rel}`" in [cell.strip() for cell in line.split("|")] for line in read_text(manifest).splitlines())
+
+
 def put(src, destdir, name, manifest, note, sha=None, source=None):
-    """Copy src to destdir/name unless an identical file is there; record it in the manifest.  Returns the path."""
+    """Copy src to destdir/name unless an identical file is there; record it in the manifest.  Returns the path.  The
+    copy has a temporary name until it is complete and its sha256 is checked."""
     sha = sha or sha256(src)
     dest = os.path.join(destdir, name)
     if os.path.exists(dest):
@@ -139,13 +172,19 @@ def put(src, destdir, name, manifest, note, sha=None, source=None):
             sys.exit(f"refused: {dest} exists with other contents")
     else:
         os.makedirs(destdir, exist_ok=True)
-        shutil.copy2(src, dest)
-        if sha256(dest) != sha:
-            sys.exit(f"copy of {src} is damaged: {dest}")
+        part = os.path.join(destdir, f".file_generated-{os.getpid()}.part")      # short: names have up to 255 characters
+        try:
+            shutil.copy2(src, part)
+            if sha256(part) != sha:
+                sys.exit(f"copy of {src} is damaged")
+            os.rename(part, dest)
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
     top = os.path.dirname(manifest)
     rel = os.path.relpath(dest, top)
     new = not os.path.exists(manifest)
-    if new or rel not in read_text(manifest):
+    if new or not recorded(manifest, rel):
         with open(manifest, "a") as f:
             if new:
                 f.write(f"# Generated files in `{os.path.basename(top)}`\n\n"
@@ -187,17 +226,19 @@ def main():
     s.add_argument("--name")
     s.add_argument("--parent")
     s.add_argument("--kernel", help="revision of the kernel that wrote the result (KERNEL.md of the kernel folder; what "
-                   "'<executable> --kernel' prints).  Appended to the name as '.kernel=REV' unless it is 'original'")
+                   "'<executable> --kernel' prints), if neither the log nor the result names it.  Appended to the name as "
+                   "'.kernel=REV' unless it is 'original'")
     for q in (r, f):
         q.add_argument("--subdir", default="")
     for q in (d, r, f, s):
         q.add_argument("--note", default="")
+        q.add_argument("--new-nucleus", action="store_true", help="make the directory of the nucleus if there is none")
     a = p.parse_args()
     if not os.path.isfile(a.src):
         sys.exit(f"no file {a.src}")
 
     if a.cmd == "result":
-        top = os.path.join(RESULT_ROOT, a.root, f"results-{a.nuc}")
+        top = nucleus_dir(os.path.join(RESULT_ROOT, a.root), "results", a.nuc, a.new_nucleus)
         if not a.subdir.strip("/"):
             sys.exit("results need a subdirectory: the directory of the stored results is not written to")
         destdir = os.path.join(top, f"{int(a.nbod)}bod", f"{int(a.energy)}MeV", a.subdir)
@@ -205,7 +246,7 @@ def main():
             if not os.path.isdir(os.path.join(top, a.parent)):
                 sys.exit(f"no directory {os.path.join(top, a.parent)}")
             destdir = os.path.join(top, a.parent, a.subdir)
-        name = kernel_name(a.name or os.path.basename(a.src), a.kernel, a.log)
+        name = kernel_name(a.name or os.path.basename(a.src), a.kernel, a.log, a.src)
         if bool(a.log) != bool(a.input):
             sys.exit("--log and --input go together")
         if os.path.getsize(a.src) == 0:
@@ -218,7 +259,7 @@ def main():
         else:
             put(a.src, destdir, name, os.path.join(top, "GENERATED.md"), a.note)
         return
-    top = os.path.join(DENS_ROOT, f"densities-{a.nuc}")
+    top = nucleus_dir(DENS_ROOT, "densities", a.nuc, a.new_nucleus)
     manifest = os.path.join(top, "GENERATED.md")
     if a.cmd == "phi":
         put(a.src, os.path.join(top, "Phi", a.subdir), os.path.basename(a.src), manifest, a.note)

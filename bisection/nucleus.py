@@ -85,7 +85,7 @@ def main():
             (-cex * a.hw,
              pair_operator(b2, lambda np_, lp, n, l, s, J, T: (-1.0) ** l if (lp, np_) == (l, n) else 0.0)))
     else:
-        V2 = pair_operator(b2, load_pair_force(a.force))
+        V2 = pair_operator(b2, load_pair_force(a.force, a.hw))
     ops = [None, {'h': op_combine((1.0 / A, K2), (1.0, V2)), 't': op_combine((1.0 / A, K2))}]
     for lev in levels[2:]:
         fac = comb(lev.m, 2) / comb(lev.m // 2, 2) if lev.m > 2 else 1.0

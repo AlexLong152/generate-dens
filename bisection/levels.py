@@ -7,6 +7,7 @@
 The exchange D is a function of X = sum of the transpositions across the bar alone; on the representation
 [2^k 1^(2m-2k)] of S_2m its eigenvalue is omega(m, j, k), and k = 0 is the antisymmetric one.
 """
+import re
 from functools import lru_cache
 from math import comb, sqrt
 
@@ -394,12 +395,31 @@ def solve_direct(c, J, T, par, ncut, op, fac, tol=1e-10, maxit=60, seed=1, log=N
     return float(ev[0]) + shift, unpack(x / np.linalg.norm(x)), it, int(offs[-1])
 
 
-def load_pair_force(fn):
-    """File of pairdump (lines j s l' n' l n v vc) -> fun(n', l', n, l, 2S, 2J, 2T) for pair_operator, v + vc"""
+def load_pair_force(fn, hw):
+    """File of pairdump (lines j s l' n' l n v vc) -> fun(n', l', n, l, 2S, 2J, 2T) for pair_operator, v + vc.
+
+    hw: oscillator energy of the calculation in MeV.  The header of the file, '# omega = W MeV, 2 n + l <= NQ, ...',
+    holds the oscillator energy (three decimals) and the cut of the pair states.  ValueError if the header is missing,
+    if W is not hw, or if fun is called for a pair state above the cut.  An element inside the cut that is not in the
+    file vanishes by the selection rules."""
     tab = {}
     with open(fn) as fh:
+        head = re.match(r'#\s*omega\s*=\s*([\d.]+)\s*MeV,\s*2 n \+ l <=\s*(\d+)', fh.readline())
+        if not head:
+            raise ValueError("%s: no header line '# omega = ... MeV, 2 n + l <= ...' of pairdump" % fn)
+        omega_file, nq = float(head.group(1)), int(head.group(2))
+        if abs(omega_file - hw) > 5.1e-4:
+            raise ValueError('%s: matrix elements for hbar omega = %.3f MeV, the calculation has %g MeV'
+                             % (fn, omega_file, hw))
         for line in fh:
             if not line.startswith('#'):
                 f = line.split()
                 tab[tuple(int(x) for x in f[:6])] = float(f[6]) + float(f[7])
-    return lambda np_, lp, n, l, s, J, T: tab.get((J // 2, s // 2, lp, np_, l, n), 0.0)
+
+    def element(np_, lp, n, l, s, J, T):
+        """v + vc between the pair states (n', l') and (n, l)"""
+        quanta = max(2 * np_ + lp, 2 * n + l)
+        if quanta > nq:
+            raise ValueError('%s: pair states with 2 n + l <= %d, the model space needs %d or more' % (fn, nq, quanta))
+        return tab.get((J // 2, s // 2, lp, np_, l, n), 0.0)
+    return element
