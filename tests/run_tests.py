@@ -28,6 +28,7 @@ import struct
 import subprocess
 import sys
 import time
+import zlib
 
 import numpy as np
 
@@ -358,6 +359,14 @@ def test_driver(threads):
              ('warnings of a log', len(g.warnings_of(' x\n WARNING: not converged: y\n WARNING: not converged: y\n')), 1, 0, 'rule'),
              ('programs of directphi/Makefile not checked by build', len(set(re.search(r'^all: (.*)', make, re.M).group(1).split())
               ^ set([b[2] for b in g.BUILD if b[0] == 'directphi'][0])), 0, 0, 'rule')]
+    # settings that do not fit are refused before anything else is done
+    wrong = ('density 3He --Nmax 4 --energy 60 --angles 90', 'density 6Li --n 2', 'density 6Li --set pub', 'phi 6Li --omega -16',
+             'density 6Li --angles 40.5', 'density 4He --energy 133', 'density 6Li --phi x.h5 --Nmax 6',
+             'phi 6Li --srg-direct --srg-omega 32', 'phi 4He --threads 0')
+    done = [subprocess.run([sys.executable, os.path.join(ROOT, 'generateDens.py'), *x.split()], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL) for x in wrong]
+    rows.append(('settings that do not fit: refused', sum(r.returncode != 0 and 'generateDens.py ' in r.stderr for r in done), len(wrong),
+                 0, 'rule'))
     return rows
 
 
@@ -513,9 +522,8 @@ def test_srg(threads):
         OUT, threads)
     with open(at('evolved'), 'rb') as f:
         tail = f.read()[os.path.getsize(at('small')):]
-    rows += [('evolved potential: bytes behind the blocks', len(tail), 16, 0, 'rule'),
-             ('evolved potential: lambda of the trailer', struct.unpack('<8sd', tail)[1] if tail[:8] == b'SRG-lam1' else 0.0, 2.5, 0,
-              'identity')]
+    crc = zlib.crc32(np.fromfile(at('small'), np.uint8))
+    rows += [('evolved potential: trailer', int(tail == struct.pack('<8sq8sd', b'SRG-src1', crc, b'SRG-lam1', 2.5)), 1, 0, 'rule')]
 
     # force matrix with its trailer; evolution with the matrix, without the trailer, and at another omega
     run('srg_tnf', [os.path.join(hob, 'a3_tnf'), '24', '6', '1', '0', at('tnf'), '-0.3', '5', '48', 'table', cfp], OUT, threads)
@@ -539,13 +547,17 @@ def test_srg(threads):
               stops('a3_omega', evolve('other', '25', '6', at('tnf')), 'made for another', at('other')), 1, 0, 'rule')]
 
     # conversion: to the same omega it changes nothing; the states are compared for all stored rows, here N = 5, 6 > NV.
-    # The potential has the trailer of an evolved one, which a reader must not notice
-    with open(at('avg'), 'ab') as f:
-        f.write(b'SRG-lam1' + struct.pack('<d', 1.88))
+    # The same potential stands in for the evolved one: with its trailer, with another lambda, with another bare potential
+    with open(at('avg'), 'rb') as f:
+        whole = f.read()
+    crc = zlib.crc32(whole)
+    for name, source, lam in (('evo', crc, 1.88), ('evo_lam', crc, 2.0), ('evo_src', crc + 1, 1.88)):
+        with open(at(name), 'wb') as f:
+            f.write(whole + struct.pack('<8sq8sd', b'SRG-src1', source, b'SRG-lam1', lam))
 
-    def convert(name, source, omega, nlow, folder):
+    def convert(name, source, omega, nlow, folder, pot='evo'):
         """command of a3_freqconv with NV = 4"""
-        return [os.path.join(d, 'a3_freqconv'), at(source), omega, at('avg'), at(name), nlow, '4', folder]
+        return [os.path.join(d, 'a3_freqconv'), at(source), omega, at(pot), at(name), nlow, '4', folder]
     t = run('srg_conv', convert('same', 'full', '24', '4', cfp), OUT, threads)
     pair = re.search(r'converted\s+(\S+), source\s+(\S+) MeV', t)
     run('srg_conv20', convert('conv', 'full', '20', '4', cfp), OUT, threads)
@@ -557,10 +569,27 @@ def test_srg(threads):
               stops('conv_rot', convert('rot', 'full', '20', '4', cfp2), 'three-nucleon states', at('rot')), 1, 0, 'rule'),
              ('NLOW above the stored rows: stops',
               stops('conv_low', convert('high', 'low', '20', '6', cfp), 'NLOW above', at('high')), 1, 0, 'rule')]
-    # the files of the programs pass the check of the run scripts
+    rows += [('evolved potential with another %s: conversion stops' % what,
+              stops('conv_' + pot, convert(pot + '_conv', 'full', '20', '4', cfp, pot), reason, at(pot + '_conv')), 1, 0, 'rule')
+             for what, pot, reason in (('lambda', 'evo_lam', 'lambda of the NN'), ('bare one', 'evo_src', 'another NN potential'))]
+    # the bare potential of a file: by its checksum, and for a file without one by the lowest bare eigenvalue
+    with open(at('full'), 'rb') as f:
+        whole = f.read()
+    with open(at('full_old'), 'wb') as f:
+        f.write(whole[:-24])
+    folder = os.path.join(top, 'set')
+    os.makedirs(folder)
+    shutil.copy(at('full'), os.path.join(folder, 'srg3_T1_J1p.bin'))
     check = [sys.executable, os.path.join(d, 'tools', 'check_srg3.py')]
+    for pot, status in (('avg', 0), ('bare', 1)):
+        for name in ('full', 'full_old'):
+            rc = ends('srg_check_pot', [os.path.join(d, 'a3_srg_t'), 'check', at(name), '1', at(pot), at('tnf'), cfp], OUT, threads)[0]
+            rows.append(('a3_srg_t check, %s with %s: refused' % (name, pot), int(rc != 0), status, 0, 'rule'))
+        rc = ends('srg_check_folder', check + ['potential', folder, at(pot)], OUT, threads)[0]
+        rows.append(('check_srg3.py potential with %s: refused' % pot, int(rc != 0), status, 0, 'rule'))
+    # the files of the programs pass the check of the run scripts
     for what, args in (('a3_tnf', ['force', at('tnf'), '1', '0', '6', '24', '-0.3']),
-                       ('a3_srg_t', ['srg', at('full'), '1', '0', '6', '6', '24', '1.88']),
+                       ('a3_srg_t', ['srg', at('full'), '1', '0', '6', '6', '24', '1.88', '1']),
                        ('a3_freqconv', ['conv', at('conv'), at('full'), '4', '20'])):
         rows.append(('check_srg3.py, file of %s: status' % what, ends('srg_check', check + args, OUT, threads)[0], 0, 0, 'rule'))
     return rows + [('unfinished files', len(glob.glob(os.path.join(top, '**', '*.part*'), recursive=True)), 0, 0, 'rule')]

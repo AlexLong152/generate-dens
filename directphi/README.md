@@ -41,7 +41,7 @@ made with them.
 | `src/phi3_dens.f90` | ρ₃, ρ₃(q), Φ₂, ρ₂(q), Φ₁ and ρ₁(q) from a Φ₃ file |
 | `src/rho3_export.f90` | natural states of ρ₃ with the SRG transformation undone, ρ₃(q) between them (files of `INTERFACE.md`) |
 | `src/rho2_from3.f90` | pair density inside the transformed triples |
-| `src/a3_srg_t.f90`, `src/srg_dp.f90`, `run_srg_om.sh` | three-nucleon SRG in the oscillator basis; files `output/om<ħω>/`. The last argument of `a3_srg_t` names another block folder than `output/cfp` |
+| `src/a3_srg_t.f90`, `src/srg_dp.f90`, `run_srg_om.sh` | three-nucleon SRG in the oscillator basis; files `output/om<ħω>/`. The last argument of `a3_srg_t` names another block folder than `output/cfp`. The files end with a checksum of the bare NN potential and the isospin; `a3_srg_t check FILE TWOT POTBARE` tests a file made before they did |
 | `src/a3_freqconv.f90`, `src/dilation.f90`, `run_freqconv.sh` | SRG files carried to another ħω (section "Three-nucleon SRG at another oscillator energy") |
 | `src/srg3file.f90` | the header of the SRG files (versions 1 and 2) |
 | `tools/read_rhoq.py`, `tools/rhoq_to_rd.py`, `tools/combine_2n_tables.py` | reader of the moment files; conversion to the layout of the two-nucleon files (called by `run_rho2.sh`) |

@@ -34,6 +34,10 @@ esac
 mkdir -p "$O" "$L"
 POT=${3:-$H/../hobasis/output/vnn_sms450_fine_4He.bin}; NLOW=${5:-20}
 
+# a set of another potential is not touched: it would be mixed with this one
+"$PY" "$H/tools/check_srg3.py" potential "$O" "$POT" >&2 ||
+  { echo "run_srg_om.sh: give another OUTDIR for this potential" >&2; exit 1; }
+
 # keep KIND FILE ...: true if FILE exists and is the one wanted (arguments of check_srg3.py)
 keep() {
   [ -f "$2" ] || return 1
@@ -58,13 +62,13 @@ for spec in $CUTS; do
   P=p; [ "$2" = 1 ] && P=m
   T=$O/tnf_N$3_J$1$P.bin; F1=$O/srg3_T1_J$1$P.bin; F3=$O/srg3_T3_J$1$P.bin
   NL=$NLOW; [ "$NLOW" = full ] && NL=$3
-  if ! keep srg "$F1" $1 $2 $3 $NL "$OM" 1.88; then
+  if ! keep srg "$F1" $1 $2 $3 $NL "$OM" 1.88 1; then
     # the force matrix in the three-nucleon states of output/cfp, the folder a3_srg_t uses (5 128 table: the defaults)
     keep force "$T" $1 $2 $3 "$OM" -0.38595 ||
       run "$L/a3_tnf_J$1$P.log" "$H/../hobasis/a3_tnf" "$OM" $3 $1 $2 "$T" -0.38595 5 128 table "$H/output/cfp"
     run "$L/a3_srg_T1_J$1$P.log" "$H/a3_srg_t" "$OM" $3 $1 $2 1 1.88 "$POT" $NL "$F1" "$T"
   fi
-  keep srg "$F3" $1 $2 $3 $NL "$OM" 1.88 ||
+  keep srg "$F3" $1 $2 $3 $NL "$OM" 1.88 3 ||
     run "$L/a3_srg_T3_J$1$P.log" "$H/a3_srg_t" "$OM" $3 $1 $2 3 1.88 "$POT" $NL "$F3"
   echo "J = $1/2$P: $(flow "$L/a3_srg_T1_J$1$P.log") | $(flow "$L/a3_srg_T3_J$1$P.log")"
 done

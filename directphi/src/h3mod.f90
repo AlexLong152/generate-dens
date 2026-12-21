@@ -13,7 +13,7 @@ module h3mod
   use jtower, only: tower, chan_dimn, sp, brows, bs_mm
   use fastla, only: scipy_dgemm_64
   use clusterop, only: dmat, opset, topset, opblk_mm
-  use srg3file, only: srg3hd, srg3_open, srg3_check_states
+  use srg3file, only: srg3hd, srg3_open, srg3_check_states, srg3_source, nn_source
   implicit none
   private
   public :: h3_build, op_need, op_tri, op_lift_tri
@@ -43,8 +43,8 @@ contains
   !> Every channel with J <= 9/2 must have its three-nucleon file if a prefix is given; the higher ones have none and are
   !> used without V_3N.  The states of a file are compared with those of the channel by their labels (N, L, 2S, i), i =
   !> number of the state in its block (N, L, S, T), and by the kinetic energy of the file: a block is fixed only up to a
-  !> rotation, which the labels do not show (srg3_check_states).  All files must have one lambda, the one of the NN
-  !> potential if its file names it (srg_lambda).
+  !> rotation, which the labels do not show (srg3_check_states).  All files must have one lambda and one
+  !> bare NN potential (its checksum), those of the evolved NN potential fpot, as far as the files name them.
   subroutine h3_build(tw, ma, omega, fpot, wcoul, pre, h3, t3, nfile)
     type(tower), intent(in) :: tw
     integer, intent(in) :: ma
@@ -60,7 +60,8 @@ contains
     character(80) :: word
     real(dp), allocatable :: tm(:, :), vm(:, :), vc(:, :), g(:, :), tf(:, :)
     integer(int32), allocatable :: lab(:)
-    integer :: ic, twoT, d, u, ntot, i
+    integer :: ic, twoT, d, u, ntot, i, tsrc
+    integer(i8) :: crc, crc2, crc3               ! checksums of the bare NN potential (-1: not known)
     logical :: ex
     character(500) :: fn
     ntot = tw%ntot
@@ -82,7 +83,7 @@ contains
       call pair_from_file(trim(fpot), mesh, omega, ntot, [0.0_dp, 1.0_dp, 0.0_dp], opv)
     end if
     if (wcoul /= 0.0_dp) call pair_coulomb(omega, ntot, wcoul, opc)
-    h3%n = 3; t3%n = 3; nfile = 0; lam3 = 0.0_dp
+    h3%n = 3; t3%n = 3; nfile = 0; lam3 = 0.0_dp; crc3 = -1
     allocate (h3%c(tw%lev(3)%nch), t3%c(tw%lev(3)%nch))
     ! isospin 1/2, then 3/2, of the three nucleons: a3_build makes the blocks of one isospin
     do twoT = 1, tw%lev(3)%tmax2, 2
@@ -114,6 +115,11 @@ contains
             if (abs(sh%omega - omega) > 1.0e-9_dp) error stop 'h3_build: omega of the three-nucleon file differs'
             if (sh%dlow < d) error stop 'h3_build: low space of the three-nucleon file too small'
             if (nfile == 0) lam3 = sh%lambda
+            call srg3_source(fn, sh, crc, tsrc)
+            if (tsrc /= 0 .and. tsrc /= c%twoT) error stop 'h3_build: isospin of the three-nucleon file differs'
+            if (crc >= 0 .and. crc3 >= 0 .and. crc /= crc3) &
+              error stop 'h3_build: the three-nucleon files were made with different NN potentials'
+            if (crc >= 0) crc3 = crc
             if (abs(sh%lambda - lam3) > 1.0e-9_dp) error stop 'h3_build: the three-nucleon files differ in lambda'
             allocate (lab(4 * sh%d), g(sh%dlow, sh%dlow), tf(sh%dlow, sh%dlow))
             read (u) lab, g, tf
@@ -137,32 +143,20 @@ contains
       end do
     end do
     if (nfile > 0) then
-      lam2 = srg_lambda(fpot)
+      call nn_source(fpot, lam2, crc2)
       if (lam2 <= 0.0_dp) then
         write (*, '(a,f7.4,a)') ' three-nucleon files: lambda =', lam3, ' fm^-1; the file of the NN potential does not name its own'
       else if (abs(lam2 - lam3) > 1.0e-6_dp) then
         write (*, '(a,f7.4,a,f7.4,a)') ' lambda of the three-nucleon files', lam3, ', of the NN potential', lam2, ' fm^-1'
         error stop 'h3_build: NN potential and three-nucleon files have different lambda'
       end if
+      if (crc2 >= 0 .and. crc3 >= 0) then
+        if (crc2 /= crc3) error stop 'h3_build: the three-nucleon files were made with another NN potential'
+      else
+        write (*, '(a)') ' three-nucleon files and NN potential: not both name the bare potential they were made from'
+      end if
     end if
   end subroutine h3_build
-
-  !> lambda (fm^-1) of an evolved NN potential, from the last 16 bytes of its file ('SRG-lam1' and a float64, srg_nn);
-  !> 0 if the file does not end this way (bare potential, or a file of an older srg_nn).
-  real(dp) function srg_lambda(fpot) result(lambda)
-    character(*), intent(in) :: fpot
-    character(8) :: mark
-    integer(i8) :: nbytes
-    integer :: u
-    logical :: ex
-    lambda = 0.0_dp
-    inquire (file=trim(fpot), exist=ex, size=nbytes)
-    if (.not. ex .or. nbytes < 16) return
-    open (newunit=u, file=trim(fpot), access='stream', form='unformatted', status='old', action='read')
-    read (u, pos=nbytes - 15) mark
-    if (mark == 'SRG-lam1') read (u) lambda
-    close (u)
-  end function srg_lambda
 
   !> Quanta needed at level m from those needed at level m + 1: needn(c) is the largest N of channel c of level m + 1
   !> that is used (-1: none); a block (N, N') of level m + 1 is made from the blocks (N_p, N_p') of the parents with

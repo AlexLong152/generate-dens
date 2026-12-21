@@ -11,11 +11,14 @@
 !> labels are those of the bare space, N <= nmax at omega_bare, and the columns of u refer to it.  ukind = 1: u follows
 !> and leads to the bare states; ukind = 0: no u (the file holds the Hamiltonian only).  The first word tells the
 !> versions apart (twoJ > 0 in version 1); a reader of version 1 stops at a file of version 2 since twoJ differs.
+!> Both versions may end with the trailer  character(8) 'NNPOT-c1', int64 crc, int32 twoT, 0:  the CRC-32 of the file of
+!> the bare NN potential the set was made with (file_crc32) and the isospin.  Files made before 22 Dec 2026 have none.
 module srg3file
-  use kinds, only: int32, dp
+  use kinds, only: int32, int64, dp
   implicit none
   private
-  public :: srg3hd, srg3_open, srg3_check_states
+  public :: srg3hd, srg3_open, srg3_check_states, srg3_source, srg3_write_source, nn_source
+  character(8), parameter :: src_mark = 'NNPOT-c1'   !< in front of the trailer of a three-nucleon SRG file
 
   !> Header of a three-nucleon SRG file; for version 1, omb = omega and ukind = 1.
   !> nmax, d: largest N and number of the bare states; nlow, dlow: the same for the evolved states stored; ukind = 1:
@@ -52,6 +55,60 @@ contains
     h%omega = rh(1); h%lambda = rh(2); h%e0 = rh(3)
     h%e0l = rh(4); h%omb = ob
   end subroutine srg3_open
+
+  !> Trailer of the three-nucleon SRG file fn with the header h: checksum crc of the bare NN potential and 2T; -1 and 0 if
+  !> the file has none.
+  subroutine srg3_source(fn, h, crc, twoT)
+    character(*), intent(in) :: fn
+    type(srg3hd), intent(in) :: h
+    integer(int64), intent(out) :: crc
+    integer, intent(out) :: twoT
+    character(8) :: mark
+    integer(int64) :: nbytes, n
+    integer(int32) :: t
+    integer :: u
+    crc = -1; twoT = 0
+    ! header, labels, H and T, U
+    n = merge(56, 72, h%version == 1) + 16_int64 * h%d + 8 * (2 * int(h%dlow, int64)**2 + int(h%ukind, int64) * h%dlow * h%d)
+    inquire (file=trim(fn), size=nbytes)
+    if (nbytes /= n + 24) return
+    open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
+    read (u, pos=n + 1) mark
+    if (mark == src_mark) then
+      read (u) crc, t; twoT = t
+    end if
+    close (u)
+  end subroutine srg3_source
+
+  !> Writes the trailer at the end of a three-nucleon SRG file (unit u, standing behind the last block).
+  subroutine srg3_write_source(u, crc, twoT)
+    integer, intent(in) :: u, twoT
+    integer(int64), intent(in) :: crc
+    write (u) src_mark, crc, int([twoT, 0], int32)
+  end subroutine srg3_write_source
+
+  !> Trailer of the evolved NN potential fn (srg_nn): lambda (fm^-1) and the checksum crc of the bare potential it was
+  !> made from; 0 and -1 for what the file does not name (a bare potential, or a file of an older srg_nn).
+  subroutine nn_source(fn, lambda, crc)
+    character(*), intent(in) :: fn
+    real(dp), intent(out) :: lambda
+    integer(int64), intent(out) :: crc
+    character(8) :: mark
+    integer(int64) :: nbytes
+    integer :: u
+    logical :: ex
+    lambda = 0.0_dp; crc = -1
+    inquire (file=trim(fn), exist=ex, size=nbytes)
+    if (.not. ex .or. nbytes < 32) return
+    open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
+    read (u, pos=nbytes - 15) mark
+    if (mark == 'SRG-lam1') then
+      read (u) lambda
+      read (u, pos=nbytes - 31) mark
+      if (mark == 'SRG-src1') read (u) crc
+    end if
+    close (u)
+  end subroutine nn_source
 
   !> Stops unless the matrices of the file fn refer to the three-nucleon states of this run.  tf: the kinetic energy t of
   !> the file, tm: the same matrix calculated between the states of the run.  The states are fixed only up to rotations

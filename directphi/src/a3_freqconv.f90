@@ -27,7 +27,7 @@ program a3_freqconv
   use ho_lib, only: ho_init
   use pairme, only: pairop, pair_kinetic, pair_from_file
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan, a3_set_cache
-  use srg3file, only: srg3hd, srg3_open, srg3_check_states
+  use srg3file, only: srg3hd, srg3_open, srg3_check_states, srg3_source, srg3_write_source, nn_source
   use dilation, only: dil_radial, dil_jj
   implicit none
   ! Momentum mesh of the NN potential files (arguments of radial_mesh, fm^-1): 200 points on (0, 10), half of them
@@ -41,13 +41,14 @@ program a3_freqconv
   ! omt: target omega (MeV); rho = beta_s/beta_t; es, et: lowest eigenvalues of H_s and H_t (MeV); outside, miss:
   ! largest weight of a target state outside the source space and beyond the stored rows; outn, devn: the tests for N_t
   ! <= ncut
+  real(dp) :: lam2                                 !< lambda of the evolved NN potential (0: not named)
   real(dp) :: omt, rho, es, et, dev, outside, miss, outn(4), devn(4)
   integer :: nlow, nv, u, twoT, tt, ds, dt, dv, i, j, ukind, lmax, nc(4), ncut(4)
   integer(int32), allocatable :: lab(:)
   integer, allocatable :: jl(:, :)
   real(dp), allocatable :: hs(:, :), ts(:, :), us(:, :), rad(:, :, :), y(:, :), o(:, :), tm(:, :), vm(:, :), v3(:, :), &
     ht(:, :), ut(:, :), w(:), g(:, :), x(:, :)
-  integer(int64) :: c0, c1, rate
+  integer(int64) :: c0, c1, rate, crc, crc2        !< crc, crc2: checksums of the bare NN potential (-1: not known)
   call get_command_argument(1, fsrc)
   call get_command_argument(2, arg); read (arg, *) omt
   call get_command_argument(3, fpot); call get_command_argument(4, fout)
@@ -93,6 +94,12 @@ program a3_freqconv
     call a3_free_chan(chs)
   end do
   if (twoT == 0) error stop 'a3_freqconv: the states of the file are not those of the block folder'
+  ! ---- lambda and bare potential of the evolved NN potential must be those of the source, as far as the files name them
+  call srg3_source(fsrc, h, crc, tt); call nn_source(fpot, lam2, crc2)
+  if (tt /= 0 .and. tt /= twoT) error stop 'a3_freqconv: isospin in the source file differs from that of its states'
+  if (lam2 > 0.0_dp .and. abs(lam2 - h%lambda) > 1.0e-6_dp) error stop 'a3_freqconv: lambda of the NN potential differs'
+  if (crc >= 0 .and. crc2 >= 0 .and. crc /= crc2) &
+    error stop 'a3_freqconv: the source file was made with another NN potential'
   call a3_build(set, h%nmax, lmax, twoT, .false.)
   call a3_chan(set, h%twoJ, h%par, h%nmax, chs)
   ! the labels do not show rotations of the states within a block: T_s between all stored states does
@@ -188,6 +195,7 @@ program a3_freqconv
   write (u) int(ukind, int32)
   write (u) lab, ht, tm
   if (ukind == 1) write (u) ut
+  if (crc >= 0) call srg3_write_source(u, crc, twoT)
   close (u)
   call rename_file(part_name(fout), fout)
   call system_clock(c1)

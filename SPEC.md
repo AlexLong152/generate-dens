@@ -64,6 +64,8 @@ Blocks for all j ≤ 6; t = 0: mt = 0 only; t = 1: mt = −1, 0, +1.
 
 An SRG-evolved potential (written by `srg/srg_nn`) has the same layout and, after the last block, a trailer:
 
+    char    tag(8)                        'SRG-src1'
+    int64   crc                           CRC-32 of the file of the bare potential
     char    tag(8)                        'SRG-lam1'
     float64 lambda                        flow parameter λ in fm⁻¹
 

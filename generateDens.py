@@ -1109,25 +1109,54 @@ def srg_folders(top, key):
     return full, os.path.join(top, 'om' + om + ('' if cuts == 'stock' else '-' + cuts)), '' if cuts == 'stock' else 'srg3=' + cuts
 
 
-def check_blocks(folder, cfp):
-    """The files of a three-nucleon SRG folder refer to the three-nucleon states they were made with, which are fixed only
-    by the block files in cfp.  BLOCKS.json in the folder holds the sha256 of those files; it is written at the first use
-    of the folder.  Stops if one of them has changed or is missing."""
-    path, have = os.path.join(folder, 'BLOCKS.json'), manifest(cfp)
-    if not os.path.isfile(path):
-        write_text(path, json.dumps(have, indent=0))
-        return
-    want = json.loads(read_text(path))
-    bad = [k for k, v in want.items() if have.get(k) != v]
+def srg_checker():
+    """The module directphi/tools/check_srg3.py."""
+    tools = os.path.join(ROOT, 'directphi', 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import check_srg3
+    return check_srg3
+
+
+def check_set(folder, cfp, avg, env):
+    """The files of a three-nucleon SRG folder belong to the three-nucleon states and to the bare NN potential they were
+    made with.  The states are fixed only by the block files in cfp: BLOCKS.json in the folder holds the sha256 of those
+    files, from the first use of the folder on.  The potential (avg: its charge average) is named by a checksum in the
+    files; for a set made before the files had one, the bare Hamiltonian is calculated once in the small channels and its
+    lowest eigenvalue compared with the one in the files (a3_srg_t check), and BLOCKS.json keeps the result.  Stops if
+    the states or the potential are others."""
+    check, path, have = srg_checker(), os.path.join(folder, 'BLOCKS.json'), manifest(cfp)
+    data = json.loads(read_text(path)) if os.path.isfile(path) else {'blocks': have}
+    if 'blocks' not in data:                              # first form of the file: the blocks only
+        data = {'blocks': data}
+    bad = [k for k, v in data['blocks'].items() if have.get(k) != v]
     if bad:
         sys.exit('The three-nucleon SRG files in %s were made with other three-nucleon states than those in\n%s (%d of %d files '
                  'differ or are missing, e.g. %s).  Put the old files back, or remove\nthe SRG folder: the set is then made again.'
-                 % (rel(folder), rel(cfp), len(bad), len(want), bad[0]))
+                 % (rel(folder), rel(cfp), len(bad), len(data['blocks']), bad[0]))
+    crc, known = check.crc32(avg), check.folder_potential(folder)
+    if known is None:
+        # T = 3/2 needs the NN potential only; T = 1/2 also the matrix of the three-nucleon force, if it was kept
+        todo = [(f, '3', 'none') for f in sorted(glob.glob(os.path.join(folder, 'srg3_T3_J*.bin')))]
+        todo += [(os.path.join(folder, 'srg3_T1_J9m.bin'), '1', f) for f in glob.glob(os.path.join(folder, 'tnf_N*_J9m.bin'))]
+        print('  %-18s ...' % '3N SRG: potential', end='', flush=True)
+        for f, twot, force in todo:
+            rc, out = out_of([os.path.join(ROOT, 'directphi', 'a3_srg_t'), 'check', f, twot, avg, force, cfp], env=env)
+            if rc:
+                print(' FAILED')
+                sys.exit('%s does not belong to the NN potential %s:\n%s' % (rel(f), rel(avg), out[-600:]))
+        print(' the same in %d channels' % len(todo))
+    elif known != crc:
+        sys.exit('The three-nucleon SRG files in %s were made with another NN potential than %s.\nRemove the folder (the set is '
+                 'then made again), or name the potential of the set with --potential.' % (rel(folder), rel(avg)))
+    if 'nn_potential' not in data or not os.path.isfile(path):
+        data['nn_potential'] = dict(file=rel(avg), crc32=crc, sha256=sha256(avg))
+        write_text(path, json.dumps(data, indent=0))
 
 
 def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False, direct=False):
     """NN potential (bare on the fine mesh, charge average, SRG) and three-nucleon SRG files; made if missing.
-    user: potential file given by the user, None for the table made by nn/.  srg_om, cuts: srg_choice.  FC-SRG: the
+    user: potential file given by the user, None for the table made by nn/ (label is then not used).  srg_om, cuts: srg_choice.  FC-SRG: the
     set at the source energy is made for its whole space (once, after a question) and converted to om into a folder
     of its own.  With srg_om = om that set is read as it is.  direct: --srg-direct was given (named in the warning)."""
     py, d, hob = s['PYTHON'], os.path.join(ROOT, 'directphi'), os.path.join(ROOT, 'hobasis')
@@ -1179,8 +1208,7 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
                     print('  %s is made again: %s' % (rel(path), err))
                     os.remove(path)
         return all(os.path.exists(os.path.join(folder, x)) for x in names)
-    sys.path.insert(0, os.path.join(d, 'tools'))
-    import check_srg3 as check
+    check = srg_checker()
 
     def whole_space(who, why):
         """The set evolved for its whole space (folder full).  If it is missing it is made after a question, which says
@@ -1219,7 +1247,7 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
             cmd = ['./run_srg_om.sh', om, env['OMP_NUM_THREADS']] + ([avg, srgdir] if user else [])
             step('3N force and SRG', cmd, d, os.path.join(srgdir, 'run_srg_om.log'), [os.path.join(srgdir, x) for x in names],
                  dict(env, SRG_CUTS=cuts))
-    check_blocks(srgdir, os.path.join(d, 'output', 'cfp'))
+    check_set(srgdir, os.path.join(d, 'output', 'cfp'), avg, env)
     return dict(bare=bare, avg=avg, evo=evo, u=u, srgdir=srgdir, srg=[os.path.join(srgdir, x) for x in names], label=label,
                 desc=desc, lam=lam, user=bool(user), src=src, cuts=cuts, srcdir=full if src else None, tag=tag)
 
@@ -1566,6 +1594,8 @@ SOLVERS = {'faddeev': (faddeev_phi, faddeev_density), 'oscillator': (oscillator_
 
 def make_phi(s, a):
     """Phi of the nucleus with the solver of its line in NUCLEI."""
+    if a.label and not (a.potential or s.get('NN_POTENTIAL_FINE' if oscillator(a.nucleus) else 'NN_POTENTIAL_FADDEEV')):
+        sys.exit('--label names a potential given with --potential FILE (or NN_POTENTIAL_... in local.env): there is none.')
     return SOLVERS[NUCLEI[a.nucleus]['solver']][0](s, a)
 
 
@@ -1658,6 +1688,40 @@ def status(s):
 
 
 # ---------------------------------------------------------------------------------------------------- main
+def check_options(a):
+    """Stops if an option of phi or density does not fit the nucleus or the other options: nothing that was asked for is
+    left out silently."""
+    osc, bad = oscillator(a.nucleus), []
+
+    def given(*names):
+        """The options among names (as attributes of a) that were given."""
+        return ['--' + x.replace('_', '-') for x in names if getattr(a, x, None) is not None and getattr(a, x) is not False]
+    other = given('set', 'n') if osc else given('Nmax', 'omega', 'srg_omega', 'srg_direct', 'srg_cuts', 'rho3', 'all_natural')
+    if other:
+        bad.append('%s: not an option of %s' % (', '.join(other), a.nucleus))
+    if a.srg_direct and a.srg_omega is not None:
+        bad.append('--srg-direct and --srg-omega exclude each other: --srg-direct evolves the three-nucleon SRG at the working '
+                   'hbar omega itself, --srg-omega W evolves it at W MeV and converts it (FC-SRG, docs/fc-srg.md)')
+    for name, least in (('omega', 'positive'), ('srg_omega', 'positive'), ('threads', 'positive'), ('energy', 'zero or more'),
+                        ('Nmax', 'zero or more')):
+        v = getattr(a, name, None)
+        if v is not None and not (v > 0 or v == 0 and least != 'positive'):
+            bad.append('--%s must be %s' % (name.replace('_', '-'), least))
+    if a.cmd == 'density':
+        choice = given('Nmax', 'omega', 'srg_omega', 'srg_direct', 'srg_cuts', 'set', 'potential', 'label')
+        if a.phi and choice:
+            bad.append('--phi names the stored Phi, %s would choose another one' % ', '.join(choice))
+        if osc and not a.angles and given('energy', 'all_natural'):
+            bad.append('%s: only with --angles' % ', '.join(given('energy', 'all_natural')))
+        if osc and any(abs(x - round(x)) > 1e-9 for x in [a.energy or 0.0] + (a.angles or [])):
+            bad.append('the density files of %s are made at the integer energies (MeV) and angles (degrees) of the downloaded files'
+                       % a.nucleus)
+        if any(not 0 <= x <= 180 for x in a.angles or []):
+            bad.append('--angles: between 0 and 180 degrees')
+    if bad:
+        sys.exit('\n'.join('generateDens.py %s: %s.' % (a.cmd, x) for x in bad))
+
+
 def main():
     """Command line: setup, status, build, phi, density, list, show."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1694,7 +1758,7 @@ def main():
                        % (both, SRG_OMEGA))
         p.add_argument('--srg-cuts', choices=sorted(SRG_CUTS), help='%s: N cuts of the space of the three-nucleon SRG '
                        '(directphi/run_srg_om.sh; default: large with FC-SRG, stock with an SRG evolved at --omega)' % both)
-        p.add_argument('--set', choices=('fit', 'pub'), default='fit', help='3He, 3H: constant c_E of the three-nucleon force')
+        p.add_argument('--set', choices=('fit', 'pub'), help='3He, 3H: constant c_E of the three-nucleon force (default: fit)')
         p.add_argument('--potential', metavar='FILE', help='NN potential file to use (see the text above)')
         p.add_argument('--label', metavar='NAME', help='name of that potential in the file names')
         p.add_argument('--threads', type=int, help='threads of this run (default: THREADS of the settings)')
@@ -1708,11 +1772,11 @@ def main():
             p.add_argument('--rho3', action='store_true', help='4He, 6Li: moments of rho_3(q) (large: 6Li 29 GB at N_max 10)')
             p.add_argument('--all-natural', action='store_true', help='4He, 6Li: keep all natural states of rho_3 and all '
                            'multipoles in the density files (default: weight > 1e-8, multipoles <= 8)')
-            p.add_argument('--n', type=int, nargs='+', choices=(1, 2), default=[1], help='3He, 3H: active nucleons')
+            p.add_argument('--n', type=int, nargs='+', choices=(1, 2), help='3He, 3H: active nucleons (default: 1)')
     a = ap.parse_args()
-    if getattr(a, 'srg_direct', False) and a.srg_omega is not None:
-        sys.exit('--srg-direct and --srg-omega exclude each other: --srg-direct evolves the three-nucleon SRG at the working\n'
-                 'hbar omega itself, --srg-omega W evolves it at W MeV and converts it (FC-SRG, docs/fc-srg.md).')
+    if a.cmd in ('phi', 'density'):
+        check_options(a)
+        a.set, a.n = a.set or 'fit', getattr(a, 'n', None) or [1]
 
     s = read_env()
     if a.cmd == 'setup':

@@ -20,7 +20,7 @@ NN and 3N forces "on the 3N level"). Neither exists here.
 
 | program | purpose |
 |---|---|
-| `srg_nn POT LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]` | evolves every block of a potential file (`../SPEC.md` Sec. 3) to λ (fm⁻¹); writes the evolved potential (same format, λ in a trailer after the last block) and the transformation U_λ; both files get their names when they are complete |
+| `srg_nn POT LAMBDA OUTPOT OUTU [NP1 NP2 PA PB PC] [TOL]` | evolves every block of a potential file (`../SPEC.md` Sec. 3) to λ (fm⁻¹); writes the evolved potential (same format; a trailer after the last block with a checksum of POT and λ) and the transformation U_λ; both files get their names when they are complete |
 | removed: `srg_deuteron POT_BARE POT_EVOLVED UFILE [TABLE]` | deuteron: bare, evolved, and evolved wave function transformed back |
 | removed: `srg_back WF_IN UFILE WF_OUT [NPO1 NPO2 POA POB POC [POT_BARE POT_EVOLVED]]` | applies U_λ†(12) to a three-nucleon wave function (`../SPEC.md` Sec. 4) whose p mesh is that of UFILE; optional interpolation to another p mesh; energy identity as check |
 | removed: `wf_compare A.wf B.wf` | norms, overlap, pair and single-nucleon momentum distributions of two wave functions |

@@ -35,7 +35,7 @@ program rho3_export
   use ho_lib, only: ho_init
   use pairme, only: hb2m, pairop, pair_kinetic
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan, a3_set_cache
-  use srg3file, only: srg3hd, srg3_open, srg3_check_states
+  use srg3file, only: srg3hd, srg3_open, srg3_check_states, srg3_source
   use sysutil, only: part_name, rename_file
   use dilation, only: dil_radial, dil_jj, jj_labels
   implicit none
@@ -75,7 +75,7 @@ program rho3_export
   real(dp), allocatable :: rad(:, :, :)
   integer(int32) :: vh(3), v3(3)
   integer :: uv
-  integer(int64) :: c0, c1, rate
+  integer(int64) :: c0, c1, rate, crc, crc1       ! crc, crc1: checksum of the bare NN potential (-1: not known)
   call get_command_argument(1, frho); call get_command_argument(2, pre(1)); call get_command_argument(3, pre(2))
   call get_command_argument(4, fout)
   mode = 'nat'; eps = 1.0e-12_dp; cfpdir = GENDENS_ROOT//'/directphi/output/cfp'
@@ -174,7 +174,7 @@ program rho3_export
     end if
   end if
   ! ---- three-nucleon files: one bare space for all, each with its transformation
-  omb = rh(1); nfile = 0; k = 0
+  omb = rh(1); nfile = 0; k = 0; crc = -1
   do ic = 1, nchan
     if (.not. cd(ic)%used) cycle
     fn = srg_file(cd(ic)%twoT, cd(ic)%twoJ, cd(ic)%par)
@@ -190,6 +190,11 @@ program rho3_export
       error stop 'rho3_export: a three-nucleon file holds the Hamiltonian only; the transformation cannot be undone with it'
     end if
     if (nfile > 0 .and. abs(sh%omb - omb) > 1.0e-9_dp) error stop 'rho3_export: the files have bare spaces of different omega'
+    call srg3_source(fn, sh, crc1, i)
+    if (i /= 0 .and. i /= cd(ic)%twoT) error stop 'rho3_export: isospin of a three-nucleon file differs'
+    if (crc >= 0 .and. crc1 >= 0 .and. crc /= crc1) &
+      error stop 'rho3_export: the three-nucleon files were made with different NN potentials'
+    crc = max(crc, crc1)
     omb = sh%omb; nfile = nfile + 1; k = max(k, sh%nmax)
   end do
   ! conv: the states are written in the jj basis of omega_bare

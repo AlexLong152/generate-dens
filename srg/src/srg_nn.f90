@@ -5,7 +5,8 @@
 !> POTFILE  potential file on the mesh radial_mesh(NP1, NP2, PA, PB, PC) (default 44 20 1 7 35)
 !> LAMBDA   flow parameter in fm^-1 (s = lambda^-4, units hbar^2/m_N = 1 with m_N of SPEC Sec. 1)
 !> OUTPOT   evolved potential, same format and blocks as POTFILE; after the last block the trailer
-!>          character(8) 'SRG-lam1', float64 lambda  (SPEC Sec. 3), which a reader of the blocks does not reach
+!>          character(8) 'SRG-src1', int64 CRC-32 of POTFILE, character(8) 'SRG-lam1', float64 lambda  (SPEC Sec. 3),
+!>          which a reader of the blocks does not reach
 !> OUTU     transformation:  int32 npts; float64 p(npts), w(npts), lambda; int32 nblocks; per block the 7 integers
 !>          j, s, t, mt, ncoup, l1, l2 of the potential file and float64 u(n, n), n = ncoup*npts, column-major,
 !>          u(i, j) = f_i <p_i l_i| U_lambda |p_j l_j> f_j, f_i = p_i sqrt(w_i), index (ic - 1)*npts + ip.
@@ -21,7 +22,7 @@ program srg_nn
   use lapack_interfaces, only: dgemm, dsyev
   use quadrature, only: radial_mesh
   use srg_flow, only: srg_evolve
-  use sysutil, only: part_name, rename_file
+  use sysutil, only: part_name, rename_file, file_crc32
   use omp_lib, only: omp_get_wtime
   implicit none
   real(dp), parameter :: hb2m = hbarc**2 / mnuc   !< hbar^2/m_N in MeV fm^2
@@ -151,7 +152,8 @@ program srg_nn
   t1 = omp_get_wtime()
   write (*, '(a,f8.1,a,i0)') ' evolved in ', t1 - t0, ' s;  evaluations of the flow, all blocks: ', sum(nrhs)
 
-  ! evolved potential with the mesh and the headers of the input file, then the trailer with lambda
+  ! evolved potential with the mesh and the headers of the input file, then the trailer with
+  ! the checksum of the bare potential and lambda
   open (newunit=uo, file=part_name(outpot), access='stream', form='unformatted', status='replace', action='write')
   write (uo) npts
   write (uo) pf
@@ -161,7 +163,7 @@ program srg_nn
     write (uo) hdr(:, ib)
     write (uo) vall(1:n, 1:n, ib)
   end do
-  write (uo) 'SRG-lam1', lambda
+  write (uo) 'SRG-src1', file_crc32(potfile), 'SRG-lam1', lambda
   close (uo)
   ! transformation: the file contains the weights and lambda in addition
   open (newunit=uu, file=part_name(outu), access='stream', form='unformatted', status='replace', action='write')

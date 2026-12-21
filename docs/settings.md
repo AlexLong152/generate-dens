@@ -59,7 +59,11 @@ A Φ or density file that is not converged is written with a warning: the solver
 `WARNING: not a bound state`, the text is kept with the stored Φ (`show FILE`), and `density` repeats it.
 
 A three-nucleon SRG folder belongs to the blocks in `cfp` it was made with. The script keeps their sha256 in
-`BLOCKS.json` in the folder, from its first use on, and stops if a block has changed.
+`BLOCKS.json` in the folder, from its first use on, and stops if a block has changed. It also stops if the set was made
+with another bare NN potential. New SRG files carry a checksum of it; for older sets the script compares the lowest bare
+energy of the small channels once (4 to 10 s) and keeps the result in `BLOCKS.json`.
+
+Options that do not fit the nucleus or each other, and values that would be ignored or rounded, are errors.
 
 Another NN potential can be given with `--potential FILE`. The file has the format of `SPEC.md` Sec. 3, on the
 mesh `radial_mesh(200, 48, 5, 10, 36)` for ⁴He and ⁶Li and on `nn/data/mesh_44_20_1_7_35.dat` for ³He and ³H. The files

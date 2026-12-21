@@ -5,6 +5,12 @@
 !>
 !>   a3_srg_t OMEGA NMAX TWOJ PAR TWOT LAMBDA POTBARE NLOW OUT [TNFFILE|none [TOL [dp5|rk4d [CFPDIR]]]]
 !>
+!>   a3_srg_t check FILE TWOT POTBARE [TNFFILE|none [CFPDIR]]
+!>
+!> The second form tests whether the file FILE of a set (also a converted one) was made with POTBARE: the lowest
+!> eigenvalue of the bare Hamiltonian of its channel is calculated and compared with the one in its header; exit status 0
+!> if they agree to 1e-7 MeV.  For T = 1/2 it needs the TNFFILE of the set at the omega of the bare states.
+!>
 !> OMEGA in MeV; PAR 0 (+) or 1 (-); LAMBDA in fm^-1; POTBARE: bare charge-averaged NN potential on the momentum mesh;
 !> NLOW: largest N of the evolved states written (NMAX: all, as a3_freqconv needs them for the transformation);
 !> TNFFILE: matrix of the three-nucleon force in the same states; TOL: error per step (default 1e-9).
@@ -15,12 +21,14 @@
 !>
 !> Layout of OUT:
 !>   int32 twoJ, par, nmax, nlow, d, dlow;  float64 omega, lambda, E0(bare), E0(lambda);
-!>   int32 aN(d), aL(d), aS(d), ai(d);  float64 hlam(dlow, dlow), t(dlow, dlow), u(dlow, d)
+!>   int32 aN(d), aL(d), aS(d), ai(d);  float64 hlam(dlow, dlow), t(dlow, dlow), u(dlow, d);
+!>   trailer with the checksum of POTBARE and 2T (srg3_write_source of srg3file)
 !> The states are those of a3basis.  OUT is written under the name of part_name (module sysutil) and gets its name when
 !> it is complete.
 program a3_srg_t
   use kinds, only: int32, int64, dp
-  use sysutil, only: part_name, rename_file
+  use sysutil, only: part_name, rename_file, file_crc32
+  use srg3file, only: srg3hd, srg3_open, srg3_source, srg3_write_source
   use fastla, only: mm, mmt, tmm, symeig
   use ho_lib, only: ho_init
   use pairme, only: pairop, pair_kinetic, pair_from_file, hb2m
@@ -38,24 +46,18 @@ program a3_srg_t
   type(chan) :: ch
   type(pairop) :: opt, opv
   real(dp), allocatable :: tm(:, :), vm(:, :), h(:, :), w(:), q(:, :), te(:), x(:, :), uu(:, :), hl(:, :), y(:, :)
-  integer(int64) :: c0, c1, rate
-  call get_command_argument(1, arg); read (arg, *) omega
-  call get_command_argument(2, arg); read (arg, *) nmax
-  call get_command_argument(3, arg); read (arg, *) twoJ
-  call get_command_argument(4, arg); read (arg, *) par
-  call get_command_argument(5, arg); read (arg, *) twoT
-  call get_command_argument(6, arg); read (arg, *) lambda
-  call get_command_argument(7, fpot)
-  call get_command_argument(8, arg); read (arg, *) nlow
-  call get_command_argument(9, fout)
+  integer(int64) :: c0, c1, rate, crc
+  type(srg3hd) :: hd             !< header of FILE (second form)
+  logical :: test                !< second form
   tol = 1.0e-9_dp; ftnf = 'none'; meth = 'dp5'
-  if (command_argument_count() >= 10) call get_command_argument(10, ftnf)
-  if (command_argument_count() >= 11) then
-    call get_command_argument(11, arg); read (arg, *) tol
-  end if
-  if (command_argument_count() >= 12) call get_command_argument(12, meth)
   cfpdir = GENDENS_ROOT//'/directphi/output/cfp'
-  if (command_argument_count() >= 13) call get_command_argument(13, cfpdir)
+  call get_command_argument(1, arg)
+  test = trim(arg) == 'check'
+  if (test) then
+    call check_arguments()
+  else
+    call arguments()
+  end if
   call a3_set_cache(trim(cfpdir))
   call system_clock(c0, rate)
   call ho_init()
@@ -85,6 +87,11 @@ program a3_srg_t
   h = tm + vm
   call symeig(h, w); e0 = w(1)
   write (*, '(a,f14.8,a)') ' bare Hamiltonian: lowest eigenvalue', e0, ' MeV'
+  if (test) then
+    write (*, '(a,f14.8,a,es9.2)') ' in the file', hd%e0, ' MeV, difference', e0 - hd%e0
+    if (d /= hd%d .or. abs(e0 - hd%e0) > 1.0e-7_dp) error stop 'a3_srg_t: the file was made with another NN potential'
+    stop
+  end if
   allocate (q(d, d), te(d), x(d, d), uu(d, d), hl(d, d), y(d, d))
   ! the flow runs in the eigenbasis q of T, where T is diagonal (te), for x = q^T V q in units hbar^2/m = 1: te in
   ! fm^-2, s = lambda^-4 in fm^4
@@ -124,10 +131,48 @@ program a3_srg_t
   write (u) omega, lambda, e0, e0l
   write (u) int(ch%aN, int32), int(ch%aL, int32), int(ch%aS, int32), int(ch%ai, int32)
   write (u) hl(1:dl, 1:dl), tm(1:dl, 1:dl), uu(1:dl, :)
+  crc = file_crc32(fpot)
+  call srg3_write_source(u, crc, twoT)
   close (u)
   call rename_file(part_name(fout), fout)
   call system_clock(c1); write (*, '(a,a,a,f9.1,a)') ' wrote ', trim(fout), ', total time', real(c1 - c0, dp) / rate, ' s'
 contains
+
+  !> Arguments of the first form (header of the program).
+  subroutine arguments()
+    call get_command_argument(1, arg); read (arg, *) omega
+    call get_command_argument(2, arg); read (arg, *) nmax
+    call get_command_argument(3, arg); read (arg, *) twoJ
+    call get_command_argument(4, arg); read (arg, *) par
+    call get_command_argument(5, arg); read (arg, *) twoT
+    call get_command_argument(6, arg); read (arg, *) lambda
+    call get_command_argument(7, fpot)
+    call get_command_argument(8, arg); read (arg, *) nlow
+    call get_command_argument(9, fout)
+    if (command_argument_count() >= 10) call get_command_argument(10, ftnf)
+    if (command_argument_count() >= 11) then
+      call get_command_argument(11, arg); read (arg, *) tol
+    end if
+    if (command_argument_count() >= 12) call get_command_argument(12, meth)
+    if (command_argument_count() >= 13) call get_command_argument(13, cfpdir)
+  end subroutine arguments
+
+  !> Arguments of the second form; channel, N cut and omega of the bare states from the header of FILE.  A checksum in the
+  !> file decides at once.
+  subroutine check_arguments()
+    integer :: uf, tfile
+    call get_command_argument(2, fout)
+    call get_command_argument(3, arg); read (arg, *) twoT
+    call get_command_argument(4, fpot)
+    if (command_argument_count() >= 5) call get_command_argument(5, ftnf)
+    if (command_argument_count() >= 6) call get_command_argument(6, cfpdir)
+    call srg3_open(fout, uf, hd)
+    close (uf)
+    omega = hd%omb; nmax = hd%nmax; twoJ = hd%twoJ; par = hd%par; lambda = hd%lambda; nlow = hd%nlow
+    call srg3_source(fout, hd, crc, tfile)
+    if (tfile /= 0 .and. tfile /= twoT) error stop 'a3_srg_t: the file has another isospin'
+    if (crc >= 0 .and. crc /= file_crc32(fpot)) error stop 'a3_srg_t: the file was made with another NN potential'
+  end subroutine check_arguments
 
   !> Reads the matrix w of the three-nucleon force from the file ftnf of a3_tnf and stops if it is not that of the channel
   !> (dimension d; omega, nmax, twoJ and par of the trailer).
