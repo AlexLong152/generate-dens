@@ -125,9 +125,10 @@ def main():
     # ---- 4He
     b4g = antisym(b2, 8, 'four', jt=(0, 0))
     count_check('four nucleons (0, 0), N <= 8', b4g, 8, jt=(0, 0))
-    ns, off, d = b4g.offsets()[(0, 0)]
+    ns, off, _ = b4g.offsets()[(0, 0)]
 
-    def he4(h2, ncut):                                   # eigenvalues of 4He (0+, 0), N <= ncut, pair operator h2
+    def he4(h2, ncut):
+        """eigenvalues of 4He (0+, 0) for N <= ncut with the pair operator h2"""
         m = op_matrix(b4g, lift(b4g, h2, 6.0, only=(0, 0)), 0, 0)
         idx = np.concatenate([np.arange(off[n], off[n] + b4g.dims[(0, 0, n)]) for n in ns if n <= ncut and n % 2 == 0])
         return np.linalg.eigvalsh(m[np.ix_(idx, idx)])

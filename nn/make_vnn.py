@@ -84,7 +84,7 @@ def main():
 
     t0 = time.time()
     p = read_mesh(a.mesh)
-    iso, info = load_ppnn(a.lam, a.ppset, a.lecfile)
+    iso, _ = load_ppnn(a.lam, a.ppset, a.lecfile)
     if a.ct_nn is not None:
         iso["nn"] = (a.ct_nn, iso["nn"][1])
     print("make_vnn.py  %s" % time.strftime("%Y-%m-%d %H:%M:%S"))

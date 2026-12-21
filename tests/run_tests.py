@@ -31,6 +31,12 @@ OUT = os.path.join(ROOT, 'tests', 'output')
 FLOAT = r'([-+]?\d+\.\d+(?:[eE][-+]?\d+)?)'
 
 
+def read_text(path):
+    """content of a text file"""
+    with open(path) as f:
+        return f.read()
+
+
 def run(name, cmd, cwd, threads):
     """run a program, log in tests/output/<name>.log; -> text of the log"""
     log = os.path.join(OUT, name + '.log')
@@ -41,7 +47,7 @@ def run(name, cmd, cwd, threads):
         rc = subprocess.run(cmd, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
     if rc != 0:
         raise RuntimeError('%s ended with status %d, see %s' % (os.path.basename(cmd[0]), rc, os.path.relpath(log, ROOT)))
-    return open(log).read()
+    return read_text(log)
 
 
 def number(text, pattern, which=0, form=FLOAT):
@@ -267,7 +273,7 @@ def test_sources(threads):
     """Sources: free-form Fortran without constructs of older Fortran, lines of at most 132 columns, comments"""
     old, long_lines, bare, found = 0, 0, 0, []
     for path in tracked('*.f90'):
-        lines = open(path).read().split('\n')
+        lines = read_text(path).split('\n')
         level = 0                                        # > 0 inside an interface block, whose procedures are declarations
         for i, line in enumerate(lines):
             code = re.sub(r"'[^']*'|\"[^\"]*\"", "''", line).split('!')[0].lower()
@@ -287,7 +293,7 @@ def test_sources(threads):
     for path in tracked('*.py'):
         if os.sep + 'port' + os.sep in path:             # nn/port is the code of its authors, kept unchanged
             continue
-        src = open(path).read()
+        src = read_text(path)
         lines = src.split('\n')
         for node in ast.walk(ast.parse(src)):
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and not node.name.startswith('__'):

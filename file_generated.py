@@ -68,6 +68,12 @@ def sha256(path):
     return h.hexdigest()
 
 
+def read_text(path):
+    """Content of a text file."""
+    with open(path) as f:
+        return f.read()
+
+
 def density_name(kind, nuc, energy, angle, lam, srg, ntotmax, omegah, variant, sha, ext="v2.0.h5"):
     """Name of a downloaded file with 'generated-VARIANT-' after 'dens-'.  The reaction-code tools build the name of a
     result from the name of the density (runfolderTwobody.generate2BodOutputName), so the mark is in every result too;
@@ -83,7 +89,7 @@ def kernel_name(name, kernel, log):
     """Name of a result with the revision of the kernel that wrote it: '....kernel=REV.dat'; no label = the original
     kernel.  A kernel with a revision prints 'Kernel revision: REV' in its log; that line and --kernel must agree, and
     a log with the line needs no --kernel."""
-    m = re.search(r"^\s*Kernel revision:\s*(\S+)", open(log).read(), re.M) if log else None
+    m = re.search(r"^\s*Kernel revision:\s*(\S+)", read_text(log), re.M) if log else None
     logged = m.group(1) if m else None
     if kernel and logged and kernel != logged:
         sys.exit(f"--kernel {kernel}, but the log says 'Kernel revision: {logged}'")
@@ -109,7 +115,7 @@ def assemble(raw, log, inp, out):
     """Write to out the result file in the layout of the stored results: raw output of the code, its standard output,
     production date, run time and input file (what run.twobodyvia2Ndensity appends).  The run time is the line
     '<label> <seconds> s' of /usr/bin/time at the end of the log if there is one, else mtime(raw) - mtime(inp)."""
-    logtext = open(log).read()
+    logtext = read_text(log)
     m = re.search(r"^\S+ ([0-9.]+) s\s*\Z", logtext, re.M)
     seconds = float(m.group(1)) if m else os.path.getmtime(raw) - os.path.getmtime(inp)
     if m:
@@ -119,9 +125,9 @@ def assemble(raw, log, inp, out):
     stamp = datetime.datetime.fromtimestamp(os.path.getmtime(raw) - seconds).astimezone().isoformat(" ", "seconds")
     star = "*" * 50
     with open(out, "w") as f:
-        f.write(open(raw).read() + logtext.rstrip("\n") + "\n" + f"Production date: {stamp}\n"
+        f.write(read_text(raw) + logtext.rstrip("\n") + "\n" + f"Production date: {stamp}\n"
                 f"Real Time used: {round(seconds)} seconds on host {socket.gethostname()}\n"
-                f"{star}\n*********            INPUT FILE          *********\n{star}\n" + open(inp).read())
+                f"{star}\n*********            INPUT FILE          *********\n{star}\n" + read_text(inp))
 
 
 def put(src, destdir, name, manifest, note, sha=None, source=None):
@@ -139,7 +145,7 @@ def put(src, destdir, name, manifest, note, sha=None, source=None):
     top = os.path.dirname(manifest)
     rel = os.path.relpath(dest, top)
     new = not os.path.exists(manifest)
-    if new or rel not in open(manifest).read():
+    if new or rel not in read_text(manifest):
         with open(manifest, "a") as f:
             if new:
                 f.write(f"# Generated files in `{os.path.basename(top)}`\n\n"

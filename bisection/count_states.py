@@ -62,7 +62,8 @@ def jt_dims(K, nmax):
     dint = internal(lab)
     out = {}
 
-    def D(n, m2, t2):                                    # internal states with N = n, 2M = m2, 2M_T = t2
+    def D(n, m2, t2):
+        """number of internal states with N = n, 2M = m2, 2M_T = t2"""
         i, j = m2 + moff, t2 + K
         if i >= dint.shape[1] or j >= dint.shape[2]:
             return 0

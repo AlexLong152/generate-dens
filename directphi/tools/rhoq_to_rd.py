@@ -23,21 +23,29 @@ assert r["n"] == 2
 nq = r["ntot"]
 
 
-def states(ch):                       # (n, l, s) of a level-2 channel of jtower, in its order
-    twoJ, par, twoT, d = ch; J = twoJ // 2; out = []
+def states(ch):
+    """(n, l, s) of the pair states of the channel ch = (2J, parity, 2T, d) of level 2, in the order of jtower."""
+    twoJ, par, twoT, d = ch
+    J = twoJ // 2
+    out = []
     for NN in range(nq + 1):
-        if NN % 2 != par: continue
+        if NN % 2 != par:
+            continue
         for l in range(max(0, J - 1), min(J + 1, NN) + 1):
-            if l % 2 != par: continue
+            if l % 2 != par:
+                continue
             for s in (0, 1):
-                if not abs(l - s) <= J <= l + s: continue
-                if (l + s + twoT // 2) % 2 == 0: continue
+                if not abs(l - s) <= J <= l + s:
+                    continue
+                if (l + s + twoT // 2) % 2 == 0:
+                    continue
                 out.append(((NN - l) // 2, l, s))
     assert len(out) == d
     return out
 
 
-def rows(j, s, par):                  # order of the module rdens: l ascending, then n
+def rows(j, s, par):
+    """(n, l) of the class (j, s, parity) in the order of the module rdens: l ascending, then n."""
     return [(n, l) for l in range(abs(j - s), j + s + 1) if l % 2 == par for n in range(0, (nq - l) // 2 + 1)]
 
 
@@ -48,13 +56,15 @@ for key in sorted(r["blocks"]):
     cb, ck, K, L, k, ts = key
     chb, chk = r["chans"][cb - 1], r["chans"][ck - 1]
     jp, j = chb[0] // 2, chk[0] // 2
-    if jp > jd or j > jd: continue
+    if jp > jd or j > jd:
+        continue
     m = evaluate(r, key, q) * (qdir ** L)
     sb, sk = states(chb), states(chk)
     # a channel (J, par, T) of level 2 is one class (j, s, par, t) of the module rdens: s fixed by J, par, T
     sp, s = sb[0][2], sk[0][2]
     assert all(x[2] == sp for x in sb) and all(x[2] == s for x in sk)
-    ib = {(n, l): i for i, (n, l, _) in enumerate(sb)}; ik = {(n, l): i for i, (n, l, _) in enumerate(sk)}
+    ib = {(n, l): i for i, (n, l, _) in enumerate(sb)}
+    ik = {(n, l): i for i, (n, l, _) in enumerate(sk)}
     rb, rk = rows(jp, sp, chb[1]), rows(j, s, chk[1])
     x = np.array([[m[ib[a], ik[c]] for c in rk] for a in rb])
     blocks.append(((jp, sp, chb[1], chb[2] // 2, j, s, chk[1], chk[2] // 2, K, L, k, iso.index((ts, r["twoT"], r["twoT"])) + 1), x))

@@ -13,7 +13,8 @@ A, jmax, f3, f2, fo = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[
 def read(fn):
     """Reads a table written by rho2_table: sizes, kinematics, channels, index, mesh, density."""
     with open(fn, "rb") as f:
-        h = np.fromfile(f, "<i4", 3); nch, npp, nidx = (int(x) for x in h)
+        h = np.fromfile(f, "<i4", 3)
+        nch, npp, nidx = (int(x) for x in h)
         kin = np.fromfile(f, "<f8", 4)
         qn = np.fromfile(f, "<i4", 7 * nch).reshape(nch, 7)
         idx = np.fromfile(f, "<i4", nch * nch).reshape(nch, nch)      # C order [in, out] = Fortran (out, in)
@@ -34,5 +35,10 @@ for a_in in range(qn3.shape[0]):
 out = r2.copy()
 out[small] = (A - 2) * r3[small] - (A - 3) * r2[small]
 with open(fo, "wb") as f:
-    h3.tofile(f); k3.tofile(f); qn3.tofile(f); i3.tofile(f); p3.tofile(f); out.astype("<f8").tofile(f)
+    h3.tofile(f)
+    k3.tofile(f)
+    qn3.tofile(f)
+    i3.tofile(f)
+    p3.tofile(f)
+    out.astype("<f8").tofile(f)
 print(f"{fo}: {small.sum()} of {len(small)} index pairs with j <= {jmax} combined as {A - 2} U3 - {A - 3} U2")

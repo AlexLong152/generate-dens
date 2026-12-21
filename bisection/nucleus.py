@@ -51,7 +51,8 @@ def main():
         raise SystemExit('A = 4 or 8 (README.md has the sizes for 16 nucleons)')
     t0 = time.time()
 
-    def tick(what):                                      # time since the start and what was done
+    def tick(what):
+        """prints the time since the start and what was done"""
         print('  [%7.1f s] %s' % (time.time() - t0, what), flush=True)
 
     # clusters of 1, 2, ..., A/2 nucleons.  A half of a cluster with at most n quanta has at most n - N_0(other half)

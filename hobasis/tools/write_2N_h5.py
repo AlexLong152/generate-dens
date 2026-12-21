@@ -11,12 +11,15 @@ gzip (about 41 MB for 6Li).
 TABLE.bin: int32 nchan, np, nidx; real64 omval, thetaval, qval, thetaqval; int32 qn(7, nchan); int32 idx(nchan, nchan);
 real64 p(np), w(np); real64 rho(np [outgoing], np [incoming], nidx), column-major.
 """
-import os, sys
+import os
+import sys
 # only the filters that hdf5plugin registers: a ZFP plugin of a system HDF5 (default plugin path) can be linked to
 # another HDF5 library and then fails on writing ("not a datatype").  The search path is pointed to a folder without
 # plugins, before hdf5plugin is imported (it imports h5py).
 os.environ["HDF5_PLUGIN_PATH"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-hdf5-plugins")
-import numpy as np, hdf5plugin, h5py  # noqa: F401  (hdf5plugin registers the ZFP filter when it is imported)
+import numpy as np
+import hdf5plugin  # noqa: F401  (registers the ZFP filter when it is imported)
+import h5py
 ZFP = 32013
 tmpl, tab, out = sys.argv[1:4]
 exact = len(sys.argv) > 4 and sys.argv[4] == "exact"
@@ -25,7 +28,8 @@ with open(tab, "rb") as f:
     kin = np.fromfile(f, np.float64, 4)
     qn = np.fromfile(f, np.int32, 7 * nch).reshape(nch, 7)
     ri = np.fromfile(f, np.int32, nch * nch).reshape(nch, nch)
-    p = np.fromfile(f, np.float64, npp); w = np.fromfile(f, np.float64, npp)
+    p = np.fromfile(f, np.float64, npp)
+    w = np.fromfile(f, np.float64, npp)
     rho = np.fromfile(f, np.float64, nidx * npp * npp).reshape(nidx, npp, npp)     # [index][incoming p, outgoing p]
 with h5py.File(tmpl, "r") as hf, h5py.File(out, "w") as ho:
     gname = [k for k in hf.keys() if k.startswith("RHO")]
@@ -37,10 +41,12 @@ with h5py.File(tmpl, "r") as hf, h5py.File(out, "w") as ho:
     assert frho.shape == rho.shape and np.array_equal(hf["qn2Nchan"][()], qn) and np.array_equal(hf["rhoindx"][()], ri)
     assert np.abs(hf["p12p"][()] - p).max() < 1e-12 and abs(hf[gname]["qval"][()] - kin[2]) < 1e-12
     for k in hf.keys():
-        if k != gname: hf.copy(k, ho)
+        if k != gname:
+            hf.copy(k, ho)
     g = ho.create_group(gname)
     for k in hf[gname].keys():
-        if k != "RHO": hf[gname].copy(k, g)
+        if k != "RHO":
+            hf[gname].copy(k, g)
     if zfp and not exact:
         g.create_dataset("RHO", data=rho.astype(np.float32), chunks=hf[gname]["RHO"].chunks,
                          compression=ZFP, compression_opts=tuple(zfp[0]))

@@ -102,6 +102,9 @@ class LongRange:
     """
 
     def __init__(self, lam, order=5, constants="paper", n_mu=128, mu_f=2.5, n_j=64):
+        """lam: cutoff in MeV (400, 450, 500, 550); order: chiral order of the port (5: N4LO+); constants: set of
+        set_port_constants; n_mu, mu_f (GeV), n_j: points and upper limit of the spectral integration, points of the
+        integrals j (port)."""
         self.lam = int(lam)
         self.order = order
         self.constants = constants
@@ -133,8 +136,9 @@ class LongRange:
         return out
 
     def _ops_chunk(self, q, m):
-        # Statement-by-statement vectorised copy of SMSChiralPotential._long_range_interaction
-        # (grid -> g with shape (nq,1), mass nodes -> ps with shape (1,nmu), sum over the mass index).
+        """ops for one chunk of q; m: the port's module of constants.  Statement-by-statement vectorised copy of
+        SMSChiralPotential._long_range_interaction (grid -> g with shape (nq,1), mass nodes -> ps with shape (1,nmu),
+        sum over the mass index)."""
         P = self.P
         chiral_order, cutoff_value = P.chiral_order, P.cutoff_value
         mass_pion, mass_neutral_pion, mass_charged_pion = m.mass_pion, m.mass_neutral_pion, m.mass_charged_pion
@@ -282,7 +286,11 @@ def cg(j1, m1, j2, m2, j, m):
     """Clebsch-Gordan coefficient <j1 m1 j2 m2 | j m>, Condon-Shortley; arguments may be half-integer."""
     from sympy import Rational
     from sympy.physics.quantum.cg import CG
-    r = lambda x: Rational(int(round(2 * x)), 2)
+
+    def r(x):
+        """x, an integer or half-integer, as an exact number of sympy."""
+        return Rational(int(round(2 * x)), 2)
+
     return float(CG(r(j1), r(m1), r(j2), r(m2), r(j), r(m)).doit())
 
 
@@ -317,8 +325,11 @@ def _spin_ops(x):
     """Spin operators for p^ = e_z, p'^ = n' = (sin th, 0, cos th); arrays of shape (nx, 4, 4)."""
     st = np.sqrt(1.0 - x**2)
     nx = x.size
-    def dot(sig, vec):  # sigma . vec with vec = (vx, vy, vz) arrays
+
+    def dot(sig, vec):
+        """sigma . vec with vec = (vx, vy, vz), arrays over x."""
         return sum(v[:, None, None] * s[None] for v, s in zip(vec, sig))
+
     one, zero = np.ones(nx), np.zeros(nx)
     npv = (st, zero, x)
     ez = (zero, zero, one)
@@ -412,10 +423,10 @@ def block_name(j, s, t, ncoup, l1, l2):
     return n
 
 
-# contact terms: (name of the constant, power of p_row, power of p_col) for the element (l_row, l_col);
-# element of a coupled block is addressed by (l_row, l_col).  Sec. 2 of the paper:
-#   <3S1,p'|V|3D1,p> = C_e1 p^2 + D_e1 p^2 p'^2,   <3P2,p'|V|3F2,p> = D_e2 p^3 p'   (convention: see README)
 def contact_terms(j, s, l_row, l_col):
+    """Contact terms of the element (l_row, l_col) of the block (j, s): list of (name of the constant, power of p_row,
+    power of p_col).  Sec. 2 of the paper:
+      <3S1,p'|V|3D1,p> = C_e1 p^2 + D_e1 p^2 p'^2,   <3P2,p'|V|3F2,p> = D_e2 p^3 p'   (convention: see README)"""
     key = (j, s, l_row, l_col)
     T = {
         (0, 0, 0, 0): [("Ct_1S0", 0, 0), ("C_1S0", 2, 0), ("C_1S0", 0, 2), ("D_1S0", 2, 2)],
@@ -479,6 +490,8 @@ class SMS:
 
     def __init__(self, lam, lecs=None, iso1s0=None, order=5, constants="paper", n_ang=96, n_spl=12000,
                  n_mu=128, mu_f=2.5, n_j=64, hbarc=HBARC, long_range=True, rel_factor=None):
+        """lam: cutoff in MeV; the other arguments are described in the docstring of the class.  long_range = False:
+        contact terms only; rel_factor: apply the factor (m/2)(1/E_p' + 1/E_p) (None: as the port does for the order)."""
         self.lam = int(lam)
         self.hbarc = hbarc
         self.n_ang = n_ang

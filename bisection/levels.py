@@ -255,7 +255,7 @@ def lift(b, opc, fac, only=None):
 
 def op_matrix(b, op, J, T):
     """the operator of the channel (2J, 2T) as one matrix over its states ordered by N"""
-    ns, off, d = b.offsets()[(J, T)]
+    _, off, d = b.offsets()[(J, T)]
     m = np.zeros((d, d))
     for (np_, n), blk in op[(J, T)].items():
         m[off[np_]:off[np_] + blk.shape[0], off[n]:off[n] + blk.shape[1]] = blk
@@ -264,7 +264,7 @@ def op_matrix(b, op, J, T):
 
 def rel_x2(b, J, T):
     """B^T x_rel^2 B for the relative motion of the two halves, channel (2J, 2T): matrix over the states ordered by N"""
-    data, ns, off, d = channel_vectors(b, J, T)
+    data, _, _, d = channel_vectors(b, J, T)
     m = np.zeros((d, d))
     for key, arr in data.items():
         k1, k2, s, n, l, _, _ = key
@@ -328,7 +328,7 @@ def formfactor_root(data, svals):
         kx, ky, sp, n, l, J, T = key
         groups.setdefault((kx, ky, sp, l, J, T), {})[n] = arr
     out = np.zeros(len(svals))
-    for (kx, ky, sp, l, J, T), byn in groups.items():
+    for (_, _, _, l, _, _), byn in groups.items():
         nmax = max(byn)
         ov = np.array([[float(np.vdot(byn[a], byn[b])) if a in byn and b in byn else 0.0
                         for b in range(nmax + 1)] for a in range(nmax + 1)])
@@ -350,21 +350,24 @@ def solve_direct(c, J, T, par, ncut, op, fac, tol=1e-10, maxit=60, seed=1, log=N
     sizes = [sum(c.dims[r[0]] * c.dims[r[1]] for r in rows) for _, rows in blocks]
     offs = np.concatenate([[0], np.cumsum(sizes)])
 
-    def unpack(x):                                       # flat vector -> sectors on the tree (c c)
+    def unpack(x):
+        """flat vector -> sectors on the tree (c c)"""
         data = {}
-        for (N, rows), o, s in zip(blocks, offs, sizes):
+        for (_, rows), o, s in zip(blocks, offs, sizes):
             if s:
                 data.update({k: a[..., 0] for k, a in from_matrix(rows, c, c, J, T, x[o:o + s, None]).items()})
         return data
 
-    def pack(data):                                      # sectors -> flat vector
+    def pack(data):
+        """sectors -> flat vector"""
         x = np.zeros(offs[-1])
-        for (N, rows), o, s in zip(blocks, offs, sizes):
+        for (_, rows), o, s in zip(blocks, offs, sizes):
             if s:
                 x[o:o + s] = to_matrix({k: a[..., None] for k, a in data.items()}, rows, c, c, J, T, 1)[:, 0]
         return x
 
-    def hmul(x):                                         # (fac P (op x 1) P - shift P) x
+    def hmul(x):
+        """(fac P (op x 1) P - shift P) x"""
         d = project(c, unpack(x))
         return pack(project(c, apply_op(tree, d, (0,), op, ncut)[1])) * fac - shift * pack(d)
 

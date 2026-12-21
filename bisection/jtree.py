@@ -275,6 +275,7 @@ class Basis:
     and b(i1, i2, i) the coefficient of the product state in state i."""
 
     def __init__(self, m, name):
+        """cluster of m nucleons without states yet (set_block adds them)"""
         self.m, self.name = m, name
         self.dims, self.child, self.B, self.Bidx = {}, None, {}, {}
 
@@ -329,6 +330,7 @@ def product_rows(c1, c2, J, T, N):
 # tree: ('L', basis) or ('N', left, right).  Label of a leaf: (2J, 2T, N); of a node: (left, right, 2S, n, l, 2J, 2T).
 # A vector is a dictionary label of the root -> array with one axis per leaf (left to right) and any further axes.
 def leaf(basis):
+    """tree of one cluster with the states of basis"""
     return ('L', basis)
 
 

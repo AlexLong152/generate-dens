@@ -7,12 +7,16 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from read_rhoq import read_rhoq, evaluate
 from read_rho3 import read_states
 
-r = read_rhoq(sys.argv[1] + "_rho3q.bin"); st = read_states(sys.argv[1] + "_states.bin")["chans"]
-B = r["blocks"]; ch = r["chans"]; J1 = r["twoJ"] + 1
+r = read_rhoq(sys.argv[1] + "_rho3q.bin")
+st = read_states(sys.argv[1] + "_states.bin")["chans"]
+B = r["blocks"]
+ch = r["chans"]
+J1 = r["twoJ"] + 1
 d0 = 0.0
 for ic, c in enumerate(st, 1):
     assert (c["twoJ"], c["par"], c["twoT"], c["nst"]) == ch[ic - 1]
-    if c["nst"] == 0: continue
+    if c["nst"] == 0:
+        continue
     s = sum(evaluate(r, key, 0.0) for key in B if key[:5] == (ic, ic, 0, 0, 0))
     d0 = max(d0, np.abs(s * np.sqrt(4 * np.pi * (c["twoJ"] + 1) / J1) - np.diag(c["occ"])).max())
 print(f"q = 0: largest |sqrt(4 pi) J_a^/J^ sum_Ts R^000 - diag(w)| = {d0:.2e}")

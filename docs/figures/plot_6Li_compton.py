@@ -29,7 +29,11 @@ def fits(exp, err, th):
     w = 1.0 / err**2
     scale = np.sum(w * th * exp) / np.sum(w * th**2)
     add = np.sum(w * (exp - th)) / np.sum(w)
-    chi = lambda model: float(np.sum(w * (exp - model)**2))
+
+    def chi(model):
+        """chi^2 of the data against the values model."""
+        return float(np.sum(w * (exp - model)**2))
+
     return dict(chi2=chi(th), scale=scale, scale_err=1.0 / np.sqrt(np.sum(w * th**2)), chi2_scale=chi(scale * th),
                 add=add, add_err=1.0 / np.sqrt(np.sum(w)), chi2_add=chi(th + add))
 

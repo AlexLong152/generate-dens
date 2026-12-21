@@ -13,7 +13,8 @@ from read_rhoq import read_rhoq, evaluate
 
 pre, q, energy, angle, out = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
 r = read_rhoq(pre + "_rho3q.bin")
-f = open(pre + "_rho3q.bin", "rb"); h = np.fromfile(f, "<i4", 11); f.close()
+with open(pre + "_rho3q.bin", "rb") as f:
+    h = np.fromfile(f, "<i4", 11)
 keys = sorted(r["blocks"])
 with open(out, "wb") as o:
     np.array([27185, 1] + [int(x) for x in h[2:10]] + [len(keys)], "<i4").tofile(o)

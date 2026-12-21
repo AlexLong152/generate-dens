@@ -10,36 +10,36 @@ import numpy as np
 
 def read_states(fn):
     """Reads the states file of rho3_export: oscillator parameters and, per channel, the states in the jj basis."""
-    f = open(fn, "rb")
-    magic, version, kind, nchan = np.fromfile(f, "<i4", 4)
-    assert magic == 31415 and kind == 1
-    omega, hb2m, b, lam = np.fromfile(f, "<f8", 4)
-    omega_d, b_d = np.fromfile(f, "<f8", 2) if version >= 2 else (omega, b)   # omega and b of the density
-    chans = []
-    for _ in range(nchan):
-        twoJ, par, twoT, nst, dj, nfull, isrg = np.fromfile(f, "<i4", 7)
-        lab = np.fromfile(f, "<i4", 8 * dj).reshape(8, dj)          # n1 l1 s j1 t n2 l2 twoI
-        occ = np.fromfile(f, "<f8", nst)
-        c = np.fromfile(f, "<f8", dj * nst).reshape(nst, dj).T      # c[jj state, state]
-        chans.append(dict(twoJ=twoJ, par=par, twoT=twoT, nst=nst, dj=dj, nfull=nfull, isrg=isrg, lab=lab, occ=occ, c=c))
-    assert f.read(1) == b""
+    with open(fn, "rb") as f:
+        magic, version, kind, nchan = np.fromfile(f, "<i4", 4)
+        assert magic == 31415 and kind == 1
+        omega, hb2m, b, lam = np.fromfile(f, "<f8", 4)
+        omega_d, b_d = np.fromfile(f, "<f8", 2) if version >= 2 else (omega, b)   # omega and b of the density
+        chans = []
+        for _ in range(nchan):
+            twoJ, par, twoT, nst, dj, nfull, isrg = np.fromfile(f, "<i4", 7)
+            lab = np.fromfile(f, "<i4", 8 * dj).reshape(8, dj)          # n1 l1 s j1 t n2 l2 twoI
+            occ = np.fromfile(f, "<f8", nst)
+            c = np.fromfile(f, "<f8", dj * nst).reshape(nst, dj).T      # c[jj state, state]
+            chans.append(dict(twoJ=twoJ, par=par, twoT=twoT, nst=nst, dj=dj, nfull=nfull, isrg=isrg, lab=lab, occ=occ, c=c))
+        assert f.read(1) == b""
     return dict(omega=omega, hb2m=hb2m, b=b, lam=lam, omega_density=omega_d, b_density=b_d, chans=chans)
 
 
 def read_rho(fn):
     """Reads a file of rho_3: header, channels and blocks."""
-    f = open(fn, "rb")
-    magic, version, A, nact, twoJ, par, twoT, twoMT, ntot, nchan, nblk = np.fromfile(f, "<i4", 11)
-    assert magic == 27182
-    omega, energy, binom = np.fromfile(f, "<f8", 3)
-    chans = [tuple(np.fromfile(f, "<i4", 4)) for _ in range(nchan)]  # twoJ par twoT nst
-    blocks = []
-    for _ in range(nblk):
-        cb, ck, mta = np.fromfile(f, "<i4", 3)
-        nb, nk = chans[cb - 1][3], chans[ck - 1][3]
-        m = np.fromfile(f, "<f8", nb * nk).reshape(nk, nb).T         # m[a', a]
-        blocks.append((cb, ck, mta, m))
-    assert f.read(1) == b""
+    with open(fn, "rb") as f:
+        magic, _, A, nact, twoJ, par, twoT, twoMT, ntot, nchan, nblk = np.fromfile(f, "<i4", 11)
+        assert magic == 27182
+        omega, energy, binom = np.fromfile(f, "<f8", 3)
+        chans = [tuple(np.fromfile(f, "<i4", 4)) for _ in range(nchan)]  # twoJ par twoT nst
+        blocks = []
+        for _ in range(nblk):
+            cb, ck, mta = np.fromfile(f, "<i4", 3)
+            nb, nk = chans[cb - 1][3], chans[ck - 1][3]
+            m = np.fromfile(f, "<f8", nb * nk).reshape(nk, nb).T         # m[a', a]
+            blocks.append((cb, ck, mta, m))
+        assert f.read(1) == b""
     return dict(A=A, nact=nact, twoJ=twoJ, par=par, twoT=twoT, twoMT=twoMT, ntot=ntot, omega=omega, energy=energy,
                 binom=binom, chans=chans, blocks=blocks)
 
@@ -67,10 +67,10 @@ if __name__ == "__main__":
           f"{sum(c['nst'] for c in st['chans'])} states, {len(rh['blocks'])} density blocks")
     for i, c in enumerate(st["chans"]):
         assert (c["twoJ"], c["par"], c["twoT"], c["nst"]) == rh["chans"][i]
-    trace = sum(np.trace(m) for cb, ck, mta, m in rh["blocks"] if cb == ck)
+    trace = sum(np.trace(m) for cb, ck, _, m in rh["blocks"] if cb == ck)
     tk = {}
     ekin = 0.0
-    for cb, ck, mta, m in rh["blocks"]:
+    for cb, ck, _, m in rh["blocks"]:
         if cb != ck:
             continue
         if cb not in tk:

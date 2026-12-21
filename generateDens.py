@@ -155,6 +155,8 @@ NUCLEI = {
 def oscillator(nuc):
     """True for a nucleus whose Phi_3 is solved for in the oscillator basis with evolved forces."""
     return NUCLEI[nuc]['solver'] == 'oscillator'
+
+
 TARGETS = {'PHI_DIR': './{nucName}-output', 'DENSITY_DIR': './{nucName}-output/densities'}
 MODULES = ('numpy', 'scipy', 'sympy', 'h5py', 'hdf5plugin', 'f90nml')
 MANTLE_FILES = ('common-densities/density-modules/clebsch.F', 'common-densities/LebedevLaikov.f')
@@ -173,14 +175,34 @@ NEEDS_MANTLE = ('construct',)
 
 # ---------------------------------------------------------------------------------------------------- settings
 def read_env():
+    """The settings of local.env as a dictionary; empty if there is no such file."""
     s = {}
     if os.path.isfile(ENV):
-        for line in open(ENV):
-            line = line.strip()
-            if line and not line.startswith('#') and '=' in line:
-                k, v = line.split('=', 1)
-                s[k.strip()] = v.strip()
+        with open(ENV) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    k, v = line.split('=', 1)
+                    s[k.strip()] = v.strip()
     return s
+
+
+def read_text(path, **kw):
+    """Content of a text file (kw: as for open)."""
+    with open(path, **kw) as f:
+        return f.read()
+
+
+def write_text(path, text):
+    """Writes a text file; an existing one is replaced."""
+    with open(path, 'w') as f:
+        f.write(text)
+
+
+def print_tail(log, n):
+    """Prints the last n lines of a log, indented."""
+    with open(log) as f:
+        print(''.join('    ' + x for x in f.readlines()[-n:]), end='')
 
 
 def write_env(s):
@@ -218,6 +240,7 @@ def run_env(s):
 
 # ---------------------------------------------------------------------------------------------------- detection
 def out_of(cmd, **kw):
+    """Exit status and output (standard output, then errors) of a command; status 1 if it cannot run or takes over 2 min."""
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, **kw)
         return r.returncode, (r.stdout + r.stderr).strip()
@@ -228,7 +251,7 @@ def out_of(cmd, **kw):
 def links(fc, source, libs, flags=()):
     """Compile, link and run a small Fortran program; True if it prints 'ok'."""
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, 't.f90'), 'w').write(source)
+        write_text(os.path.join(d, 't.f90'), source)
         rc, _ = out_of([fc, *flags, 't.f90', '-o', 't', *libs], cwd=d)
         if rc:
             return False
@@ -348,6 +371,7 @@ def cores():
 
 # ---------------------------------------------------------------------------------------------------- set-up
 def complete(py):
+    """True if the interpreter py has every Python module that is needed."""
     m = python_modules(py) or {}
     return all(m.get(x) for x in MODULES)
 
@@ -510,6 +534,8 @@ def setup(yes=False):
 
 # ---------------------------------------------------------------------------------------------------- build
 def build(s, folders, clean):
+    """Command build: make in the folders given (all without a name), output in FOLDER/logs/build.log; stops with the
+    list of the folders that failed."""
     known = [b[0] for b in BUILD]
     for f in folders:
         if f not in known:
@@ -537,7 +563,7 @@ def build(s, folders, clean):
         print('%-11s %s  (%.0f s, log %s)' % (folder, 'ok' if ok else 'FAILED', time.time() - t0, os.path.relpath(log, ROOT)))
         if not ok:
             failed.append(folder)
-            print(''.join('    ' + x for x in open(log).readlines()[-8:]), end='')
+            print_tail(log, 8)
     if failed:
         sys.exit('Build failed in: ' + ', '.join(failed))
 
@@ -571,7 +597,7 @@ def step(name, cmd, cwd, log, outputs, env, force=False):
     miss = [o for o in outputs if not os.path.exists(o)]
     if rc or miss:
         print(' FAILED (exit %d%s), log %s' % (rc, ', missing ' + ', '.join(miss) if miss else '', log))
-        print(''.join('    ' + x for x in open(log).readlines()[-12:]), end='')
+        print_tail(log, 12)
         sys.exit(1)
     print(' %.0f s' % (time.time() - t0))
 
@@ -682,7 +708,7 @@ def write_record(path, par, res, prov, files, texts, tables=None):
             ds.attrs['sha256'], ds.attrs['bytes'] = sha256(src), os.path.getsize(src)
         for name, src in texts.items():
             if os.path.isfile(src):
-                f.create_dataset('text/' + name, data=open(src, errors='replace').read(), dtype=h5py.string_dtype())
+                f.create_dataset('text/' + name, data=read_text(src, errors='replace'), dtype=h5py.string_dtype())
         for name, d in (tables or {}).items():
             f.create_dataset('tables/' + name, data=json.dumps(d), dtype=h5py.string_dtype())
 
@@ -757,7 +783,8 @@ def describe(path, info):
         with h5py.File(path, 'r+') as f:
             f.attrs['generateDens'] = json.dumps(info)
     else:
-        json.dump(info, open(path + '.json', 'w'), indent=1)
+        with open(path + '.json', 'w') as f:
+            json.dump(info, f, indent=1)
 
 
 def show(path):
@@ -774,6 +801,7 @@ def show(path):
             else:
                 v = str(v)
                 print('  %-34s %s' % (k, v if len(v) < 300 else v[:120] + ' ... (%d characters)' % len(v)))
+
     def setup(p):
         """The set-up of a Phi of an oscillator nucleus in words, for the title line ('' for another nucleus)."""
         osc = NUCLEI.get(p.get('nucleus'), {}).get('solver') == 'oscillator'
@@ -793,9 +821,9 @@ def show(path):
             if 'generateDens' in f.attrs:
                 info = json.loads(plain(f.attrs['generateDens']))
     elif os.path.isfile(path + '.json'):
-        info = json.load(open(path + '.json'))
+        info = json.loads(read_text(path + '.json'))
     elif path.endswith('.json'):
-        info = json.load(open(path))
+        info = json.loads(read_text(path))
     if info is None:
         sys.exit('%s: no parameters of generateDens.py stored with this file.' % path)
     table('%s: density%s' % (path, setup(info.get('phi_parameters') or {})), info)
@@ -871,10 +899,12 @@ def list_records(s, nuclei):
 
 # ---------------------------------------------------------------------------------------------------- memory
 def free_memory():
+    """Free memory of this computer in GB: what programs can still take, or all of it where /proc/meminfo is missing."""
     try:
-        for line in open('/proc/meminfo'):
-            if line.startswith('MemAvailable'):
-                return int(line.split()[1]) / 2.0**20
+        with open('/proc/meminfo') as f:
+            for line in f:
+                if line.startswith('MemAvailable'):
+                    return int(line.split()[1]) / 2.0**20
     except OSError:
         pass
     try:
@@ -997,7 +1027,7 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
         bare = os.path.abspath(os.path.expanduser(user))
         if not os.path.isfile(bare):
             sys.exit('No such potential file: %s' % bare)
-        n, p0, p1 = potential_mesh(bare)
+        n, _, p1 = potential_mesh(bare)
         if n != 248 or abs(p1 - 35.98402309428154) > 1e-6:
             sys.exit('%s: %d mesh points up to %.4f fm^-1.  The oscillator chain needs the mesh radial_mesh(200, 48, 5, 10, 36)\n'
                      '(248 points up to 35.9840 fm^-1): python3 nn/make_mesh.py 200 48 5 10 36 MESHFILE' % (bare, n, p1))
@@ -1093,7 +1123,7 @@ def oscillator_namelists(nuc, w, pre, nt, omega, inp, natcut=True):
     for k, text in nml.items():
         if any(len(x) > 380 for x in text.split("'")):
             sys.exit('A path is too long for the programs (400 characters): choose a shorter target folder.')
-        open(os.path.join(w, k + '.nml'), 'w').write(text)
+        write_text(os.path.join(w, k + '.nml'), text)
 
 
 def found(pattern, text, cast=float, last=True):
@@ -1130,7 +1160,7 @@ def oscillator_phi(s, a):
     step('Phi_3', ['./phi3_solve', os.path.join(w, 'solve.nml')], d, os.path.join(w, 'solve.log'), [pre + '_phi.bin'], env, a.force)
     step('Phi_2, Phi_1', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
          [pre + x for x in ('_phi2.bin', '_phi1.bin', '_rhoq_n2.bin', '_rhoq_n1.bin')], env, a.force)
-    sl, dl = open(os.path.join(w, 'solve.log')).read(), open(os.path.join(w, 'dens12.log')).read()
+    sl, dl = read_text(os.path.join(w, 'solve.log')), read_text(os.path.join(w, 'dens12.log'))
     it = found(r'iteration\s+(\d+): E =\s*(-?[\d.]+) MeV, residual\s*([\dE.+-]+)', sl, str)
     if not it:
         sys.exit('No energy in %s' % os.path.join(w, 'solve.log'))
@@ -1300,7 +1330,7 @@ def faddeev_phi(s, a):
         pot = os.path.abspath(os.path.expanduser(user))
         if not os.path.isfile(pot):
             sys.exit('No such potential file: %s' % pot)
-        n, p0, p1 = potential_mesh(pot)
+        n, _, _ = potential_mesh(pot)
         if n != 64:
             sys.exit('%s: %d mesh points.  The Faddeev input uses the 64 points of nn/data/mesh_44_20_1_7_35.dat.' % (pot, n))
         label = a.label or os.path.splitext(os.path.basename(pot))[0]
@@ -1312,7 +1342,8 @@ def faddeev_phi(s, a):
         step('mesh', [py, 'make_mesh.py', '44', '20', '1', '7', '35', mesh], nn, os.path.join(nn, 'logs', 'make_mesh.log'), [mesh], env)
         step('NN potential', [py, 'make_vnn.py', '--mesh', mesh, '--lambda', '450', '--out', pot, '--ppset', 'default'], nn,
              os.path.join(nn, 'logs', 'make_vnn_lam450_default.log'), [pot], env)
-        label, name, tag, desc, lam = 'LambdaCut=450', 'sms450_%s_%s' % (nuc, st), 'LambdaCut=450', 'SMS N4LO+, Lambda = 450 MeV (nn/make_vnn.py)', 450.0
+        label, name, tag = 'LambdaCut=450', 'sms450_%s_%s' % (nuc, st), 'LambdaCut=450'
+        desc, lam = 'SMS N4LO+, Lambda = 450 MeV (nn/make_vnn.py)', 450.0
     stem = 'j12max=5-lambdaSRG=0.000-%s-cE=%s' % (tag, st)
     nd = target(s, 'PHI_DIR', nuc)
     rec = os.path.join(nd, 'phi-%s.h5' % stem)
@@ -1327,7 +1358,7 @@ def faddeev_phi(s, a):
     potfile = pot if user else os.path.relpath(pot, rn)
     if len(potfile) > 500:
         sys.exit('The path of the potential file is too long for the program (512 characters).')
-    open(nml, 'w').write(                               # as run/inputs/sms450_<nuc>_<set>.nml, other potential
+    write_text(nml,                                     # as run/inputs/sms450_<nuc>_<set>.nml, other potential
         "&input\n  nucleus = '%s', pot = 'FILE', potfile = '%s', t32 = .true., coulomb = .true.,\n"
         "  e1 = -8.0, e2 = -7.5, check_h = .true., check3d = 20, write_files = .true., full_wf = .true., lsumout = 99,\n"
         "  prefix = 'output/%s',\n"
@@ -1450,6 +1481,7 @@ def cmd_density(s, a):
 
 # ---------------------------------------------------------------------------------------------------- status
 def status(s):
+    """Command status: settings, programs, tables kept between runs, and the number of files in the target folders."""
     print('Settings (%s)' % ENV)
     for k, v in s.items():
         print('  %-20s %s' % (k, v))
