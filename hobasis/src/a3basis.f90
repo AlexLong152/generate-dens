@@ -11,7 +11,7 @@
 !> between antisymmetric states.
 module a3basis
   use kinds, only: int32, dp, pi
-  use sysutil, only: process_id, rename_file
+  use sysutil, only: part_name, rename_new
   use fastla, only: tmm, symeig
   use ho_lib, only: ho_init, tri, cgc, ninej, twoblock, twoblock_make, twoblock_gen, expm_skew, phase
   use pairme, only: pairop, pair_get, pair_isospin
@@ -21,9 +21,11 @@ module a3basis
             a3_set_cache
   real(dp), parameter :: theta23 = -pi / 3.0_dp  !< angle of the rotation of (pi_1, pi_2) in P23
   !> The antisymmetric states are fixed only up to rotations within a block; every block is therefore computed
-  !> once and kept in this folder, so that all programs use the same states.  GENDENS_ROOT is the top folder of the
-  !> repository; the Makefile sets it at compile time (preprocessor), so the default does not depend on where a program runs.
-  !> Programs whose results must refer to the same states set the same folder with a3_set_cache.
+  !> once and kept in this folder, so that all programs use the same states.  A program uses the states of the file in
+  !> every case, also if it has just computed the block: another program may have stored it first.
+  !> GENDENS_ROOT is the top folder of the repository; the Makefile sets it at compile time (preprocessor), so the
+  !> default does not depend on where a program runs.  Programs whose results must refer to the same states set the same
+  !> folder with a3_set_cache.
   character(400), protected :: a3_cache = GENDENS_ROOT//'/hobasis/output/cfp'
   real(dp), protected :: a3_maxdev = 0.0_dp   !< largest |e (e - 1)| of the eigenvalues e of the antisymmetrisers built so far
 
@@ -82,9 +84,10 @@ contains
   end subroutine a3_set_cache
 
   !> Antisymmetric states of all LS blocks with N <= nmax, L <= lmax and isospin twoT / 2: eigenvectors with
-  !> eigenvalue 1 of the antisymmetriser, read from the cache folder a3_cache or computed and stored there. withpos =
-  !> .true. also fills the index (n1, l1, l2, s) -> state of each block.  verbose: one line of output for every N.
-  !> Of a block in the cache only the number of pair-antisymmetric states is compared with the one expected here.
+  !> eigenvalue 1 of the antisymmetriser, read from the cache folder a3_cache; a missing block is computed and stored
+  !> there first.  withpos = .true. also fills the index (n1, l1, l2, s) -> state of each block.  verbose: one line of
+  !> output for every N.  A block in the cache must be complete and have the number of pair-antisymmetric states expected
+  !> here; its states are not tested.
   subroutine a3_build(set, nmax, lmax, twoT, verbose, withpos)
     type(a3set), intent(out) :: set
     integer, intent(in) :: nmax, lmax, twoT
@@ -94,11 +97,9 @@ contains
     real(dp), allocatable :: g(:, :), e(:, :), a(:, :), w(:)
     real(dp) :: xs(0:1, 0:1), xt(0:1, 0:1)
     integer, allocatable :: orb(:)
-    integer :: N, L, iS, twoS, k, i, j, s, t, o, pass, nas
-    integer(int32) :: hd(2)
-    integer :: u
+    integer :: N, L, iS, twoS, k, i, j, s, t, o, pass, nas, u
     logical :: have_e, ex
-    character(500) :: fn, tmp
+    character(500) :: fn
     call ho_init()
     set%nmax = nmax; set%lmax = lmax; set%twoT = twoT
     call execute_command_line('mkdir -p "' // trim(a3_cache) // '"')
@@ -152,11 +153,7 @@ contains
             write (fn, '(a,a,i0,a,i0,a,i0,a,i0,a)') trim(a3_cache), '/cfp_T', twoT, '_N', N, '_L', L, '_S', twoS, '.bin'
             inquire (file=fn, exist=ex)
             if (ex) then
-              open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
-              read (u) hd
-              if (hd(1) /= b%dna) error stop 'a3_build: cached block does not fit'
-              b%d = hd(2); allocate (b%cfp(b%dna, b%d)); read (u) b%cfp
-              close (u)
+              call read_block(fn, b)
               cycle
             end if
             ! spatial part of P23, needed for both S: made once per (N, L), and only if a block is not in the cache
@@ -183,16 +180,14 @@ contains
             call symeig(a, w)
             a3_maxdev = max(a3_maxdev, maxval(abs(w * (w - 1.0_dp))))
             nas = count(w > 0.5_dp)
-            b%d = nas
-            allocate (b%cfp(b%dna, nas))
-            b%cfp = a(:, b%dna - nas + 1:b%dna)
-            deallocate (a, w)
-            ! written under another name and renamed, so that a program running at the same time never finds half a file
-            write (tmp, '(a,a,i0)') trim(fn), '.tmp', process_id()
-            open (newunit=u, file=tmp, access='stream', form='unformatted', status='replace', action='write')
-            write (u) int([b%dna, b%d], int32); write (u) b%cfp
+            ! written under another name, so that a program running at the same time never finds half a file.  If that one
+            ! has stored the block in the meantime its file is kept: the states are those of the file for both
+            open (newunit=u, file=part_name(fn), access='stream', form='unformatted', status='replace', action='write')
+            write (u) int([b%dna, nas], int32); write (u) a(:, b%dna - nas + 1:b%dna)
             close (u)
-            call rename_file(tmp, fn)
+            deallocate (a, w)
+            call rename_new(part_name(fn), fn)
+            call read_block(fn, b)
           end associate
         end do
         if (have_e) deallocate (g, e)
@@ -201,6 +196,27 @@ contains
         sum(set%b(N, :, 1)%d), sum(set%b(N, :, 2)%d), ',  max |e(e-1)| so far', a3_maxdev
     end do
   end subroutine a3_build
+
+  !> Reads the antisymmetric states of the block b (b%dna is set) from the file fn of the cache folder.
+  subroutine read_block(fn, b)
+    character(*), intent(in) :: fn
+    type(lsblock), intent(inout) :: b
+    integer(int32) :: hd(2)
+    integer :: u, ios
+    open (newunit=u, file=trim(fn), access='stream', form='unformatted', status='old', action='read')
+    read (u, iostat=ios) hd
+    if (ios == 0) then
+      if (hd(1) /= b%dna) error stop 'a3_build: cached block does not fit'
+      b%d = hd(2)
+      allocate (b%cfp(b%dna, b%d))
+      read (u, iostat=ios) b%cfp
+    end if
+    close (u)
+    if (ios /= 0) then
+      write (*, '(3a)') ' a3_build: the file ', trim(fn), ' is incomplete'
+      error stop 'a3_build: incomplete block in the folder of the three-nucleon states'
+    end if
+  end subroutine read_block
 
   !> Releases the large arrays B and idx of a channel; its dimensions and the lists of the states stay.
   subroutine a3_free_chan(ch)

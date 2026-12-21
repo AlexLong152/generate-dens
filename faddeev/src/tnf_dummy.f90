@@ -3,7 +3,8 @@
 !> It is symmetric under the exchange of nucleons 1 and 2, and V^(1) + V^(2) + V^(3) = cE * sum_pairs V_NN, so that
 !> the bound state must be that of the NN potential scaled by (1 + cE) without three-nucleon force.
 !> The real force replaces this file (module name tnf_mod, same two routines): the Makefile compiles the file TNF_SRC,
-!> which is this one if the variable is not set.  A program built without TNF_SRC has no chiral three-nucleon force.
+!> which is this one if the variable is not set.  A program built without TNF_SRC has no chiral three-nucleon force; fad3n
+!> prints which force it has and a warning when this one is used.
 module tnf_mod
   use kinds, only: dp
   use channels, only: nblk, bj, bs, bt, bnc, bl, iso_cmt

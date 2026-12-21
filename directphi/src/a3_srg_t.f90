@@ -3,19 +3,24 @@
 !> choice of the integrator:
 !>   dH/ds = [[T, H], H],  dU/ds = [T, H] U,  s = lambda^-4,  H(0) = T + V_NN (+ V_3N from TNFFILE, a3_tnf, T = 1/2).
 !>
-!>   a3_srg_t OMEGA NMAX TWOJ PAR TWOT LAMBDA POTBARE NLOW OUT [TNFFILE|none [TOL [dp5|rk4d]]]
+!>   a3_srg_t OMEGA NMAX TWOJ PAR TWOT LAMBDA POTBARE NLOW OUT [TNFFILE|none [TOL [dp5|rk4d [CFPDIR]]]]
 !>
 !> OMEGA in MeV; PAR 0 (+) or 1 (-); LAMBDA in fm^-1; POTBARE: bare charge-averaged NN potential on the momentum mesh;
 !> NLOW: largest N of the evolved states written (NMAX: all, as a3_freqconv needs them for the transformation);
 !> TNFFILE: matrix of the three-nucleon force in the same states; TOL: error per step (default 1e-9).
 !> dp5 (default): srg_dp (Dormand-Prince 5(4), integrating factor, symmetric products); rk4d: srg_flow of ../srg.
+!> CFPDIR: folder of the three-nucleon states (a3_cache; default output/cfp of this folder), that of TNFFILE.
+!> The trailer of TNFFILE (header of ../../hobasis/src/a3_tnf.f90) must have the same OMEGA, NMAX, TWOJ and PAR.  Of a
+!> file without trailer, made before 21 Dec 2026, only the dimension is tested, and a line says so.
 !>
 !> Layout of OUT:
 !>   int32 twoJ, par, nmax, nlow, d, dlow;  float64 omega, lambda, E0(bare), E0(lambda);
 !>   int32 aN(d), aL(d), aS(d), ai(d);  float64 hlam(dlow, dlow), t(dlow, dlow), u(dlow, d)
-!> The states are those of a3basis with the cache folder ../output/cfp (a3_cache).
+!> The states are those of a3basis.  OUT is written under the name of part_name (module sysutil) and gets its name when
+!> it is complete.
 program a3_srg_t
   use kinds, only: int32, int64, dp
+  use sysutil, only: part_name, rename_file
   use fastla, only: mm, mmt, tmm, symeig
   use ho_lib, only: ho_init
   use pairme, only: pairop, pair_kinetic, pair_from_file, hb2m
@@ -23,8 +28,7 @@ program a3_srg_t
   use srg_flow, only: srg_evolve
   use srg_dp, only: srg_evolve_dp
   implicit none
-  character(400) :: arg, fpot, fout, ftnf, meth
-  integer(int32) :: dchk
+  character(400) :: arg, fpot, fout, ftnf, meth, cfpdir
   real(dp) :: omega, lambda, tol, sfin, e0, e0l, err1, err2
   ! Momentum mesh of the NN potential files (arguments of radial_mesh, fm^-1): 200 points on (0, 10), half of them
   ! below 5, and 48 points on (10, 36)
@@ -50,7 +54,9 @@ program a3_srg_t
     call get_command_argument(11, arg); read (arg, *) tol
   end if
   if (command_argument_count() >= 12) call get_command_argument(12, meth)
-  call a3_set_cache(GENDENS_ROOT//'/directphi/output/cfp')
+  cfpdir = GENDENS_ROOT//'/directphi/output/cfp'
+  if (command_argument_count() >= 13) call get_command_argument(13, cfpdir)
+  call a3_set_cache(trim(cfpdir))
   call system_clock(c0, rate)
   call ho_init()
   ! operators of one pair in the oscillator basis; the charge average is the state mt = 0 of the isospin-1 pairs
@@ -72,13 +78,8 @@ program a3_srg_t
   call a3_free_chan(ch)
   if (trim(ftnf) /= 'none') then
     if (twoT /= 1) error stop 'a3_srg_t: the three-nucleon force file is for T = 1/2'
-    open (newunit=u, file=trim(ftnf), access='stream', form='unformatted', status='old', action='read')
-    read (u) dchk
-    if (dchk /= d) error stop 'a3_srg_t: dimension of the 3N force file differs'
-    read (u) h
-    close (u)
+    call read_tnf(h)
     vm = vm + 0.5_dp * (h + transpose(h))
-    write (*, '(a,a)') ' 3N force ', trim(ftnf)
   end if
   tm = 0.5_dp * (tm + transpose(tm)); vm = 0.5_dp * (vm + transpose(vm))
   h = tm + vm
@@ -118,11 +119,39 @@ program a3_srg_t
   h = hl; call symeig(h, w); e0l = w(1)
   write (*, '(a,f14.8,a,es9.2,a)') ' evolved Hamiltonian: lowest eigenvalue', e0l, ' MeV (difference', e0l - e0, ')'
   ! hlam, t and the rows of U between the first dl states; the columns of U are all d bare states
-  open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
+  open (newunit=u, file=part_name(fout), access='stream', form='unformatted', status='replace', action='write')
   write (u) int([twoJ, par, nmax, nlow, d, dl], int32)
   write (u) omega, lambda, e0, e0l
   write (u) int(ch%aN, int32), int(ch%aL, int32), int(ch%aS, int32), int(ch%ai, int32)
   write (u) hl(1:dl, 1:dl), tm(1:dl, 1:dl), uu(1:dl, :)
   close (u)
+  call rename_file(part_name(fout), fout)
   call system_clock(c1); write (*, '(a,a,a,f9.1,a)') ' wrote ', trim(fout), ', total time', real(c1 - c0, dp) / rate, ' s'
+contains
+
+  !> Reads the matrix w of the three-nucleon force from the file ftnf of a3_tnf and stops if it is not that of the channel
+  !> (dimension d; omega, nmax, twoJ and par of the trailer).
+  subroutine read_tnf(w3)
+    real(dp), intent(out) :: w3(:, :)
+    integer(int32) :: dfile, ih(4)
+    character(8) :: tag
+    real(dp) :: rh(4)
+    integer :: ut, ios
+    open (newunit=ut, file=trim(ftnf), access='stream', form='unformatted', status='old', action='read')
+    read (ut) dfile
+    if (dfile /= d) error stop 'a3_srg_t: dimension of the 3N force file differs'
+    read (ut) w3
+    write (*, '(a,a)') ' 3N force ', trim(ftnf)
+    read (ut, iostat=ios) tag, ih, rh
+    close (ut)
+    if (ios /= 0) then
+      write (*, '(a)') ' Note: the file has no trailer with its parameters; only its dimension was compared'
+      return
+    end if
+    if (tag /= 'TNF-par1') error stop 'a3_srg_t: unknown trailer of the 3N force file'
+    write (*, '(a,f7.2,a,i3,a,i2,a,a,a,f10.6,a,f9.5,a,f8.2,a)') '   made for omega =', rh(1), ' MeV, N <=', ih(1), ', J = ', &
+      ih(2), '/2', merge('-', '+', ih(3) == 1), ': c_E =', rh(2), ', c_D =', rh(3), ', Lambda =', rh(4), ' MeV'
+    if (any(ih(1:3) /= [nmax, twoJ, par]) .or. abs(rh(1) - omega) > 1.0e-9_dp) &
+      error stop 'a3_srg_t: the 3N force file was made for another N, J, parity or omega'
+  end subroutine read_tnf
 end program a3_srg_t

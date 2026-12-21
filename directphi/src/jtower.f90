@@ -33,8 +33,8 @@
 !>
 !> The antisymmetric states of a block are fixed only up to a rotation.  Every block of a level n >= 4 is therefore
 !> computed once and kept in tower_dir (three nucleons: in the folder of a3basis); all later files (amplitudes,
-!> densities) refer to these states.  A block depends on the blocks of the lower levels: if a file of a lower level is
-!> deleted, delete the whole folder.
+!> densities) refer to these states.  A block depends on the blocks of the lower levels: every file carries a fingerprint
+!> of the parent states it is expanded in, and a file made with other parents is made again (block_check).
 module jtower
   use kinds, only: int32, int64, dp, i8
   use, intrinsic :: iso_fortran_env, only: sp => real32
@@ -60,10 +60,13 @@ module jtower
   real(dp), parameter :: tower_wmax = 1.0e6_dp       !< elements of each work array of P, per thread (4.2e6 in a parallel region)
   logical, parameter :: tower_verbose = .false.      !< one line per computed block
   integer, parameter :: bs_chunk = 262144            !< single-precision B: elements converted at a time (brows)
+  character(8), parameter :: file_mark = 'TOWER-m1'  !< in front of the two fingerprints at the end of a file of tower_dir
   ! ---- table of ln n! for w6 and w9, filled once by w_init (tower_build calls it before any parallel region)
   integer, parameter :: nlf = 400             !< largest n of the table
   real(dp) :: lfd(0:nlf)                      !< lfd(n) = ln n!
   logical :: wready = .false.                 !< the table is filled
+  integer :: nremade = 0                      !< files of tower_dir replaced by the current tower_build (block_check)
+  real(dp), parameter :: dev_max = 1.0e-6_dp  !< largest deviation of an antisymmetriser that is accepted (usual: 1e-14)
 
   !> Parent expansion of the states with N quanta of one channel.  Group g: parent channel gcp, nucleon (gn gl gj),
   !> rows goff+1 .. goff+gdim = the parent states with N - 2 gn - gl quanta, in their order.
@@ -73,6 +76,7 @@ module jtower
     integer, allocatable :: gcp(:), gn(:), gl(:), gj(:), goff(:), gdim(:)   !< (ngrp) labels of the groups; gj = 2 j_x
     real(dp), allocatable :: B(:, :)          !< (nrow, ncol) coefficients of fractional parentage
     real(sp), allocatable :: Bs(:, :)         !< B rounded to single precision (tower_single); B is then not kept
+    integer(int64) :: mark = 0                !< fingerprint of the states: of B and of the marks of the parents (mark_states)
   end type jblock
 
   !> One channel (J, parity, T) of a level: its states, ordered in N, and their parent expansion
@@ -323,6 +327,9 @@ contains
       if (lazy) call tower_free(tw, n - 1)
       if (lazy .and. n == amax) call tower_free(tw, n)
       call system_clock(c1)
+      if (nremade > 0) write (*, '(a,i2,a,i6,a)') ' level', n, ':', nremade, &
+        ' files made with other parent states, or by an older version without fingerprints, were made again'
+      nremade = 0
       if (verbose) then
         nstates = 0
         do k = 1, tw%lev(n)%nch
@@ -396,7 +403,7 @@ contains
       ! a block to be computed needs the matrices of the level below (they may have been released)
       do ib = 1, nb
         if (bl(ib)%nrow == 0) cycle
-        inquire (file=block_file(n, bj(ib), bt(ib), bn(ib)), exist=ex)
+        call block_check(block_file(n, bj(ib), bt(ib), bn(ib)), bl(ib), mark_parents(tw, n, bn(ib), bl(ib)), ex)
         if (.not. ex) then
           call tower_load(tw, n - 1); exit
         end if
@@ -469,6 +476,7 @@ contains
     call move_alloc(a%gcp, b%gcp); call move_alloc(a%gn, b%gn); call move_alloc(a%gl, b%gl); call move_alloc(a%gj, b%gj)
     call move_alloc(a%goff, b%goff); call move_alloc(a%gdim, b%gdim)
     if (allocated(a%B)) call move_alloc(a%B, b%B)
+    b%mark = a%mark
   end subroutine move_alloc_block
 
   !> Level 2: the antisymmetric pair states (n (l s) J, T) by channel (J, parity, T <= tcap / 2), ordered in N, and
@@ -639,6 +647,7 @@ contains
                 do a = 1, dN
                   tower_dev = max(tower_dev, abs(sum(b%B(:, a)**2) - 1.0_dp))
                 end do
+                if (tw%amax >= 4) b%mark = mark_states(b, 1_int64)
               end associate
             end do
             tw%lev(3)%nch = nc; tw%lev(3)%idx(twoJ, par, twoT) = nc
@@ -1154,16 +1163,22 @@ contains
     real(dp), allocatable :: pm(:, :), ev(:), x(:, :), y(:, :), s1(:, :), s2(:, :), cc(:, :)
     real(dp) :: trp, d4f, dev
     logical :: ex, ok
+    integer(int64) :: pmark                     ! fingerprint of the parents
     character(500) :: fn, tmpn
     integer(int64) :: t0, t1, t2, rate, ta, tb
     real(dp) :: tapp, tort
     dd = b%nrow; b%ncol = 0
     if (dd == 0) return
-    fn = block_file(n, twoJ, twoT, nq)
+    fn = block_file(n, twoJ, twoT, nq); pmark = mark_parents(tw, n, nq, b)
+    call block_check(fn, b, pmark, ex)
+    if (ex) then
+      if (.not. lazy) call block_read(fn, b)
+      return
+    end if
     inquire (file=fn, exist=ex)
     if (ex) then
-      call block_read(fn, b, lazy)
-      return
+      !$omp atomic
+      nremade = nremade + 1
     end if
     call system_clock(t0, rate)
     ! pieces with R formed, as the trace below needs it
@@ -1284,10 +1299,16 @@ contains
       '   block L', n, ' J', twoJ, ' T', twoT, &
       ' N', nq, ': rows', dd, ', states', b%ncol, ', pieces', npc, ', R', real(t1 - t0, dp) / rate, ' s, states', &
       real(t2 - t1, dp) / rate, ' s (A x', tapp, ', orth.', tort, '), dev', dev
+    if (dev > dev_max) then
+      write (*, '(a,a,a,es9.2)') ' ', trim(fn), ': deviation of the antisymmetriser', dev
+      error stop 'jtower: the states of a block are not antisymmetric'
+    end if
+    b%mark = mark_states(b, pmark)
     ! written under a name of its own and then renamed: no other run sees an incomplete file
     write (tmpn, '(a,a,i0,a,i0)') trim(fn), '.tmp', process_id(), '_', omp_get_thread_num()
     open (newunit=u, file=tmpn, access='stream', form='unformatted', status='replace', action='write')
     write (u) int([dd, b%ncol, b%ngrp], int32); write (u) b%B
+    write (u) file_mark, pmark, b%mark
     close (u)
     call rename_file(tmpn, fn)
     if (lazy) deallocate (b%B)
@@ -1365,24 +1386,85 @@ contains
     end do
   end subroutine tower_single
 
-  !> Reads the matrix B of the block b from the file fn of the tower folder; stops if the file does not fit the block.
-  !> head_only: the number of states only.
-  subroutine block_read(fn, b, head_only)
+  !> Next value of a fingerprint h after the number k >= 0 (0 <= h < 2^31 - 1).
+  pure integer(int64) function mix(h, k)
+    integer(int64), intent(in) :: h, k
+    integer(int64), parameter :: p = 2147483647_int64
+    mix = mod(h * 48271_int64 + mod(k, p) + 1, p)
+  end function mix
+
+  !> Fingerprint of the states of the block b: of the start value h (mark_parents) and of the elements of B to 1e-9.
+  pure integer(int64) function mark_states(b, h) result(m)
+    type(jblock), intent(in) :: b
+    integer(int64), intent(in) :: h
+    integer :: i, j
+    m = h
+    do j = 1, b%ncol
+      do i = 1, b%nrow
+        m = mix(m, nint(b%B(i, j) * 1.0e9_dp, int64) + 2000000000_int64)
+      end do
+    end do
+  end function mark_states
+
+  !> Fingerprint of the rows of the block b (nq quanta, level n >= 4): labels of the groups and marks of the parents.  The
+  !> matrix B of a file refers to the parent states with this fingerprint only.
+  pure integer(int64) function mark_parents(tw, n, nq, b) result(m)
+    type(tower), intent(in) :: tw
+    integer, intent(in) :: n, nq
+    type(jblock), intent(in) :: b
+    integer :: g, k, lab(7)
+    m = mix(int(n, int64), int(nq, int64))
+    do g = 1, b%ngrp
+      associate (c => tw%lev(n - 1)%c(b%gcp(g)))
+        lab = [c%twoJ, c%par, c%twoT, b%gn(g), b%gl(g), b%gj(g), b%gdim(g)]
+        do k = 1, 7
+          m = mix(m, int(lab(k), int64))
+        end do
+        m = mix(m, c%b(nq - 2 * b%gn(g) - b%gl(g))%mark)
+      end associate
+    end do
+  end function mark_parents
+
+  !> ok = .true. if the file fn of the tower folder holds the states of the block b, expanded in the parents with the
+  !> fingerprint pmark; b then gets its number of states and its mark.  A file of an older version has no fingerprints
+  !> and is not taken.  Layout: int32 rows, states, row groups;  float64 B;  file_mark, int64 fingerprints of the parents
+  !> and of the states.
+  subroutine block_check(fn, b, pmark, ok)
     character(*), intent(in) :: fn
     type(jblock), intent(inout) :: b
-    logical, intent(in), optional :: head_only
+    integer(int64), intent(in) :: pmark
+    logical, intent(out) :: ok
+    integer(int32) :: hd(3)
+    integer(int64) :: nbytes, m(2)
+    character(8) :: mark
+    integer :: u
+    ok = .false.
+    inquire (file=fn, exist=ok, size=nbytes)
+    if (.not. ok) return
+    ok = .false.
+    if (nbytes < 36) return
+    open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
+    read (u) hd
+    if (hd(1) == b%nrow .and. hd(3) == b%ngrp .and. nbytes == 36 + 8_int64 * hd(1) * hd(2)) then
+      read (u, pos=nbytes - 23) mark, m
+      ok = mark == file_mark .and. m(1) == pmark
+    end if
+    close (u)
+    if (ok) then
+      b%ncol = hd(2); b%mark = m(2)
+    end if
+  end subroutine block_check
+
+  !> Reads the matrix B of the block b from the file fn of the tower folder, which block_check has accepted.
+  subroutine block_read(fn, b)
+    character(*), intent(in) :: fn
+    type(jblock), intent(inout) :: b
     integer(int32) :: hd(3)
     integer :: u
     open (newunit=u, file=fn, access='stream', form='unformatted', status='old', action='read')
-    ! rows, states, row groups
     read (u) hd
-    if (hd(1) /= b%nrow .or. hd(3) /= b%ngrp) error stop 'jtower: cached block does not fit (delete the tower folder)'
+    if (hd(1) /= b%nrow .or. hd(3) /= b%ngrp) error stop 'jtower: a file of the tower folder does not fit its block'
     b%ncol = hd(2)
-    if (present(head_only)) then
-      if (head_only) then
-        close (u); return
-      end if
-    end if
     allocate (b%B(b%nrow, b%ncol)); read (u) b%B
     close (u)
   end subroutine block_read

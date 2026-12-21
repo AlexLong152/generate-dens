@@ -2,17 +2,24 @@
 !> mode = 1: cubic Hermite polynomial on the interval with the derivatives at its ends taken from the
 !>           parabola through three neighbouring points (4 points);
 !>        4, 6, 8: Lagrange polynomial through that many neighbouring points (interp_default = 6).
-!> The mode is an argument of every routine: the module holds no state.
+!> The mode is an argument of every routine: the module holds no state.  The routines do not test it: a program that reads
+!> the mode from its input asks interp_known first.
 !> Beyond the last mesh point the function is taken to be zero (i0 = 0); below the first point the polynomial of
 !> the first interval is continued.  The mesh must have at least as many points as the stencil.
 module interp
   use kinds, only: dp
   implicit none
   private
-  public :: stencil_size, stencil, deriv_stencil, nsmax, interp_default
+  public :: interp_known, stencil_size, stencil, deriv_stencil, nsmax, interp_default
   integer, parameter :: nsmax = 8           !< points of the largest stencil
   integer, parameter :: interp_default = 6  !< mode used if the input does not set another one
 contains
+
+  !> True for the modes that are implemented: 1, 4, 6, 8.
+  pure logical function interp_known(mode) result(known)
+    integer, intent(in) :: mode
+    known = any(mode == [1, 4, 6, 8])
+  end function interp_known
 
   !> Number of mesh points of the interpolation stencil: 6 or 8 for the modes 6 and 8, otherwise 4.
   pure integer function stencil_size(mode) result(ns)

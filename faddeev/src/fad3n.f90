@@ -2,16 +2,23 @@
 !> Usage:  fad3n input.nml     (namelist &input, see README.md)
 !>
 !> The energy is the zero of eta(E) - 1, found by the secant method from the start energies e1 and e2.  The search ends
-!> after at most itmax steps without a test of convergence: the printed eta - 1 tells whether it has converged.  The
-!> result is a bound state only if E is negative and below the energies of the two-body bound states, which
-!> two_body_report prints.
+!> when E changes by less than etol, or after itmax steps; it has converged if |eta - 1| is then below the larger one of
+!> etol |d eta/dE| and 100 atol, the accuracy of eta.  A run that has not converged, or whose result is not a bound
+!> state, ends like any other one: it writes its files and has the exit status 0.  It says so in lines that start with
+!>   ' WARNING: not converged:'      energy search or Arnoldi iteration (at the last energy) ended above its tolerance;
+!>   ' WARNING: not a bound state:'  E >= 0, or E not below the lowest two-body bound state of two_body_report,
+!> printed after the energy search, at the end of the output and on standard error.  Wrong input is an error.
 !>
 !> The three-nucleon force (tnf = .true.) is that of the module tnf_mod linked to the program: the test force of
 !> tnf_dummy.f90, proportional to the NN potential, unless the Makefile is called with TNF_SRC = ../tnf/src/tnf_mod.f90.
+!> The Makefile hands the name of the file to this source (preprocessor symbol TNF_FILE); the program prints which force
+!> it is, and a warning if the test force is used.
 program fad3n
+  use, intrinsic :: iso_fortran_env, only: error_unit
   use kinds, only: dp
+  use sysutil, only: part_name, rename_file
   use quadrature, only: radial_mesh
-  use interp, only: interp_default
+  use interp, only: interp_default, interp_known
   use channels, only: istate, setup_blocks, build_chset, find_channel, write_channel_table, chset_t
   use potential, only: pot_model, pot_setup, pot_set_hb2m, pot_restrict, pot_np_in_all_pairs, pot_reverse_tensor, &
       two_body_report, hb2m
@@ -30,7 +37,7 @@ program fad3n
   real(dp) :: hb2m_in = -1.0_dp   !< hbar^2/m in MeV fm^2; not positive: value of module potential
   integer :: j12max = 1, l12max = 99, lammax = 99, lsummax = 99   !< largest j, l, lam, l + lam of the Faddeev channels
   ! t32: channels with T = 3/2; coulomb: pp Coulomb force in 3He; cib_np: np force in all pairs; mesh_only: stop after
-  ! meshfile is written (no effect without meshfile); write_files: wave-function files (only together with full_wf)
+  ! meshfile is written (an error without meshfile); write_files: wave-function files (only together with full_wf)
   logical :: t32 = .false., coulomb = .true., cib_np = .false., mesh_only = .false., write_files = .true.
   ! solver meshes: radial_mesh(np1, np2, pa, pb, pc) for p, which must be the mesh of the potential file, and
   ! radial_mesh(nq1, nq2, qa, qb, qc) for q, limits in fm^-1; nx: angular points of the permutation operator
@@ -84,6 +91,13 @@ program fad3n
               ekin_o, pls(0:2, 2, 2), psym, rp, rn, zp, zn, pt32, sgn, dev, dmax, amax, k1(3), k2(3), k3(3), rr(9)
   complex(dp) :: c123(8, 8), c132(8, 8), c321(8, 8), c231(8, 8)
   integer :: m1, m2, m3, t1i, t2i, t3i, twoM, ipt
+  character(*), parameter :: tnf_file = TNF_FILE   !< source of the module tnf_mod linked to the program
+  real(dp), parameter :: stepmax = 1.0e4_dp   !< largest step of the energy search (MeV)
+  real(dp) :: e2b   !< energy of the lowest two-body bound state (MeV), 0 if there is none
+  real(dp) :: slope, etatol   !< |d eta/dE| from two energies that differ by etol or more; tolerance of |eta - 1|
+  logical :: flat, arn_ok   !< no next energy; Arnoldi iteration at the last energy converged
+  character(200) :: warnings(5), line   !< the warnings of this run, printed again at the end
+  integer :: nwarn = 0, nstep = 0   !< number of warnings; of steps of the energy search
 
   call get_command_argument(1, inpfile)
   if (len_trim(inpfile) == 0) error stop 'usage: fad3n input.nml'
@@ -98,6 +112,10 @@ program fad3n
   case ('3He'); twoMT_in = 1
   case default; error stop 'nucleus must be 3H or 3He'
   end select
+  if (.not. interp_known(interp_mode)) error stop 'interp_mode must be 1, 4, 6 or 8'
+  if (check_h .and. .not. interp_known(interp_alt)) error stop 'interp_alt must be 1, 4, 6 or 8'
+  if (mesh_only .and. len_trim(meshfile) == 0) error stop 'mesh_only = .true. needs the name of the mesh file, meshfile'
+  if (kmax < 1) error stop 'kmax must be at least 1'
 
   write (*, '(a)') ' fad3n: Faddeev equation for the three-nucleon bound state'
   write (*, '(a,a,a,i2,a,a)') ' nucleus ', trim(nucleus), ' (2 M_T = ', twoMT_in, '), potential ', trim(pot)
@@ -105,6 +123,7 @@ program fad3n
   write (*, '(a,i2,a,i3,a,i3,a,i3,a,l2,a,l2,a,l2)') ' j12max =', j12max, ', l12max =', l12max, ', lammax =', lammax, &
     ', lsummax =', lsummax, ', T=3/2:', t32, ', Coulomb:', coulomb .and. twoMT_in == 1, ', np force in all pairs:', cib_np
   write (*, '(a,i2,a,l2)') ' interpolation mode:', interp_mode, ',  interpolation of (E - H0) psi:', smooth_interp
+  call report_tnf()
 
   ! ---- meshes
   npm = np1 + np2; nqm = nq1 + nq2
@@ -114,11 +133,12 @@ program fad3n
   write (*, '(a,i4,a,i3,a,3f8.3,a,i4,a,i3,a,3f8.3,a,i3)') ' p mesh:', np1, ' +', np2, ' (', pa, pb, pc, '),  q mesh:', nq1, &
     ' +', nq2, ' (', qa, qb, qc, '),  nx =', nx
   if (len_trim(meshfile) > 0) then
-    open (newunit=u, file=trim(meshfile), status='replace', action='write')
+    open (newunit=u, file=part_name(meshfile), status='replace', action='write')
     do i = 1, npm
       write (u, '(es24.16)') pm(i)
     end do
     close (u)
+    call rename_file(part_name(meshfile), meshfile)
     write (*, '(a,a)') ' p mesh written to ', trim(meshfile)
     if (mesh_only) stop
   end if
@@ -142,7 +162,7 @@ program fad3n
     write (*, '(a)') ' DIAGNOSTIC: sign of the tensor coupling reversed'
   end if
   write (*, '(a,i4,a,i4,a,i4)') ' Faddeev channels:', fset%nch, ' (space-spin channels:', fset%nss, '), groups:', fset%ngrp
-  call two_body_report(6)
+  call two_body_report(6, e2b)
   call fad_init(npm, pm, wpm, nqm, qm, wqm, twoMT_in, smooth_interp)
 
   ! ---- permutation operator on the solver meshes
@@ -177,16 +197,43 @@ program fad3n
   write (*, '(a)') ' energy search:   E (MeV)            eta          Arnoldi steps   residual    time (s)'
   call eta_of_e(e1, etaa); ea = e1
   call eta_of_e(e2, etab); eb = e2
+  slope = 0.0_dp; flat = .false.
+  if (abs(eb - ea) >= etol) slope = abs((etab - etaa) / (eb - ea))
   do it = 1, itmax
+    ! flat: the line through the last two points has no zero, or one that is farther than stepmax away
+    flat = abs(etab - etaa) * stepmax <= abs((1.0_dp - etab) * (eb - ea))
+    if (flat) exit
     ! zero of the straight line through the last two points (E, eta - 1)
     enew = eb + (1.0_dp - etab) * (eb - ea) / (etab - etaa)
     ea = eb; etaa = etab
     eb = enew
     call eta_of_e(eb, etab)
+    nstep = it
     if (abs(eb - ea) < etol) exit
+    slope = abs((etab - etaa) / (eb - ea))
   end do
+  etatol = max(etol * slope, 100.0_dp * atol)
   enorm = eb
   write (*, '(a,f14.7,a,es10.2,a,i5)') ' E =', enorm, ' MeV   (eta - 1 =', etab - 1.0_dp, '),  kernel applications:', nkernel
+  if (.not. abs(etab - 1.0_dp) < etatol) then
+    write (line, '(a,i0,a,i0,a,es9.2,a,es9.2)') 'not converged: energy search ended after ', nstep, ' steps (itmax = ', itmax, &
+      ') with |eta - 1| =', abs(etab - 1.0_dp), ', tolerance', etatol
+    if (flat) line = trim(line)//', no zero of the line through the last two energies'
+    call warn(line)
+  end if
+  if (.not. arn_ok) then
+    write (line, '(a,i0,a,i0,a,es9.2,a,es9.2)') 'not converged: Arnoldi iteration at the last energy ended after ', niter, &
+      ' steps (kmax = ', kmax, ') with the residual', resid, ', tolerance', 100.0_dp * atol
+    call warn(line)
+  end if
+  if (.not. enorm < 0.0_dp) then
+    write (line, '(a,f16.6,a)') 'not a bound state: E =', enorm, ' MeV is not negative'
+    call warn(line)
+  else if (.not. enorm < e2b) then
+    write (line, '(a,f16.6,a,f16.6,a)') 'not a bound state: E =', enorm, ' MeV is not below the two-body bound state at', &
+      e2b, ' MeV'
+    call warn(line)
+  end if
 
   ! ---- full wave function in the Faddeev channels, normalisation, expectation values
   allocate (chi(np, nq, fset%nch), big(np, nq, fset%nch), vpsi(np, nq, fset%nch))
@@ -194,7 +241,13 @@ program fad3n
   big = psi + chi
   ! 3 <psi|Psi> = <Psi|Psi> summed over all partial waves; sign: 3S1 channel with lam = 0, T = 1/2 positive at the
   ! smallest momenta
-  psi = psi / sqrt(3.0_dp * dotw(psi, big))
+  norm_f = 3.0_dp * dotw(psi, big)
+  if (.not. norm_f > 0.0_dp) then
+    ! possible only far from a solution: the norm is that of an antisymmetric function up to the errors of P
+    call warn('not converged: 3 <psi|Psi> is not positive, its absolute value is used for the normalisation')
+    norm_f = max(abs(norm_f), tiny(1.0_dp))
+  end if
+  psi = psi / sqrt(norm_f)
   k = find_channel(fset, 0, 1, 1, 0, 1, 1)
   if (k == 0) k = 1
   sgn = sign(1.0_dp, psi(1, 1, k))
@@ -387,16 +440,45 @@ program fad3n
       ! energies in the header: E, <T>, <V_NN> with the Coulomb force, <V_3N>, the same in both files
       call write_wf(trim(prefix)//'_faddeev.wf', twoMT, np, p, wp, nq, q, wq, fset, psi, enorm, ekin, evs + evc, ev3)
       call write_wf(trim(prefix)//'_full.wf', twoMT, npo, po, wpo, nqo, qo, wqo, oset, psio, enorm, ekin, evs + evc, ev3)
-      open (newunit=u, file=trim(prefix)//'_channels.txt', status='replace', action='write')
+      open (newunit=u, file=part_name(trim(prefix)//'_channels.txt'), status='replace', action='write')
       call write_channel_table(fset, u, 'channels of the Faddeev component ('//trim(prefix)//'_faddeev.wf)')
       call write_channel_table(oset, u, 'channels of the full wave function ('//trim(prefix)//'_full.wf)')
       close (u)
+      call rename_file(part_name(trim(prefix)//'_channels.txt'), trim(prefix)//'_channels.txt')
       write (*, '(a,a,a)') ' files written: ', trim(prefix), '_faddeev.wf, _full.wf, _channels.txt'
     end if
   end if
   write (*, '(a,f9.2,a)') ' total time', omp_get_wtime() - tstart, ' s'
+  do i = 1, nwarn
+    write (*, '(2a)') ' WARNING: ', trim(warnings(i))
+    write (error_unit, '(2a)') ' WARNING: ', trim(warnings(i))
+  end do
 
 contains
+
+  !> Prints a warning and keeps it for the end of the output, where all of them are printed again.
+  subroutine warn(text)
+    character(*), intent(in) :: text
+    write (*, '(2a)') ' WARNING: ', trim(text)
+    nwarn = nwarn + 1
+    warnings(nwarn) = text
+  end subroutine warn
+
+  !> Prints which three-nucleon force is linked to the program and, if it is used, its constants.
+  subroutine report_tnf()
+    character(80) :: name
+    select case (tnf_file)
+    case ('tnf_dummy.f90'); name = 'test force c_E V_NN(12)'
+    case ('tnf_mod.f90'); name = 'N2LO'
+    case default; name = 'module tnf_mod'
+    end select
+    write (*, '(6a)') ' three-nucleon force linked: ', trim(name), ' (', tnf_file, ')', trim(merge(', used    ', ', not used', tnf))
+    if (.not. tnf) return
+    write (*, '(a,f8.2,a,3f9.4,a,f9.5,a,f10.6)') '   Lambda =', tnf_lambda, ' MeV,  c1 c3 c4 =', tnf_c1, tnf_c3, tnf_c4, &
+      ' GeV^-1,  c_D =', tnf_cd, ',  c_E =', tnf_ce
+    if (tnf_file == 'tnf_dummy.f90') call warn('the three-nucleon force is the test force c_E V_NN(12) of tnf_dummy.f90, ' &
+      //'Lambda, c_i and c_D have no effect')
+  end subroutine report_tnf
 
   !> Column iq of the channel table: 1 l, 2 s, 3 j, 4 t, 5 lam, 6 2I, 7 2T.
   function chq(set, iq) result(v)
@@ -418,14 +500,15 @@ contains
   end function chq
 
   !> Largest real eigenvalue eta of the Faddeev kernel at the energy e in MeV (t matrix, then Arnoldi iteration); prints
-  !> one line.  psi of the program is the start vector and returns the eigenvector.
+  !> one line.  psi of the program is the start vector and returns the eigenvector; niter, resid and arn_ok of the program
+  !> return the steps, the residual and the convergence of the Arnoldi iteration.
   subroutine eta_of_e(e, etav)
     real(dp), intent(in) :: e
     real(dp), intent(out) :: etav
     real(dp) :: ta
     ta = omp_get_wtime()
     call tmatrix(e)
-    call arnoldi(psi, etav, kmax, atol, niter, resid)
+    call arnoldi(psi, etav, kmax, atol, niter, resid, arn_ok)
     write (*, '(a,f16.8,f18.10,i10,es16.2,f10.2)') '               ', e, etav, niter, resid, omp_get_wtime() - ta
   end subroutine eta_of_e
 end program fad3n

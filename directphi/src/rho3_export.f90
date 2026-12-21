@@ -33,9 +33,10 @@ program rho3_export
   use kinds, only: int32, int64, dp
   use fastla, only: mm, mmt, tmm, symeig
   use ho_lib, only: ho_init
-  use pairme, only: hb2m
-  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_free_chan, a3_set_cache
-  use srg3file, only: srg3hd, srg3_open
+  use pairme, only: hb2m, pairop, pair_kinetic
+  use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan, a3_set_cache
+  use srg3file, only: srg3hd, srg3_open, srg3_check_states
+  use sysutil, only: part_name, rename_file
   use dilation, only: dil_radial, dil_jj, jj_labels
   implicit none
   !> One block of rho_3: outgoing channel cb, channel ck, mta = 2 MT_a
@@ -64,9 +65,10 @@ program rho3_export
   type(blk), allocatable :: bl(:)
   type(cdat), allocatable, target :: cd(:)
   type(a3set) :: set
-  type(chan) :: ch
+  type(chan) :: ch, chl      ! the space of the file; its part N <= nlow
+  type(pairop) :: opt
   integer(int32), allocatable :: slab(:)
-  real(dp), allocatable :: r(:, :), w(:), uu(:, :), tmp(:, :), skip(:), g(:, :)
+  real(dp), allocatable :: r(:, :), w(:), uu(:, :), tmp(:, :), skip(:), g(:, :), tf(:, :), tm(:, :)
   integer :: u, nchan, nblk, ic, ib, i, k, ntot, nm, nused, nstat, twoT, lmax, nxs, nfile
   logical :: nat, ex, vfile, conv
   integer, allocatable :: jl(:, :)
@@ -99,6 +101,7 @@ program rho3_export
   ! hd: 27182, version, A, 3, twoJ, par, twoT, twoMT, ntot, channels, blocks (written by phi3_dens)
   read (u) hd, rh
   if (hd(1) /= 27182 .or. hd(4) /= 3) error stop 'rho3_export: not a three-nucleon density file'
+  if (hd(11) < 1) error stop 'rho3_export: the density file has no blocks (incomplete)'
   ntot = hd(9); nchan = hd(10); nblk = hd(11)
   allocate (cd(nchan), bl(nblk))
   do ic = 1, nchan
@@ -247,12 +250,17 @@ program rho3_export
         nm = ntot; if (mod(ntot, 2) /= c%par) nm = ntot - 1   ! largest N of the parity of the channel
         fn = srg_file(twoT, c%twoJ, c%par)
         inquire (file=trim(fn), exist=ex)
+        if (.not. ex .and. trim(fn) /= 'none' .and. c%twoJ <= 9) then
+          write (*, '(a,a)') ' missing: ', trim(fn)
+          error stop 'rho3_export: a three-nucleon file is missing (J <= 9/2 needs one per channel)'
+        end if
         if (ex) then
           call srg3_open(fn, u, sh)
+          if (lambda > 0.0_dp .and. abs(lambda - sh%lambda) > 1.0e-9_dp) error stop 'rho3_export: the files differ in lambda'
           lambda = sh%lambda
-          allocate (slab(4 * sh%d), skip(2 * int(sh%dlow, int64) * sh%dlow), uu(sh%dlow, sh%d))
-          ! labels of the bare states; H(lambda) and T are skipped; U (rows: evolved states, columns: bare states)
-          read (u) slab, skip, uu
+          allocate (slab(4 * sh%d), skip(int(sh%dlow, int64) * sh%dlow), tf(sh%dlow, sh%dlow), uu(sh%dlow, sh%d))
+          ! labels of the bare states; H(lambda) is skipped; T; U (rows: evolved states, columns: bare states)
+          read (u) slab, skip, tf, uu
           close (u)
           deallocate (skip)
           ! a Hamiltonian-only conversion of an earlier tool wrote U = 1 into a file of version 1
@@ -272,6 +280,13 @@ program rho3_export
               any(slab(2 * sh%d + 1:2 * sh%d + ch%d) /= ch%aS) .or. any(slab(3 * sh%d + 1:3 * sh%d + ch%d) /= ch%ai)) &
             error stop 'rho3_export: states of the three-nucleon file differ'
           if (count(ch%aN <= nm) /= c%d) error stop 'rho3_export: low space differs from the density file'
+          ! the kinetic energy of the file against that between the states of this folder of blocks, N <= nlow
+          call a3_chan(set, c%twoJ, c%par, sh%nlow, chl)
+          if (chl%d /= sh%dlow) error stop 'rho3_export: dimension of the low space differs'
+          call pair_kinetic(sh%omega, sh%nlow, opt)
+          allocate (tm(chl%d, chl%d)); call a3_pair_matrix(chl, opt, tm)
+          call srg3_check_states(fn, tf, tm)
+          deallocate (tf, tm); call a3_free_chan(chl)
           ! bare states in the full space of the file, v^T U(1:d, :), then in its jj states, c = B U^T v
           allocate (tmp(c%nst, ch%d))
           call tmm(c%v, uu(1:c%d, :), tmp)
@@ -331,7 +346,8 @@ program rho3_export
   write (*, '(a,es10.3)') ' weight outside the space of the states written (sum of occ (1 - |c|^2)):', wout
   ! ---- states file
   ! layout: INTERFACE.md, version 2 if the states are in the basis of omega_bare
-  open (newunit=u, file=trim(fout) // '_states.bin', access='stream', form='unformatted', status='replace', action='write')
+  open (newunit=u, file=part_name(trim(fout) // '_states.bin'), access='stream', form='unformatted', status='replace', &
+        action='write')
   if (conv) then
     write (u) int([31415, 2, 1, nused], int32)
     write (u) omb, hb2m, sqrt(hb2m / omb), lambda, rh(1), sqrt(hb2m / rh(1))
@@ -350,7 +366,7 @@ program rho3_export
   end do
   close (u)
   ! ---- density file
-  open (newunit=u, file=trim(fout) // '_rho3.bin', access='stream', form='unformatted', status='replace', action='write')
+  open (newunit=u, file=part_name(trim(fout) // '_rho3.bin'), access='stream', form='unformatted', status='replace', action='write')
   write (u) int([27182, 1, int(hd(3)), 3, int(hd(5)), int(hd(6)), int(hd(7)), int(hd(8)), ntot, nused, nblk], int32)
   write (u) rh
   do k = 1, nused
@@ -380,6 +396,7 @@ program rho3_export
     end associate
   end do
   close (u)
+  call rename_file(part_name(trim(fout) // '_rho3.bin'), trim(fout) // '_rho3.bin')
   write (*, '(a,f16.12)') ' trace of the density written (all MT_a):', x
   if (nat) write (*, '(a,es9.2)') ' largest element off the diagonal:', dev
   call system_clock(c1)
@@ -389,6 +406,8 @@ program rho3_export
     if (.not. nat) error stop 'rho3_export: the density at q is written between natural states only (MODE = nat)'
     call export_q()
   end if
+  ! last: run_rho2.sh takes the states file as the sign that the export is complete
+  call rename_file(part_name(trim(fout) // '_states.bin'), trim(fout) // '_states.bin')
 contains
 
   !> PREFIX_J<2J><p|m>.bin of the three-nucleon files for T3 = twoT / 2 ('none' without a prefix)
@@ -413,13 +432,15 @@ contains
     ! the file must have the channels of the density file (layout: rhoq_write of rhoq); qr: omega, b, scale, E
     if (qh(1) /= 27183 .or. qh(4) /= 3) error stop 'rho3_export: not a file of the three-nucleon density at q'
     nchq = qh(10); nb = qh(11)
+    if (nb < 1) error stop 'rho3_export: the file at q has no blocks (incomplete)'
     if (nchq /= nchan .or. qh(9) /= ntot) error stop 'rho3_export: the file at q does not fit the density file'
     do ic = 1, nchq
       read (uq) c4
       if (c4(1) /= cd(ic)%twoJ .or. c4(2) /= cd(ic)%par .or. c4(3) /= cd(ic)%twoT .or. c4(4) /= cd(ic)%d) &
         error stop 'rho3_export: channels of the file at q differ'
     end do
-    open (newunit=uo, file=trim(fout) // '_rho3q.bin', access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=uo, file=part_name(trim(fout) // '_rho3q.bin'), access='stream', form='unformatted', status='replace', &
+          action='write')
     ! the last word, the number of blocks, is written at the end
     write (uo) int([27184, 1, int(qh(3)), 3, int(qh(5)), int(qh(6)), int(qh(7)), int(qh(8)), ntot, nused, 0], int32)
     write (uo) qr
@@ -458,6 +479,7 @@ contains
     ! number of blocks into the header (word 11, byte 41)
     write (uo, pos=41) int(nbw, int32)
     close (uo)
+    call rename_file(part_name(trim(fout) // '_rho3q.bin'), trim(fout) // '_rho3q.bin')
     call system_clock(c1)
     write (*, '(a,a,a,i6,a,f8.3,a,es9.2,a,es9.2,a,f8.1,a)') ' wrote ', trim(fout) // '_rho3q.bin', ':', nbw, ' blocks,', &
       nel * 8.0_dp / 1.0e6_dp, ' MB; largest part outside the natural states', outside, ' (largest moment', big, ') (', &

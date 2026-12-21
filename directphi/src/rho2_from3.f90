@@ -28,6 +28,7 @@ program rho2_from3
   use ho_lib, only: ho_init, cgc, sixj, ninej, phase, ho_radial
   use quadrature, only: gauleg
   use rhoq, only: radpoly
+  use sysutil, only: part_name, rename_file
   use fastla, only: la_threads, scipy_dgemm_64
   use omp_lib, only: omp_get_max_threads, omp_get_thread_num, omp_get_wtime
   implicit none
@@ -183,6 +184,7 @@ program rho2_from3
   open (newunit=u, file=trim(frq), access='stream', form='unformatted', status='old', action='read')
   read (u) hdr
   if (hdr(1) /= 27184 .or. hdr(4) /= 3) error stop 'rho2_from3: not a rho3q file'
+  if (hdr(11) < 1) error stop 'rho2_from3: the rho3q file has no blocks (incomplete)'
   A = hdr(3); twoJ = hdr(5); twoT = hdr(7)
   twoMT = hdr(8); nb = hdr(11)
   if (twoT /= 0) error stop 'rho2_from3: only T = 0'
@@ -477,7 +479,7 @@ contains
   subroutine write_rd()
     integer :: uo, ca, cc, K, L, k2, nbo, pass, ip1, ip2
     real(dp), allocatable :: m(:, :)
-    open (newunit=uo, file=trim(fout), access='stream', form='unformatted', status='replace')
+    open (newunit=uo, file=part_name(fout), access='stream', form='unformatted', status='replace')
     do pass = 1, 2
       nbo = 0
       ! header: 2, Z, N, twoJ, twoMT, largest j, nq, blocks, number of isospin combinations, largest L2;  energy,
@@ -521,6 +523,7 @@ contains
       nbo_total = nbo
     end do
     close (uo)
+    call rename_file(part_name(fout), fout)
     write (*, '(a,i6,a)') ' ', nbo_total, ' blocks'
   end subroutine write_rd
 

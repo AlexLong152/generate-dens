@@ -4,10 +4,12 @@
 !>
 !> SRC: file of a3_srg_t at omega_s, stored for the whole space (a3_srg_t with NLOW = NMAX) if the transformation is
 !> to be converted as well.  OMEGA: target omega_t.  POT: the evolved NN potential that h3_build subtracts (fpot of
-!> phi3_solve).  OUT: file of version 2 (module srg3file) at omega_t.  NLOW: largest N of the target states (20).
-!> NLOW must not exceed the largest N of the stored rows of SRC: H_s on N <= NLOW is read as well, for comparison.
+!> phi3_solve).  OUT: file of version 2 (module srg3file) at omega_t; it is written under the name of part_name (module
+!> sysutil) and gets its name when it is complete.
+!> NLOW: largest N of the target states (20; at most the stored rows of SRC: H_s on N <= NLOW is read for comparison).
 !> NV: largest N of the source states that carry the three-nucleon part (20; at most the stored rows of SRC).
-!> CFPDIR: three-nucleon blocks (default output/cfp of this folder), the folder SRC was made with.
+!> CFPDIR: three-nucleon blocks (default output/cfp of this folder), the folder SRC was made with: the program compares
+!> the kinetic energy between its states with that of SRC, for all stored rows, and stops if they differ.
 !>
 !> With the overlap O(a_s, a_t) = <a_s; omega_s | a_t; omega_t> = B_s^T X B_t (module dilation) the short-ranged
 !> three-nucleon part of the evolved Hamiltonian is carried over,
@@ -20,11 +22,12 @@
 !> T3 is found from the states of SRC.  Printed as well: the lowest eigenvalue of H_t and that of H_s on N <= NLOW.
 program a3_freqconv
   use kinds, only: int32, int64, dp
+  use sysutil, only: part_name, rename_file
   use fastla, only: mm, tmm, mmt, symeig
   use ho_lib, only: ho_init
   use pairme, only: pairop, pair_kinetic, pair_from_file
   use a3basis, only: a3set, a3_build, chan, a3_chan, a3_pair_matrix, a3_free_chan, a3_set_cache
-  use srg3file, only: srg3hd, srg3_open
+  use srg3file, only: srg3hd, srg3_open, srg3_check_states
   use dilation, only: dil_radial, dil_jj
   implicit none
   ! Momentum mesh of the NN potential files (arguments of radial_mesh, fm^-1): 200 points on (0, 10), half of them
@@ -38,7 +41,7 @@ program a3_freqconv
   ! omt: target omega (MeV); rho = beta_s/beta_t; es, et: lowest eigenvalues of H_s and H_t (MeV); outside, miss:
   ! largest weight of a target state outside the source space and beyond the stored rows; outn, devn: the tests for N_t
   ! <= ncut
-  real(dp) :: omt, rho, es, et, dev, outside, miss, dt0, outn(4), devn(4)
+  real(dp) :: omt, rho, es, et, dev, outside, miss, outn(4), devn(4)
   integer :: nlow, nv, u, twoT, tt, ds, dt, dv, i, j, ukind, lmax, nc(4), ncut(4)
   integer(int32), allocatable :: lab(:)
   integer, allocatable :: jl(:, :)
@@ -62,13 +65,12 @@ program a3_freqconv
   ! ---- source file
   call srg3_open(fsrc, u, h)
   if (abs(h%omb - h%omega) > 1.0e-9_dp) error stop 'a3_freqconv: the source file is itself converted'
-  if (nlow > h%nmax) error stop 'a3_freqconv: NLOW above the space of the source file'
+  if (nlow > h%nlow) error stop 'a3_freqconv: NLOW above the stored rows of the source file'
   if (nv > h%nlow) error stop 'a3_freqconv: NV above the stored rows of the source file'
   ds = h%d
-  allocate (lab(4 * ds), hs(h%dlow, h%dlow), ts(h%dlow, h%dlow), us(h%dlow, ds))
-  ! states of the bare space, H_s(lambda), T_s, U_s (rows: the stored evolved states, columns: bare states)
-  read (u) lab, hs, ts, us
-  close (u)
+  allocate (lab(4 * ds), hs(h%dlow, h%dlow), ts(h%dlow, h%dlow))
+  ! states of the bare space, H_s(lambda), T_s; U_s follows after the test of the states
+  read (u) lab, hs, ts
   rho = sqrt(omt / h%omega)
   write (*, '(a,a)') ' source ', trim(fsrc)
   write (*, '(a,i3,a,a,a,f7.2,a,i3,a,i6,a,i3,a,i6,a,f6.3,a)') ' J = ', h%twoJ, '/2', '+-'(h%par + 1:h%par + 1), &
@@ -93,6 +95,19 @@ program a3_freqconv
   if (twoT == 0) error stop 'a3_freqconv: the states of the file are not those of the block folder'
   call a3_build(set, h%nmax, lmax, twoT, .false.)
   call a3_chan(set, h%twoJ, h%par, h%nmax, chs)
+  ! the labels do not show rotations of the states within a block: T_s between all stored states does
+  if (h%nlow == h%nmax) then
+    call check_states(chs)
+  else
+    call a3_chan(set, h%twoJ, h%par, h%nlow, chv)
+    call check_states(chv)
+    call a3_free_chan(chv)
+  end if
+  deallocate (ts)
+  ! U_s (rows: the stored evolved states, columns: bare states)
+  allocate (us(h%dlow, ds))
+  read (u) us
+  close (u)
   call a3_chan(set, h%twoJ, h%par, nlow, cht)
   dt = cht%d
   ! ---- overlap O(a_s, a_t) = B_s^T X B_t
@@ -123,13 +138,11 @@ program a3_freqconv
   ! ---- three-nucleon part on the source states N <= NV, and the target Hamiltonian
   call a3_chan(set, h%twoJ, h%par, nv, chv)
   dv = chv%d
-  ! V3_s = H_s - T_s - 3 V_NN,s; T_s calculated here must be the one of the file (same states, same omega)
+  ! V3_s = H_s - T_s - 3 V_NN,s
   allocate (tm(dv, dv), vm(dv, dv), v3(dv, dv))
   call pair_kinetic(h%omega, nv, opt); call pair_from_file(trim(fpot), mesh, h%omega, nv, [0.0_dp, 1.0_dp, 0.0_dp], opv)
   call a3_pair_matrix(chv, opt, tm); call a3_pair_matrix(chv, opv, vm)
   tm = 0.5_dp * (tm + transpose(tm)); vm = 0.5_dp * (vm + transpose(vm))
-  dt0 = maxval(abs(tm - ts(1:dv, 1:dv)))
-  if (dt0 > 1.0e-8_dp * maxval(abs(tm))) error stop 'a3_freqconv: kinetic energy differs from that of the source file'
   v3 = hs(1:dv, 1:dv) - tm - 3.0_dp * vm
   call a3_free_chan(chv)
   deallocate (tm, vm)
@@ -168,7 +181,7 @@ program a3_freqconv
   write (*, '(a,i2,a,f13.6,a,4es9.2,a,4es9.2)') ' summary: T3 =', twoT, '/2, E =', et, ' MeV; outside (N_t <= 12 14 16 NLOW)', &
     outn, '; |U_t U_t^T - 1|', merge(devn, -1.0_dp, ukind == 1)
   ! ---- file of version 2
-  open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
+  open (newunit=u, file=part_name(fout), access='stream', form='unformatted', status='replace', action='write')
   ! layout: srg3file; the labels and nmax are those of the bare space at omega_s
   write (u) int([-2, h%twoJ, h%par, h%nmax, nlow, ds, dt], int32)
   write (u) omt, h%lambda, h%e0, et, h%omega
@@ -176,7 +189,25 @@ program a3_freqconv
   write (u) lab, ht, tm
   if (ukind == 1) write (u) ut
   close (u)
+  call rename_file(part_name(fout), fout)
   call system_clock(c1)
   write (*, '(a,a,a,f6.2,a,i1,a,f8.1,a)') ' wrote ', trim(fout), ' (omega', omt, ' MeV, ukind ', ukind, ',', &
     real(c1 - c0, dp) / rate, ' s)'
+contains
+
+  !> Stops unless the states of SRC with N <= h%nlow (all stored rows) are those of the block folder, the channel ch: the
+  !> kinetic energy ts of the file is compared with the one between the states of ch.
+  subroutine check_states(ch)
+    type(chan), intent(in) :: ch
+    type(pairop) :: op
+    real(dp), allocatable :: t(:, :)
+    if (ch%d /= h%dlow) error stop 'a3_freqconv: number of stored rows differs from the number of states'
+    allocate (t(ch%d, ch%d))
+    call pair_kinetic(h%omega, h%nlow, op)
+    call a3_pair_matrix(ch, op, t)
+    t = 0.5_dp * (t + transpose(t))
+    call srg3_check_states(fsrc, ts, t)
+    write (*, '(a,i3,a,i6,a)') ' three-nucleon states of the source file compared with the block folder up to N =', h%nlow, &
+      ' (', ch%d, ' states): the same'
+  end subroutine check_states
 end program a3_freqconv

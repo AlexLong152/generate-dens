@@ -7,10 +7,15 @@ by `../directphi` since 8 Dec 2026, which reproduces the numbers of the removed 
 | file | content | used by |
 |---|---|---|
 | `src/ho_lib.f90`, `src/fastla.f90`, `src/pairme.f90`, `src/a3basis.f90` | oscillator functions and brackets, OpenBLAS interface, pair operators, antisymmetric three-nucleon basis | compiled into `../directphi` and into the programs here |
-| `src/a3_tnf.f90` (`a3_tnf`, with the module `../tnf/src/tnf_mod.f90`) | matrix of the N²LO three-nucleon force in the oscillator basis | `../directphi/run_srg_om.sh` |
-| `src/vnn_avg.f90` (`vnn_avg`) | charge average of an NN potential file | `../generateDens.py` |
+| `src/a3_tnf.f90` (`a3_tnf`, with the module `../tnf/src/tnf_mod.f90`) | matrix of the N²LO three-nucleon force in the oscillator basis, with a trailer that holds N, J, parity, ħω, c_E, c_D and Λ (header of the source) | `../directphi/run_srg_om.sh` |
+| `src/vnn_avg.f90` (`vnn_avg`) | charge average of an NN potential file; stops if a charge state of an isospin-1 block is missing | `../generateDens.py` |
 | `src/rho2_table.f90`, `src/rdens.f90` (`rho2_table`) | a two-nucleon density given in the oscillator basis of the pair on the momenta and in the channel layout of a downloaded file, as it is and with the pair transformation of the SRG applied | `../directphi/run_rho2.sh` |
 | `tools/dump_2N.py`, `tools/write_2N_h5.py` | a downloaded two-nucleon file as plain binary; a table of `rho2_table` as an HDF5 file in the layout of the downloaded ones | `../directphi/run_rho2.sh` |
+
+The antisymmetric three-nucleon states are fixed only up to rotations within a block, so every block is computed once and
+kept in a folder `cfp` (`src/a3basis.f90`). A program always uses the states of the file, also if it has just computed
+them: of two programs that make a block at the same time, the first one decides. The programs write a file as
+`NAME.part<process number>` and give it its name when it is complete.
 
 The ⁴He programs (`a3_energy`, `a3_srg`, `he4_solve`, `he4_back`, `he4_rho1`, `a3_ff`, `pair_ucheck`, `test_ho`),
 `run_a3.sh`, the inputs and the other tools were removed and are in the history of the repository (`git log --diff-filter=D --name-only -- he4`).

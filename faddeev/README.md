@@ -16,13 +16,13 @@ for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
 | `src/kinds.f90` | kinds and the constants π, ħc, nucleon mass of all programs of the repository |
 | `src/sysutil.f90`, `src/lapack_interfaces.f90` | process number and renaming of a file through the C library; explicit interfaces of the LAPACK and BLAS routines called |
 | `src/quadrature.f90`, `angmom.f90` | Gauss-Legendre, `radial_mesh`, splines; Clebsch-Gordan, Y_lm |
-| `src/interp.f90` | local interpolation on the momentum meshes |
+| `src/interp.f90` | local interpolation on the momentum meshes; the modes that exist (`interp_known`) |
 | `src/channels.f90` | pair blocks, three-nucleon channels, explicit spin and isospin functions, recoupling |
 | `src/potential.f90` | NN potential: built-in models, file of SPEC Sec. 3, Coulomb force, two-body diagnostics |
 | `src/perm.f90` | permutation operator, evaluation of a partial-wave function in three dimensions |
 | `src/faddeev.f90` | t-matrix, kernel, Arnoldi iteration |
 | `src/observ.f90` | L-S probabilities, radii, wave-function file |
-| `src/tnf_dummy.f90` | dummy `tnf_mod` (SPEC Sec. 5) for testing the hook |
+| `src/tnf_dummy.f90` | dummy `tnf_mod` (SPEC Sec. 5), the test force c_E V_NN(12) for testing the hook |
 | `src/fad3n.f90` | main program |
 | removed: `src/test_perm.f90`, `test_coul.f90`, `write_testpot.f90` | tests (permutation operator; matrix elements; potential file from a built-in model) |
 | `Makefile` | build |
@@ -36,6 +36,9 @@ for a three-nucleon force. Fortran 90, OpenMP, LAPACK.
     make OBJ_DIR=build_tnf SUFFIX=_tnf TNF_SRC=../tnf/src/tnf_mod.f90 fad3n_tnf    # with the force of ../tnf
     make                                               # fad3n, with the dummy three-nucleon force
     cd ../run; ../faddeev/fad3n_tnf inputs/sms450_3He_fit.nml     # production run, files in ../run/output
+
+`OBJ_DIR` may be left out: it is `build$(SUFFIX)`, so that the two programs do not share the objects of a force, and the
+objects are made again when `TNF_SRC` changes.
 
 `../generateDens.py build` and `../generateDens.py phi 3He` do the first and the third. The scripts `run.sh`,
 `validate.sh`, `run_sms.sh`, `run_sms_nnfiles.sh` and `run_tnf_smoke.sh` named below are among the removed files.
@@ -55,11 +58,11 @@ Input is a namelist `&input` (defaults in brackets):
 | `cib_np` | use the np force in all pairs [`.false.`] |
 | `np1, np2, pa, pb, pc` | p mesh `radial_mesh(np1, np2, pa, pb, pc)`, the mesh of the potential [44, 20, 1, 7, 35] |
 | `nq1, nq2, qa, qb, qc`, `nx` | q mesh [52, 12, 1, 5, 18] and angular points of the permutation operator [24] |
-| `interp_mode`, `smooth_interp` | interpolation: 1 (cubic Hermite), 4, 6, 8 (Lagrange points) [6]; interpolate (E − H0)ψ [`.true.`] |
-| `e1, e2`, `etol`, `atol`, `kmax` | start energies of the secant search [−8, −7.5 MeV], tolerances [10⁻⁶ MeV, 10⁻⁹], Arnoldi steps [40] |
+| `interp_mode`, `smooth_interp` | interpolation: 1 (cubic Hermite), 4, 6, 8 (Lagrange points) [6], any other value is an error; interpolate (E − H0)ψ [`.true.`] |
+| `e1, e2`, `etol`, `atol`, `kmax`, `itmax` | start energies of the secant search [−8, −7.5 MeV], tolerances [10⁻⁶ MeV, 10⁻⁹], largest number of Arnoldi steps [40] and of secant steps [20] |
 | `full_wf`, `write_files`, `prefix` | compute Ψ on the output meshes; write files `prefix_faddeev.wf`, `prefix_full.wf`, `prefix_channels.txt` |
 | `npo1 … qoc`, `nxo`, `jout`, `lamout`, `lsumout` | output meshes [44+12 (1, 5, 18); 52+12 (1, 5, 18)] and basis [j ≤ 5, λ ≤ 7, l + λ ≤ 8] |
-| `meshfile`, `mesh_only` | write the p mesh as text (one momentum per line) and stop |
+| `meshfile`, `mesh_only` | write the p mesh as text (one momentum per line) and, with `mesh_only`, stop; `mesh_only` without `meshfile` is an error |
 | `check_h`, `nx_alt`, `interp_alt` | expectation values with an independent discretisation of P [40, 8] |
 | `check3d`, `check_p` | antisymmetry of Ψ in three dimensions at so many random momentum sets; P Ψ = 2 Ψ |
 | `tnf`, `tnf_lambda, tnf_c1, tnf_c3, tnf_c4, tnf_cd, tnf_ce`, `tnf_jmax, tnf_lammax, tnf_lsummax` | three-nucleon force through `tnf_mod` (see below) |
@@ -155,6 +158,17 @@ The kernel K(E) of the equation above is applied to a vector on (p, q, α); its 
 eigenvector are found by Arnoldi iteration (full reorthogonalisation, small Hessenberg problem with `dgeev`). The
 energy is the zero of η(E) − 1 by the secant method.
 
+The search ends when E changes by less than `etol` or after `itmax` steps, the Arnoldi iteration when its tolerance is
+met or after `kmax` steps. A run that has not converged is not an error: it writes its files and ends with the exit
+status 0, but it prints a warning after the energy search, at the end of the output and on standard error:
+
+| line starts with | condition |
+|---|---|
+| ` WARNING: not converged:` | \|η − 1\| at the last energy not below the larger one of `etol` \|dη/dE\| and 100 `atol`; Arnoldi residual at the last energy not below 100 `atol`, or no real eigenvalue (η is then the largest real part); 3⟨ψ\|Ψ⟩ not positive |
+| ` WARNING: not a bound state:` | E ≥ 0, or E not below the lowest two-body bound state that the two-body diagnostics have found |
+
+`../generateDens.py` looks for these two lines in the log.
+
 ### Wave function and expectation values
 
 - Ψ = ψ + Pψ in the Faddeev channels on the solver meshes; norm 3⟨ψ|Ψ⟩ = 1; also ⟨Ψ|Ψ⟩ in the truncated bases.
@@ -188,6 +202,8 @@ with the solver meshes (bare weights), and in every kernel application
 after which ψ_new = G0 t (Pψ + G0 V3Psi) + G0 V3Psi. The output channels are the Faddeev channels. The input channels
 are the Faddeev channels (default) or, with `tnf_jmax ≥ j12max` (and `tnf_lammax`, `tnf_lsummax`), a larger set in
 which (1 + P)ψ is computed. ⟨V_3N⟩ = 3⟨Ψ|V^(3)|Ψ⟩ with Ψ in the Faddeev channels on the left.
+The log says which force is linked (`three-nucleon force linked: N2LO (tnf_mod.f90)` or `test force c_E V_NN(12)
+(tnf_dummy.f90)`) and, with `tnf = .true.`, its Λ, c_i, c_D, c_E; the test force also gives a line ` WARNING: `.
 Default build: `src/tnf_dummy.f90` (V^(3) = `tnf_ce` × V_NN of the pair (12)). Real force (separate executable
 `fad3n_tnf`; the module may use `kinds`, `quadrature`, `angmom` of this folder):
 
@@ -199,7 +215,8 @@ Default build: `src/tnf_dummy.f90` (V^(3) = `tnf_ce` × V_NN of the pair (12)). 
 
 `prefix_faddeev.wf`: ψ on the solver meshes in the Faddeev channels; `prefix_full.wf`: Ψ on the output meshes in the
 output channels (zeros in T = 3/2 channels if `t32 = .false.`); both in the format of SPEC Sec. 4 (E, ⟨T⟩, ⟨V_NN⟩ including
-Coulomb, ⟨V_3N⟩ in the header). `prefix_channels.txt`: channel tables. `checks/read_wf.py` reads the files.
+Coulomb, ⟨V_3N⟩ in the header). `prefix_channels.txt`: channel tables. A file is written as `NAME.part<process number>` and
+gets its name when it is complete. `checks/read_wf.py` reads the files.
 
 ## Validation
 
@@ -534,7 +551,8 @@ run is dominated by the Fourier-Bessel transformation of the potential.
 
 ## Limitations and open points
 
-- Bound state only (E below the two-body threshold); ψ lives on the p mesh of the potential, so every p mesh needs
+- Bound state only (E below the two-body threshold; anything else is computed without treating the poles of the
+  t-matrix and marked by a warning); ψ lives on the p mesh of the potential, so every p mesh needs
   its own potential file. The search finds the eigenvalue nearest to the start energies `e1`, `e2`.
 - Accuracy of E on the reference meshes: 0.01 keV for the soft test model OPEG and for ³H with the SMS potential,
   0.06 keV (Λ = 450 MeV) and 0.15 keV (Λ = 500 MeV) for ³He with the SMS potential (Coulomb quadrature), 0.9 keV for

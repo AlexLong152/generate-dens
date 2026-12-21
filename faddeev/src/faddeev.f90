@@ -310,17 +310,21 @@ contains
 
   !> Largest real eigenvalue eta of the kernel and its eigenvector by Arnoldi iteration.
   !> psi: start vector on input, eigenvector (norm 1 with dotw) on output.  niter: steps done, one kernel application
-  !> each; resid = |K psi - eta psi|.  The iteration ends when eta changes by less than tol and resid < 100 tol, or after
-  !> kmax steps without an error message: resid shows the accuracy that was reached.
-  subroutine arnoldi(psi, eta, kmax, tol, niter, resid)
+  !> each; resid = |K psi - eta psi|.  The iteration ends when eta changes by less than tol and resid < 100 tol, when the
+  !> Krylov space is closed (its eigenvalues are exact then), or after kmax steps.  converged: a real eigenvalue with
+  !> resid < 100 tol was found.  If all eigenvalues of the last Krylov space are complex, eta is their largest real part
+  !> and psi the real part of the eigenvector; this counts as not converged.
+  subroutine arnoldi(psi, eta, kmax, tol, niter, resid, converged)
     real(dp), intent(inout) :: psi(np, nq, fset%nch)
     real(dp), intent(out) :: eta, resid
     integer, intent(in) :: kmax
     real(dp), intent(in) :: tol
     integer, intent(out) :: niter
-    real(dp), allocatable :: v(:, :, :, :), w(:, :, :), h(:, :), hc(:, :), wr(:), wi(:), vr(:, :), work(:)
+    logical, intent(out) :: converged
+    real(dp), allocatable :: v(:, :, :, :), w(:, :, :), h(:, :), hc(:, :), wr(:), wi(:), vr(:, :), work(:), r(:)
     real(dp) :: hij, eta_old, nrm, vl(1, 1)
     integer :: k, i, info, ibest, pass
+    logical :: closed
     allocate (v(np, nq, fset%nch, kmax + 1), w(np, nq, fset%nch), h(kmax + 1, kmax), hc(kmax, kmax), &
               wr(kmax), wi(kmax), vr(kmax, kmax), work(8 * kmax))
     ! v: orthonormal basis of the Krylov space, h: kernel in this basis (upper Hessenberg matrix)
@@ -328,8 +332,10 @@ contains
     nrm = sqrt(dotw(psi, psi))
     v(:, :, :, 1) = psi / nrm
     eta_old = 0.0_dp; eta = 0.0_dp; resid = 1.0_dp; niter = 0
+    ibest = 0; converged = .false.
     do k = 1, kmax
       call kernel(v(:, :, :, k), w)
+      nrm = sqrt(dotw(w, w))
       ! Gram-Schmidt orthogonalisation, repeated once against rounding errors
       do pass = 1, 2
         do i = 1, k
@@ -339,7 +345,9 @@ contains
         end do
       end do
       h(k + 1, k) = sqrt(dotw(w, w))
-      v(:, :, :, k + 1) = w / h(k + 1, k)
+      ! closed: only rounding errors are left of K v_k outside the space, which has no further vector
+      closed = h(k + 1, k) <= 100.0_dp * epsilon(1.0_dp) * nrm
+      if (.not. closed) v(:, :, :, k + 1) = w / h(k + 1, k)
       hc(1:k, 1:k) = h(1:k, 1:k)
       call dgeev('N', 'V', k, hc, kmax, wr, wi, vl, 1, vr, kmax, work, size(work), info)
       if (info /= 0) error stop 'arnoldi: dgeev failed'
@@ -354,11 +362,24 @@ contains
         end if
       end do
       niter = k
-      if (ibest == 0) cycle
+      if (ibest == 0) then
+        if (k < kmax .and. .not. closed) cycle
+        ! no real eigenvalue and no further step: the first one of the pair with the largest real part; dgeev stores the
+        ! real part of its eigenvector in this column.  The residual is that of the real part
+        ibest = maxloc(wr(1:k), dim=1)
+        eta = wr(ibest)
+        r = matmul(h(1:k + 1, 1:k), vr(1:k, ibest))
+        r(1:k) = r(1:k) - eta * vr(1:k, ibest)
+        resid = norm2(r) / norm2(vr(1:k, ibest))
+        converged = .false.
+        exit
+      end if
       eta = wr(ibest)
       ! residual norm from the last row of h, without another application of the kernel
       resid = abs(h(k + 1, k) * vr(k, ibest)) / sqrt(sum(vr(1:k, ibest)**2))
+      converged = resid < 100.0_dp * tol
       if (k >= 3 .and. abs(eta - eta_old) < tol .and. resid < 100.0_dp * tol) exit
+      if (closed) exit
       eta_old = eta
     end do
     ! eigenvector in the momentum representation

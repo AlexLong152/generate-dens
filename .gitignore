@@ -28,6 +28,7 @@ __pycache__/
 *.log
 *.out
 *.err
+*.part[0-9]*
 logs/
 results/
 

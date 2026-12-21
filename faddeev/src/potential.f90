@@ -458,9 +458,11 @@ contains
   !> Two-body diagnostics: bound states of every block and the scattering length of the s waves, for the np pair and, where
   !> the interaction differs, for the pp or nn pair.  a = (pi/2) (m/hbar^2) t(0, 0; E = 0), where the first mesh point
   !> stands for p = 0.  For the pp pair this includes the Coulomb potential cut off at rcoul; it is not the Coulomb-modified
-  !> scattering length.
-  subroutine two_body_report(unit)
+  !> scattering length.  elow: energy of the lowest bound state found (MeV), 0 if there is none: a bound state of three
+  !> nucleons lies below it.
+  subroutine two_body_report(unit, elow)
     integer, intent(in) :: unit
+    real(dp), intent(out) :: elow
     integer :: ib, n, i, k, info, imt, ip, ic
     real(dp), allocatable :: h(:, :), ev(:), work(:), a(:, :), b(:, :)
     integer, allocatable :: ipiv(:)
@@ -468,6 +470,7 @@ contains
     character(2) :: lab(2)
     lab = ['np', 'pp']
     if (pot_twoMT == -1) lab(2) = 'nn'
+    elow = 0.0_dp
     write (unit, '(a)') ' two-body diagnostics (strong potential + Coulomb where present):'
     do ib = 1, nblk
       n = bnc(ib) * npv
@@ -486,6 +489,8 @@ contains
           h(k, k) = h(k, k) + hb2m * pv(mod(k - 1, npv) + 1)**2
         end do
         call dsyev('V', 'U', n, h, n, ev, work, size(work), info)
+        if (info /= 0) error stop 'two_body_report: dsyev failed'
+        elow = min(elow, ev(1))
         ! eigenvalues in ascending order; P(l2): weight of the second partial wave of a coupled block
         do k = 1, n
           if (ev(k) >= 0.0_dp) exit
@@ -508,8 +513,15 @@ contains
             a(k, k) = a(k, k) + 1.0_dp
           end do
           call dgesv(n, n, a, n, ipiv, b, n, info)
-          write (unit, '(a,a,a,3i2,a,f12.5,a)') '   scattering length ', lab(imt), ' block j s t =', bj(ib), bs(ib), bt(ib), &
-            ':  a =', 0.5_dp * pi / hb2m * b(1, 1), ' fm'
+          if (info < 0) error stop 'two_body_report: dgesv failed'
+          if (info == 0) then
+            write (unit, '(a,a,a,3i2,a,f12.5,a)') '   scattering length ', lab(imt), ' block j s t =', bj(ib), bs(ib), bt(ib), &
+              ':  a =', 0.5_dp * pi / hb2m * b(1, 1), ' fm'
+          else
+            ! 1 - V G0 is singular at E = 0: a bound state at the threshold
+            write (unit, '(a,a,a,3i2,a)') '   scattering length ', lab(imt), ' block j s t =', bj(ib), bs(ib), bt(ib), &
+              ':  infinite (bound state at E = 0)'
+          end if
           deallocate (a, b, ipiv)
         end if
       end do

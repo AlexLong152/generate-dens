@@ -10,11 +10,14 @@ BLAS_LIB ?= -lblas
 LIBS   = $(LAPACK_LIB) $(BLAS_LIB)
 FAD    = ../faddeev/src
 B      = build
-COMMON = $(B)/kinds.o $(B)/lapack_interfaces.o $(B)/quadrature.o $(B)/srg_flow.o
+COMMON = $(B)/kinds.o $(B)/sysutil.o $(B)/lapack_interfaces.o $(B)/quadrature.o $(B)/srg_flow.o
 
 all: srg_nn
 
 $(B)/kinds.o: $(FAD)/kinds.f90
+	@mkdir -p $(B)
+	$(FC) $(FFLAGS) -J $(B) -c $< -o $@
+$(B)/sysutil.o: $(FAD)/sysutil.f90
 	@mkdir -p $(B)
 	$(FC) $(FFLAGS) -J $(B) -c $< -o $@
 $(B)/lapack_interfaces.o: $(FAD)/lapack_interfaces.f90 $(B)/kinds.o

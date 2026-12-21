@@ -10,13 +10,14 @@
 !> n = A: no spectators (level 0 of the tower) and no relative motion, n_r = l_r = 0, G = J; Phi_A is the wave
 !> function in the antisymmetric states of A nucleons.
 module phiamp
-  use kinds, only: dp, i8
+  use kinds, only: int32, dp, i8
   use ho_lib, only: tri
   use jtower, only: tower, chan_dimn
   use clusterop, only: dmat
   implicit none
   private
-  public :: phiset, phi_alloc, phi_find, phi_norm
+  public :: phiset, phi_alloc, phi_find, phi_norm, phi_write_chans, phi_read_chans
+  integer(int32), parameter :: chan_mark = 27190   !< first word of the channel tables at the end of a file of Phi_n
   !> Sizes of the fields of the sort key pkey: quanta N, n_r and l_r; twice the angular momentum G; channel number of
   !> the active cluster.  A label must be smaller than its field (the channel cs, in front, has the rest of the 63 bits).
   integer, parameter :: key_quanta = 64, key_twog = 512, key_chan = 4096
@@ -113,6 +114,58 @@ contains
       if (ps%key(k) <= ps%key(k - 1)) error stop 'phi_alloc: keys not sorted'
     end do
   end subroutine phi_alloc
+
+  !> Writes the channel tables of the levels ms (spectators) and na (active cluster) at the end of a file of Phi_n on the
+  !> unit u:  int32 27190, nch(ms), nch(na);  int32 (2J, parity, 2T) of every channel of ms, then of na.  The channel
+  !> numbers of the sector labels count the channels of the tower of the run; with the tables another tower can place them.
+  subroutine phi_write_chans(u, tw, ms, na)
+    integer, intent(in) :: u, ms, na
+    type(tower), intent(in) :: tw
+    integer :: lv(2), k, ic
+    lv = [ms, na]
+    write (u) chan_mark, int([tw%lev(ms)%nch, tw%lev(na)%nch], int32)
+    do k = 1, 2
+      do ic = 1, tw%lev(lv(k))%nch
+        associate (c => tw%lev(lv(k))%c(ic))
+          write (u) int([c%twoJ, c%par, c%twoT], int32)
+        end associate
+      end do
+    end do
+  end subroutine phi_write_chans
+
+  !> Reads the channel tables at the end of a file of Phi_n (unit u, standing behind the last sector) and replaces the
+  !> channel numbers cs, ca of the labels lab by those of the tower tw; 0: tw does not have the channel.  A file without
+  !> tables keeps its numbers: it needs a tower with the same channels.
+  subroutine phi_read_chans(u, tw, ms, na, lab)
+    integer, intent(in) :: u, ms, na
+    type(tower), intent(in) :: tw
+    integer(int32), intent(inout) :: lab(:, :)
+    integer(int32) :: hd(3), q(3)
+    integer, allocatable :: ms_new(:), na_new(:)
+    integer :: ios, ic
+    read (u, iostat=ios) hd
+    if (ios /= 0) return
+    if (hd(1) /= chan_mark) error stop 'phi_read_chans: unknown data behind the sectors'
+    allocate (ms_new(hd(2)), na_new(hd(3)))
+    do ic = 1, hd(2)
+      read (u) q; ms_new(ic) = chan_number(ms)
+    end do
+    do ic = 1, hd(3)
+      read (u) q; na_new(ic) = chan_number(na)
+    end do
+    do ic = 1, size(lab, 2)
+      lab(1, ic) = ms_new(lab(1, ic)); lab(6, ic) = na_new(lab(6, ic))
+    end do
+  contains
+
+    !> Number of the channel q = (2J, parity, 2T) in the level n of the tower (0: none)
+    integer function chan_number(n) result(i)
+      integer, intent(in) :: n
+      i = 0
+      if (q(1) > ubound(tw%lev(n)%idx, 1) .or. q(3) > ubound(tw%lev(n)%idx, 3)) return
+      i = tw%lev(n)%idx(q(1), q(2), q(3))
+    end function chan_number
+  end subroutine phi_read_chans
 
   !> Sum of the squares of all amplitudes (1 for a normalised state of the nucleus)
   real(dp) function phi_norm(ps) result(x)

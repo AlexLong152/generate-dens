@@ -43,9 +43,10 @@ program phi3_dens
   use kinds, only: int32, int64, dp, pi
   use a3basis, only: a3_set_cache
   use jtower, only: tower, tower_build, tower_set_dir
-  use clusterop, only: opset
+  use clusterop, only: opset, dmat
   use h3mod, only: h3_build
-  use phiamp, only: phiset, phi_find, phi_norm
+  use phiamp, only: phiset, phi_find, phi_norm, phi_read_chans
+  use sysutil, only: part_name, rename_file
   use clusterdens, only: rhoset, rho_from_phi, rho_iso, rho_expect
   use step3, only: vspace, vs_make, vs_pack, vs_unpack, stepctx, ctx_make, s_apply, st_apply
   use rhoq, only: rqset, rhoq_moments, rhoq_eval, rhoq_write, rhoq_ff
@@ -69,10 +70,11 @@ program phi3_dens
   type(phiset) :: p3, p2, p1
   type(rhoset) :: rho, rho2
   character(400) :: arg
-  real(dp), allocatable :: x3(:), x2(:), y3(:), m(:, :), x1(:), y2(:)
+  real(dp), allocatable :: x3(:), x2(:), y3(:), x1(:), y2(:)
   real(dp) :: bin3, alpha, e0, ekin, tr, x, dev
   integer(int32) :: h2(2), sh(2)
   integer(int32), allocatable :: lab(:, :)
+  type(dmat), allocatable :: sec(:)            ! the sectors of the file of Phi_3
   integer :: u, nfile, k, ks, nplaced, ic, ib, i, nn, l, nblk, top, nprod
   integer(int64) :: c0, c1, rate
   call get_command_argument(1, arg)
@@ -89,8 +91,8 @@ program phi3_dens
   !      product levels (antispec: level 5 only)
   if (single .and. .not. pair) error stop 'phi3_dens: single = .true. needs pair = .true. (Phi_1 = S^T Phi_2)'
   if (ma < 3 .or. ma > 7) error stop 'phi3_dens: A = 3 .. 7'
-  ! highest level: the three active nucleons, the A - 2 spectators of Phi_2, the A - 1 spectators of Phi_1
-  top = 3
+  ! highest level: also the A - 2 spectators of Phi_2 and the A - 1 spectators of Phi_1
+  top = max(3, ma - 3)                         ! the active nucleons, the spectators of Phi_3
   if (pair) top = max(top, ma - 2)
   if (single) top = max(top, ma - 1)
   if (antispec) then
@@ -115,23 +117,26 @@ program phi3_dens
   open (newunit=u, file=trim(phi), access='stream', form='unformatted', status='old', action='read')
   read (u) h2
   if (h2(1) /= 3) error stop 'phi3_dens: the file is not a Phi_3'
-  allocate (lab(7, h2(2))); read (u) lab
-  nplaced = 0
-  ! the labels (cs, N_s, n_r, l_r, 2G, ca, N_a) of the file hold the channel numbers of the tower of phi3_solve: they
-  ! are read as channel numbers of this tower
+  allocate (lab(7, h2(2)), sec(h2(2))); read (u) lab
   do k = 1, h2(2)
     read (u) sh
-    allocate (m(sh(1), sh(2))); read (u) m
+    allocate (sec(k)%m(sh(1), sh(2))); read (u) sec(k)%m
+  end do
+  ! the channel numbers of the labels (cs, N_s, n_r, l_r, 2G, ca, N_a) are those of the tower of phi3_solve: they are
+  ! replaced by the numbers of this tower
+  call phi_read_chans(u, tw, ma - 3, 3, lab)
+  close (u)
+  nplaced = 0
+  do k = 1, h2(2)
     ks = phi_find(v3%ps, lab(1, k), lab(2, k), lab(3, k), lab(4, k), lab(5, k), lab(6, k), lab(7, k))
     if (ks == 0) then
-      if (any(m /= 0.0_dp)) error stop 'phi3_dens: a sector of the file is not in the space of the tower'
+      if (any(sec(k)%m /= 0.0_dp)) error stop 'phi3_dens: a sector of the file is not in the space of the tower'
     else
-      if (any(shape(v3%ps%s(ks)%m) /= sh)) error stop 'phi3_dens: a sector of the file has another shape'
-      v3%ps%s(ks)%m = m; nplaced = nplaced + 1
+      if (any(shape(v3%ps%s(ks)%m) /= shape(sec(k)%m))) error stop 'phi3_dens: a sector of the file has another shape'
+      v3%ps%s(ks)%m = sec(k)%m; nplaced = nplaced + 1
     end if
-    deallocate (m)
+    deallocate (sec(k)%m)
   end do
-  close (u)
   p3 = v3%ps
   write (*, '(a,a)') ' Phi_3 from ', trim(phi)
   write (*, '(a,i8,a,i8,a,i10,a,es9.2)') '    sectors: file', h2(2), ', tower', v3%ps%ns, '; amplitudes', v3%dim, &
@@ -161,7 +166,7 @@ program phi3_dens
   do ib = 1, rho%nb
     if (any(rho%b(ib)%m /= 0.0_dp)) nblk = nblk + 1
   end do
-  open (newunit=u, file=trim(out) // '_rho.bin', access='stream', form='unformatted', status='replace', action='write')
+  open (newunit=u, file=part_name(trim(out) // '_rho.bin'), access='stream', form='unformatted', status='replace', action='write')
   write (u) int([27182, 1, ma, 3, twoJ, par, twoT, twoMT, ntot, tw%lev(3)%nch, nblk], int32)
   write (u) omega, e0, bin3
   do ic = 1, tw%lev(3)%nch
@@ -172,6 +177,7 @@ program phi3_dens
     write (u) int([rho%b(ib)%cb, rho%b(ib)%ck, rho%b(ib)%twoMTa], int32); write (u) rho%b(ib)%m
   end do
   close (u)
+  call rename_file(part_name(trim(out) // '_rho.bin'), trim(out) // '_rho.bin')
   call tick('rho_3 at q = 0, ' // trim(out) // '_rho.bin')
   ! ---- Phi_2 = S^T Phi_3 and the density of the pair
   if (pair) then
@@ -212,12 +218,14 @@ program phi3_dens
     x = 0.5_dp * (ma - 1) * rho_expect(rho2, t2)
     write (*, '(a,f12.6,a,es9.2,a)') '    <T> from rho_2:', x, ' MeV (difference to rho_3', x - ekin, ')'
     ! layout of OUT_phi.bin (phi3_solve)
-    open (newunit=u, file=trim(out) // '_phi2.bin', access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=u, file=part_name(trim(out) // '_phi2.bin'), access='stream', form='unformatted', status='replace', &
+          action='write')
     write (u) int([p2%n, p2%ns], int32); write (u) int(p2%lab, int32)
     do k = 1, p2%ns
       write (u) int(shape(p2%s(k)%m), int32); write (u) p2%s(k)%m
     end do
     close (u)
+    call rename_file(part_name(trim(out) // '_phi2.bin'), trim(out) // '_phi2.bin')
     call tick('Phi_2')
     call qdens(p2)
     if (single) call phi1()
@@ -276,12 +284,14 @@ contains
     end do
     tk = 0.5_dp * (ma - 1) * omega * tk
     write (*, '(a,f12.6,a,es9.2,a)') '    <T> from Phi_1:', tk, ' MeV (difference to rho_3', tk - ekin, ')'
-    open (newunit=u, file=trim(out) // '_phi1.bin', access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=u, file=part_name(trim(out) // '_phi1.bin'), access='stream', form='unformatted', status='replace', &
+          action='write')
     write (u) int([p1%n, p1%ns], int32); write (u) int(p1%lab, int32)
     do k = 1, p1%ns
       write (u) int(shape(p1%s(k)%m), int32); write (u) p1%s(k)%m
     end do
     close (u)
+    call rename_file(part_name(trim(out) // '_phi1.bin'), trim(out) // '_phi1.bin')
     deallocate (x1, z2)
     call tick('Phi_1')
     call qdens(p1)
@@ -333,7 +343,8 @@ contains
     end do
     ! OUT_natvec.bin: int32 27185, channels of level 3, channels used;  float64 nateps;  per channel of level 3 int32
     ! d, number of states nst, number in the files (0: not used), and for nst > 0 float64 occ(nst), v(d, nst)
-    open (newunit=u, file=trim(out) // '_natvec.bin', access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=u, file=part_name(trim(out) // '_natvec.bin'), access='stream', form='unformatted', status='replace', &
+          action='write')
     write (u) int([27185, nch3, nused], int32); write (u) nateps
     do ic3 = 1, nch3
       d = tw%lev(3)%c(ic3)%d; nst = 0
@@ -363,6 +374,8 @@ contains
     bosc = sqrt(hb2m / omega)
     call rhoq_to_file(trim(out) // '_nat_rho3q.bin', tw, twoJ, par, twoT, twoMT, p, bosc, merge(lmaxq, 2 * ntot, lmaxq >= 0), &
                       omega, e0, [0.0_dp, 0.5_dp, 1.0_dp, 2.0_dp, 3.0_dp], ff, gbmax, gbfile, nb, nv)
+    ! last, so that the two files with their final names belong together
+    call rename_file(part_name(trim(out) // '_natvec.bin'), trim(out) // '_natvec.bin')
     write (*, '(a,i6,a,i7,a,f9.3,a,f8.3,a)') '    rho_3(q) between', sum([(size(nv(ic3)%v, 2), ic3 = 1, nch3)]), &
       ' natural states: ', nb, ' blocks written,', gbfile, ' GB; largest outgoing channel', gbmax, ' GB in memory'
     write (*, '(a,5f15.10)') '    <exp(i q.(R_3 - R))> at q = 0, 0.5, 1, 2, 3 fm^-1:', ff

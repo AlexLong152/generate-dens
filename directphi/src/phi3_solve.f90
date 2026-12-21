@@ -52,7 +52,7 @@
 !>                   Rounding leaves parts in k > 3, which grow from step to step (about 3.6 times per step for
 !>                   8Be): the last two vectors are cleaned by the factors of k > 3 first after pclean (6) steps,
 !>                   then at intervals that keep these parts between 1e-13 and 1e-12; the eigenvector gets the full P.
-!> lbasis:           'disk' (default) writes the Lanczos vectors to OUT_lanczos.tmp and reads them back once for the
+!> lbasis:           'disk' (default) writes the Lanczos vectors to a temporary file and reads them back once for the
 !>                   eigenvector; 'memory' keeps them and reorthogonalises against all of them; 'twopass'
 !>                   keeps none and repeats the iteration for the eigenvector (twice the applications of P and H).
 !>                   Both keep four vectors of V in memory and orthogonalise against the last two only.
@@ -71,13 +71,14 @@
 !>                   double precision.
 !>
 !> Files: OUT_phi.bin  the eigenvector:
-!>                     int32 nact, ns;  int32 lab(7, ns);  per sector int32 d_a, d_s;  float64 m(d_a, d_s)
+!>                     int32 nact, ns;  int32 lab(7, ns);  per sector int32 d_a, d_s;  float64 m(d_a, d_s);
+!>                     then the channel tables of the two clusters (phi_write_chans of phiamp)
 !>                     lab: cs, N_s, n_r, l_r, 2G, ca, N_a (module phiamp).  cs and ca, the channels of the spectators
 !>                     and of the active cluster, count the channels of the tower of this run.  The numbering depends
 !>                     on ntot, A and T, and from four nucleons on also on capn and capch: a program that reads the
-!>                     file needs a tower with the same channels.
+!>                     file finds the channels by the tables (phi_read_chans).
 program phi3_solve
-  use, intrinsic :: iso_fortran_env, only: output_unit
+  use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
   use kinds, only: int32, int64, dp, i8
   use fastla, only: mm, tmm, symeig, scipy_dgemm_64
   use a3basis, only: a3_set_cache
@@ -85,7 +86,8 @@ program phi3_solve
                     tower_single, sp
   use clusterop, only: opset, topset, topset_single
   use h3mod, only: h3_build, op_need, op_tri, op_lift_tri
-  use phiamp, only: phi_find
+  use phiamp, only: phi_find, phi_write_chans, phi_read_chans
+  use sysutil, only: part_name, process_id, rename_file
   use step3, only: ctx_cache, stepctx, ctx_make, s_apply, st_apply, h_apply, swap_apply, qrows_apply
   use omp_lib, only: omp_set_num_threads
   implicit none
@@ -119,7 +121,7 @@ program phi3_solve
   real(dp), allocatable :: x(:), y(:), z(:), phi(:), cx_tmp(:), qk(:), qp(:), qz(:), qi(:), qfull(:), qh(:)
   ! stab, sham, scoef, sbas: single holds t, h, c, l
   logical :: useswap, prodtop, stab, sham, scoef, sbas
-  character(200) :: smsg
+  character(200) :: smsg, warning = ''           ! warning: the vector is not a converged bound state (lanczos)
   real(dp) :: e0
   integer(int64) :: c0, c1, cs, rate
   call get_command_argument(1, arg)
@@ -144,7 +146,7 @@ program phi3_solve
   useswap = swap .and. ma == 2 * n
   wsign = merge(1.0_dp, -1.0_dp, mod(n, 2) == 0)
   if (useswap) then
-    qp = qk(2:size(qk):2)
+    qp = [qk(2:size(qk):2)]
   else
     qp = qk
   end if
@@ -152,9 +154,9 @@ program phi3_solve
   ! roots of k <= 3 (qi) suffice there
   if (pcut) then
     if (useswap) then
-      qi = qk(2:min(3, size(qk)):2)
+      qi = [qk(2:min(3, size(qk)):2)]
     else
-      qi = qk(1:min(3, size(qk)))
+      qi = [qk(1:min(3, size(qk)))]
     end if
   else
     qi = qp
@@ -163,11 +165,11 @@ program phi3_solve
   ! the roots left out (k > 3): rounding puts small parts there, which P (h_n x 1) grows from step to step; every
   ! pclean steps the last two vectors are cleaned by the factors of these roots
   if (useswap) then
-    qh = qk(4:size(qk):2)
+    qh = [qk(4:size(qk):2)]      ! constructors: gfortran leaves qh unallocated for an empty section
   else
-    qh = qk(4:size(qk))
+    qh = [qk(4:size(qk))]
   end if
-  if (.not. pcut) qh = qk(1:0)
+  if (.not. pcut) qh = [qk(1:0)]
   ! Tables are needed for the active cluster (level n) and for the spectators (level A - n).  Level n + 1 above both
   ! is used by Q only: in the Lanczos mode with the kept coefficients it is the product level, [n nucleons] x
   ! [nucleon], antisymmetrised in Q (qrows_apply of step3), and has no table unless toptable = .true.
@@ -322,6 +324,11 @@ program phi3_solve
     call write_phi(phi)
   end if
   call stage('end')
+  ! on the screen or in the log, and on the standard error
+  if (len_trim(warning) > 0) then
+    write (*, '(a,a)') ' WARNING: ', trim(warning)
+    write (error_unit, '(a,a)') ' phi3_solve: WARNING: ', trim(warning)
+  end if
 contains
 
   !> MB of the blocks kept in the triangles of o
@@ -626,6 +633,7 @@ contains
     write (*, '(a,es9.2)') '; largest distance to these values', dmax
     ! H between the eigenvectors with Q = 1 (the last nq1 columns), the antisymmetric states of the A nucleons
     nq1 = mult(nt)
+    if (nq1 == 0) error stop 'phi3_solve: no antisymmetric state with these quantum numbers in the model space'
     allocate (pv(n, nq1)); pv = qm(:, n - nq1 + 1:n)
     allocate (he(nq1, nq1), we(nq1))
     allocate (tmp(n, nq1)); call mm(hm, pv, tmp); call tmm(pv, tmp, he); deallocate (tmp)
@@ -661,15 +669,15 @@ contains
   end function trace
 
   !> Lanczos for P H P, start P r (r random).  lbasis = 'memory': all vectors kept, full reorthogonalisation;
-  !> 'disk': the vectors go to OUT_lanczos.tmp; 'twopass': none kept, the iteration runs a second time with the same
+  !> 'disk': the vectors go to OUT_lanczos<process id>.tmp; 'twopass': none kept, the iteration runs a second time with the same
   !> start for the eigenvector.  Without the kept vectors each new vector is orthogonalised against the last two
   !> (twice); only the lowest Ritz pair is wanted, and it converges before the loss of orthogonality that makes the
   !> copies of converged Ritz values sets in.  Inside the iteration P has the roots qi (pcut).
   !> vec: the lowest eigenvector, normalised; ev: its energy (MeV).
   !> The iteration ends when the residual is below tol (single with t or c: max(tol, 1e-5 MeV)), when the Krylov space
-  !> is exhausted, and also after nlanc steps; the program then goes on and writes the vector in the same way.  The
-  !> residual printed for the last iteration tells convergence and the end of nlanc apart (|P H phi - E phi|, printed
-  !> after it, is the same test on the vector).
+  !> is exhausted, and also after nlanc steps; the program then goes on and writes the vector in the same way, but prints
+  !> ' WARNING: not converged: ...' at the end, in the output and on the standard error; ' WARNING: not a bound state: ...'
+  !> if E >= 0.  (|P H phi - E phi|, printed after the iteration, is the test of the residual on the vector.)
   subroutine lanczos(vec, ev)
     real(dp), intent(out) :: vec(:), ev
     ! al, be: diagonal and off-diagonal of the Lanczos matrix; tm, tw_: its eigenvectors and eigenvalues; bas: basis
@@ -687,6 +695,7 @@ contains
     integer(int64) :: t0, t1
     integer, allocatable :: rstate(:)
     logical :: small, keep
+    character(420) :: tmpname
     keep = trim(lbasis) == 'memory'
     ! tables or coefficients in single precision perturb Q, and P is a projector only to about 1e-7: P H is then not
     ! quite symmetric and the residual of the Ritz pair stops near 1e-6 MeV, after which the iteration without the
@@ -713,7 +722,9 @@ contains
     nq0 = 0; dal = 0.0_dp; dcl = 0.0_dp; ncl = 0
     allocate (cl(nlanc)); cl = .false.; mcl = max(1, pclean); jcl = 0
     jbest = 0; ebest = 0.0_dp; rbest = huge(1.0_dp)
-    if (trim(lbasis) == 'disk') open (newunit=ub, file=trim(out) // '_lanczos.tmp', access='stream', &
+    ! with the process id in the name, so that two runs with the same OUT do not share the file
+    write (tmpname, '(a,a,i0,a)') trim(out), '_lanczos', process_id(), '.tmp'
+    if (trim(lbasis) == 'disk') open (newunit=ub, file=trim(tmpname), access='stream', &
                                       form='unformatted', status='replace', action='readwrite')
     do pass = 1, merge(2, 1, trim(lbasis) == 'twopass')
       call random_seed(put=rstate)
@@ -722,7 +733,13 @@ contains
       ! start vector P r / |P r| with the full P
       call p_apply(r, w); nq0 = nq0 + size(qp)
       qp = qi
-      if (pass == 1) write (*, '(a,es9.2)') '    start: |P r| / |r| =', sqrt(dot_product(w, w) / dot_product(r, r))
+      d1 = sqrt(dot_product(w, w) / dot_product(r, r))
+      if (pass == 1) write (*, '(a,es9.2)') '    start: |P r| / |r| =', d1
+      ! P r is rounding only: V has no antisymmetric state of the A nucleons
+      if (d1 < merge(1.0e-5_dp, 1.0e-10_dp, stab .or. scoef)) then
+        if (trim(lbasis) == 'disk') close (ub, status='delete')
+        error stop 'phi3_solve: no antisymmetric state with these quantum numbers in the model space'
+      end if
       if (keep) then
         bas(:, lcol(1)) = w / sqrt(dot_product(w, w))
         if (sbas) bs4(:, 1) = real(bas(:, lcol(1)), sp)
@@ -800,6 +817,8 @@ contains
             write (*, '(a,i5,a,f16.10,a,i5,a,es9.2,a)') '    iteration', j, ': E =', tw_(1), ' MeV: outside P V; iteration', &
               jbest, ' taken (residual', rbest, ')'
             call tri_eig(jbest, al, be, tm, tw_)
+            if (rbest >= tolq) write (warning, '(a,es8.1,a,es8.1,a)') 'not converged: smallest residual', rbest, &
+              ' MeV, the tolerance', tolq, ' MeV'
             eold = tw_(1); jconv = jbest; exit
           end if
           if (res < rbest) then
@@ -815,6 +834,8 @@ contains
           flush (output_unit)
           eold = tw_(1)
           if (res < tolq .or. small .or. j == nlanc) then
+            if (res >= tolq .and. .not. small) write (warning, '(a,i0,a,es8.1,a,es8.1,a)') 'not converged: after ', nlanc, &
+              ' Lanczos steps (nlanc) the residual is', res, ' MeV, the tolerance', tolq, ' MeV'
             jconv = j; exit
           end if
         end if
@@ -902,6 +923,7 @@ contains
       ', time per application of Q', &
       tp / (max(1, size(qi)) * j), ' s, of H', th / j, ' s'
     call stage('checks of the vector')
+    if (len_trim(warning) == 0 .and. ev >= 0.0_dp) write (warning, '(a,f12.6,a)') 'not a bound state: E =', ev, ' MeV'
   end subroutine lanczos
 
   !> Column of bas that holds the Lanczos vector j: j itself, or with a single-precision basis (sbas) one of the two
@@ -948,21 +970,29 @@ contains
     call symeig(tm, w)
   end subroutine tri_eig
 
-  !> Overlap of vec with the file refphi of Phi_n, sector by sector (equal labels).  The states of the clusters are
-  !> fixed by the stored blocks only: the file must refer to the blocks of cfpdir and towerdir, and to a tower with the
-  !> same channel numbers.
+  !> Overlap of vec with the file refphi of Phi_n, sector by sector (equal labels, phi_read_chans).  The states of the
+  !> clusters are fixed by the stored blocks only: the file must refer to the blocks of cfpdir and towerdir.
   subroutine compare(vec)
     real(dp), intent(in) :: vec(:)
     real(dp), allocatable :: ref(:), m(:, :)
     integer(int32) :: hd(2), dd(2)
     integer(int32), allocatable :: lab(:, :)
     integer :: uu, i, is, nmiss
+    integer(int64) :: p0, p1
     real(dp) :: ov, sg
     allocate (ref(nv)); ref = 0.0_dp; nmiss = 0
     open (newunit=uu, file=trim(refphi), access='stream', form='unformatted', status='old', action='read')
     read (uu) hd
     if (hd(1) /= nact) error stop 'compare: the file is not Phi_n with n = nact'
     allocate (lab(7, hd(2))); read (uu) lab
+    ! to the channel tables behind the sectors, then back to the sectors
+    inquire (uu, pos=p0)
+    do i = 1, hd(2)
+      read (uu) dd
+      inquire (uu, pos=p1); read (uu, pos=p1 + 8_int64 * dd(1) * dd(2))
+    end do
+    call phi_read_chans(uu, tw, ma - nact, nact, lab)
+    read (uu, pos=p0)
     do i = 1, hd(2)
       read (uu) dd
       allocate (m(dd(1), dd(2))); read (uu) m
@@ -984,17 +1014,20 @@ contains
     write (*, '(a,es9.2,a,es9.2)') '    largest |phi - sign ref|', maxval(abs(vec - sg * ref)), ', largest |ref|', maxval(abs(ref))
   end subroutine compare
 
-  !> Writes Phi_n to OUT_phi.bin: nact, number of sectors and their labels, then shape and amplitudes of each sector
+  !> Writes Phi_n to OUT_phi.bin: nact, number of sectors and their labels, shape and amplitudes of each sector, channels
   !> (layout and meaning of the channel numbers: header of the program).
   subroutine write_phi(vec)
     real(dp), intent(in) :: vec(:)
     integer :: uu, kk
-    open (newunit=uu, file=trim(out) // '_phi.bin', access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=uu, file=part_name(trim(out) // '_phi.bin'), access='stream', form='unformatted', status='replace', &
+          action='write')
     write (uu) int([nact, cx%v%ps%ns], int32); write (uu) int(cx%v%ps%lab, int32)
     do kk = 1, cx%v%ps%ns
       write (uu) int(shape(cx%v%ps%s(kk)%m), int32); write (uu) vec(cx%v%off(kk) + 1:cx%v%off(kk + 1))
     end do
+    call phi_write_chans(uu, tw, ma - nact, nact)
     close (uu)
+    call rename_file(part_name(trim(out) // '_phi.bin'), trim(out) // '_phi.bin')
     write (*, '(a,a)') '    wrote ', trim(out) // '_phi.bin'
   end subroutine write_phi
 end program phi3_solve

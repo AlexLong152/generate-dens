@@ -6,7 +6,12 @@
 !> the module).  cD and cE terms: applied in momentum space to the basis functions with l12 = 0.
 !> MODE = direct: V^(3) is applied to every antisymmetric state with tnf_apply instead (slow; cross-check).
 !>
-!>   a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE [CFPDIR]]]]]        OUT: int32 d; float64 W(d, d)
+!>   a3_tnf OMEGA NMAX TWOJ PAR OUT [CE [JTNF [NP [MODE [CFPDIR]]]]]
+!>
+!> OUT: int32 d; float64 W(d, d); then the trailer that tells what the matrix is:
+!>   character(8) 'TNF-par1'; int32 NMAX, TWOJ, PAR, 0; float64 OMEGA, c_E, c_D, Lambda (MeV)
+!> Files made before 21 Dec 2026 end after W.  The file is written under the name of part_name (module sysutil) and gets
+!> its name when it is complete.
 !>
 !> OMEGA: oscillator energy hbar omega in MeV.  CE: low-energy constant c_E (-0.38595); the other constants and the
 !> cutoff are parameters below.  JTNF: largest j12 (5).  NP: points of each of the two momentum meshes (128).
@@ -17,6 +22,7 @@
 program a3_tnf
   use, intrinsic :: iso_fortran_env, only: output_unit
   use kinds, only: int32, dp
+  use sysutil, only: part_name, rename_file
   use quadrature, only: gauleg
   use fastla, only: mm, tmm
   use ho_lib, only: ho_init, ho_radial
@@ -262,8 +268,10 @@ program a3_tnf
   w = 3.0_dp * w
   write (*, '(a,es10.3,a,es9.2,a,f12.6,a)') ' W: largest element', maxval(abs(w)), ' MeV, asymmetry', &
     maxval(abs(w - transpose(w))), ', W(1,1) =', w(1, 1), ' MeV'
-  open (newunit=u, file=trim(fout), access='stream', form='unformatted', status='replace', action='write')
+  open (newunit=u, file=part_name(fout), access='stream', form='unformatted', status='replace', action='write')
   write (u) int(ch%d, int32); write (u) w
+  write (u) 'TNF-par1', int([nmax, twoJ, par, 0], int32), omega, ce, cd, lam
   close (u)
+  call rename_file(part_name(fout), fout)
   write (*, '(a,a,a,f9.1,a)') ' wrote ', trim(fout), ' (', omp_get_wtime() - t0, ' s)'
 end program a3_tnf

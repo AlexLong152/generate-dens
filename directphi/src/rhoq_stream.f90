@@ -8,6 +8,7 @@ module rhoq_stream
   use jtower, only: tower
   use phiamp, only: phiset
   use rhoq, only: radpoly
+  use sysutil, only: part_name, rename_file
   implicit none
   private
   public :: rhoq_to_file, natvec
@@ -161,7 +162,8 @@ contains
       i0 = i1 + 1
     end do
     ! ---- file; the last word of the header, the number of blocks, is written at the end
-    open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
+    ! the number of blocks is known at the end only: the file has its final name when it is complete
+    open (newunit=u, file=part_name(fn), access='stream', form='unformatted', status='replace', action='write')
     if (isnat) then
       ! channels in the order of the files of the natural states (newidx), each with its number of states
       nused = count(nat%newidx > 0)
@@ -318,6 +320,7 @@ contains
     ! number of blocks into the header (word 11, byte 41)
     write (u, pos=41) int(nbw, int32)
     close (u)
+    call rename_file(part_name(fn), fn)
     gbfile = nel * 8.0e-9_dp
     ! exp(-Y) sum_p trp(p) Y^p
     do iq = 1, size(ffq)

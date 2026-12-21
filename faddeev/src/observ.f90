@@ -5,6 +5,7 @@ module observ
   use angmom, only: cg
   use interp, only: deriv_stencil
   use channels, only: ls_coef, chset_t
+  use sysutil, only: part_name, rename_file
   implicit none
   private
   public :: ls_probs, radii, write_wf
@@ -119,6 +120,7 @@ contains
 
   !> Wave-function file of SPEC Sec. 4 (binary stream in the byte order of the machine; SPEC: little endian).
   !> e, ekin, evnn, ev3n: energy and expectation values in MeV; psi on the meshes p, q (fm^-1; wp, wq bare weights).
+  !> The file is written under the name part_name(fname) and gets its name when it is complete.
   subroutine write_wf(fname, twoMT, np, p, wp, nq, q, wq, set, psi, e, ekin, evnn, ev3n)
     character(*), intent(in) :: fname
     type(chset_t), intent(in) :: set
@@ -131,12 +133,13 @@ contains
       tab(k, :) = [set%l(set%ch_ss(k)), set%s(set%ch_ss(k)), set%j(set%ch_ss(k)), set%t(set%ch_ss(k)), &
                    set%lam(set%ch_ss(k)), set%twoI(set%ch_ss(k)), set%ch_twoT(k)]
     end do
-    open (newunit=u, file=trim(fname), access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=u, file=part_name(fname), access='stream', form='unformatted', status='replace', action='write')
     write (u) int(twoMT, int32), int(np, int32), int(nq, int32), int(set%nch, int32)
     write (u) e, ekin, evnn, ev3n
     write (u) p, wp, q, wq
     write (u) tab
     write (u) psi
     close (u)
+    call rename_file(part_name(fname), fname)
   end subroutine write_wf
 end module observ

@@ -20,13 +20,13 @@
 !> The log gives the deviation of each density from the values of the dump in four frames: 'k ': k along z, k' in the
 !> xz-plane, q = k - k'; 'q ': q along z; a trailing '-': q reversed.
 !>
-!> The pair basis of load must have all channels of the dump with j up to the largest j of the basis; this is not tested.
-!> The downloaded 4He files have channels up to j = 5, l = 6: a density with j <= 5 needs at least 6 quanta.  Channels of
-!> the dump with a larger j than the basis are zero in the table, and the comparison takes them as zero.
+!> Channels of the dump that the pair basis of load does not have are zero in the table, and the comparison takes them as
+!> zero (the downloaded 4He files have channels up to j = 5, l = 6: with less than 6 quanta some have no state).
 !> The energy and the angle of load go into the names of the tables, those of the dump into their headers; that both
 !> belong to the same kinematics is not tested.
 program rho2_table
   use kinds, only: int32, real32, dp, pi
+  use sysutil, only: part_name, rename_file
   use ho_lib, only: ho_init
   use pairme, only: hb2m, pairop, pair_from_ufile
   use angmom, only: angmom_init
@@ -132,6 +132,7 @@ contains
         ! class (j, s, parity, t) of the pair basis and position of l in the class
         pcp = r%pb%idx(qn(3, a1), qn(2, a1), mod(qn(1, a1), 2), qn(4, a1))
         pc = r%pb%idx(qn(3, a2), qn(2, a2), mod(qn(1, a2), 2), qn(4, a2))
+        if (pcp == 0 .or. pc == 0) cycle        ! no state of this channel in the pair basis: zero
         ilp = pil(r%pb%c(pcp), qn(1, a1)); il = pil(r%pb%c(pc), qn(1, a2))
         ! sum over K, L, k and the isospins; the geometry is real, since q lies in the xz-plane
         do k = 1, nl(pcp, pc)
@@ -159,10 +160,11 @@ contains
       fn = trim(table)//'_'//trim(adjustl(se))//'MeV_'//trim(adjustl(sa))//'deg_'//label &
         //trim(merge('_m0', '   ', pass == 2))//'.bin'
       ! layout of tools/dump_2N.py, with the density as real64
-      open (newunit=ut, file=trim(fn), access='stream', form='unformatted', status='replace')
+      open (newunit=ut, file=part_name(fn), access='stream', form='unformatted', status='replace')
       write (ut) int(nchf, int32), int(npg, int32), int(nidx, int32), omv, thv, qvf, thqf
       write (ut) qn, fidx, pg, wpg, tab
       close (ut)
+      call rename_file(part_name(fn), fn)
       write (*, '(a,a)') '   table ', trim(fn)
     end do
   end subroutine write_table
@@ -178,7 +180,7 @@ contains
     real(dp) :: cth, ph, gmax, dmax, ssq, f, trf(-1:1), tro(-1:1), dev(4), gmx(4), wim, d, dw, gw
     real(dp), allocatable :: pw(:, :)
     complex(dp) :: gg
-    integer :: ib, ifr, a1, a2, ii, pcp, pc, ilp, il, k, i, nused, ibest, loc(4), ml(2)
+    integer :: ib, ifr, a1, a2, ii, pcp, pc, ilp, il, k, nk, i, nused, ibest, loc(4), ml(2)
     real(dp) :: dloc, vloc(2), dwloc, vwloc(2), dww, dsame, dwsame, odiff, fdiff, d2
     integer :: locw(4)
     allocate (pw(npg, npg))
@@ -213,7 +215,7 @@ contains
       dwloc = -1.0_dp; locw = 0; vwloc = 0.0_dp; dsame = 0.0_dp
       dwsame = 0.0_dp; odiff = 0.0_dp; fdiff = 0.0_dp; d2 = 0.0_dp
       ! dloc, loc, vloc and the weighted dwloc, locw, vwloc are shared: they are changed in critical regions only
-      !$omp parallel do private(a1, a2, ii, ours, pcp, pc, ilp, il, k, ib, gg, f, i, d, ml, dww) &
+      !$omp parallel do private(a1, a2, ii, ours, pcp, pc, ilp, il, k, nk, ib, gg, f, i, d, ml, dww) &
       !$omp   reduction(max:gmax, dmax, wim, dw, gw, dsame, dwsame, odiff, fdiff, d2) &
       !$omp   reduction(+:ssq, trf, tro, nused) schedule(dynamic, 8)
       do a2 = 1, nchf
@@ -228,8 +230,11 @@ contains
               .and. mod(qn(1, a2) + qn(2, a2) + qn(4, a2), 2) == 1) then
             pcp = r%pb%idx(qn(3, a1), qn(2, a1), mod(qn(1, a1), 2), qn(4, a1))
             pc = r%pb%idx(qn(3, a2), qn(2, a2), mod(qn(1, a2), 2), qn(4, a2))
-            ilp = pil(r%pb%c(pcp), qn(1, a1)); il = pil(r%pb%c(pc), qn(1, a2))
-            do k = 1, nl(pcp, pc)
+            ilp = 0; il = 0; nk = 0             ! no state of the channel in the pair basis: zero
+            if (pcp > 0 .and. pc > 0) then
+              ilp = pil(r%pb%c(pcp), qn(1, a1)); il = pil(r%pb%c(pc), qn(1, a2)); nk = nl(pcp, pc)
+            end if
+            do k = 1, nk
               ib = lst(k, pcp, pc)
               f = isof(r, r%blk(ib)%iso, qn(4, a1), qn(4, a2), qn(5, a1))
               if (f == 0.0_dp) cycle

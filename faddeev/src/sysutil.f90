@@ -1,10 +1,11 @@
-!> Two calls of the operating system (POSIX) through the C interface: the process id, for the names of temporary
-!> files, and the replacement of a file by a finished temporary file.
+!> Calls of the operating system (POSIX) through the C interface: the process id, for the names of temporary files,
+!> and the replacement of a file by a finished temporary file.  Every program writes a file under the name of part_name
+!> and gives it its final name when it is complete, so that a file with its final name is never a part of one.
 module sysutil
   use, intrinsic :: iso_c_binding, only: c_int, c_char, c_null_char
   implicit none
   private
-  public :: process_id, rename_file
+  public :: process_id, part_name, rename_file, rename_new
 
   interface
     function c_getpid() bind(C, name='getpid') result(pid)
@@ -16,6 +17,16 @@ module sysutil
       character(kind=c_char), intent(in) :: from(*), to(*)
       integer(c_int) :: stat
     end function c_rename
+    function c_link(from, to) bind(C, name='link') result(stat)
+      import :: c_int, c_char
+      character(kind=c_char), intent(in) :: from(*), to(*)
+      integer(c_int) :: stat
+    end function c_link
+    function c_unlink(name) bind(C, name='unlink') result(stat)
+      import :: c_int, c_char
+      character(kind=c_char), intent(in) :: name(*)
+      integer(c_int) :: stat
+    end function c_unlink
   end interface
 contains
 
@@ -23,6 +34,13 @@ contains
   integer function process_id()
     process_id = int(c_getpid())
   end function process_id
+
+  !> Name under which the file FN is written until it is complete: FN.part<process id>.
+  function part_name(fn) result(tmp)
+    character(*), intent(in) :: fn
+    character(len_trim(fn) + 16) :: tmp
+    write (tmp, '(a,a,i0)') trim(fn), '.part', process_id()
+  end function part_name
 
   !> Rename the file FROM to TO; a file TO that exists is replaced in one step.
   subroutine rename_file(from, to)
@@ -32,4 +50,19 @@ contains
       error stop 1
     end if
   end subroutine rename_file
+
+  !> Rename the file FROM to TO unless a file TO exists: that one is kept then, and FROM is removed.  Of two programs
+  !> that make the same file at the same time, the first one decides, and both must read TO afterwards.
+  subroutine rename_new(from, to)
+    character(*), intent(in) :: from, to
+    logical :: ex
+    if (c_link(trim(from)//c_null_char, trim(to)//c_null_char) /= 0) then
+      inquire (file=trim(to), exist=ex)
+      if (.not. ex) then                       ! a file system without hard links
+        call rename_file(from, to)
+        return
+      end if
+    end if
+    if (c_unlink(trim(from)//c_null_char) /= 0) write (*, '(2a)') ' rename_new: cannot remove ', trim(from)
+  end subroutine rename_new
 end module sysutil

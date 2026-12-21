@@ -46,8 +46,8 @@ RD     = $(BASE) $(B)/pairme.o $(B)/rdens.o
 $(B)/rdens.o: $(B)/sysutil.o $(B)/ho_lib.o $(B)/angmom.o $(B)/fastla.o $(B)/pairme.o
 rho2_table: src/rho2_table.f90 $(RD)
 	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(RD) $(LIBS)
-vnn_avg: src/vnn_avg.f90 $(B)/kinds.o
-	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(B)/kinds.o
+vnn_avg: src/vnn_avg.f90 $(B)/kinds.o $(B)/sysutil.o
+	$(FC) $(FFLAGS) -I $(B) -J $(B) -o $@ $< $(B)/kinds.o $(B)/sysutil.o
 clean:
 	rm -rf $(B) a3_tnf vnn_avg rho2_table
 .PHONY: all clean

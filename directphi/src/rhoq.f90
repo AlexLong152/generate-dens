@@ -25,6 +25,7 @@ module rhoq
   use ho_lib, only: tri, cgc, sixj, ninej, phase
   use jtower, only: tower
   use phiamp, only: phiset
+  use sysutil, only: part_name, rename_file
   use omp_lib, only: omp_get_wtime
   implicit none
   private
@@ -170,7 +171,7 @@ contains
     type(rptab) :: rpt
     integer :: gmax, stamp, npool, ie, ir, lastk, nu, js0, js1, nul, ncx, dap, iu
     integer, allocatable :: kst(:, :, :), k0(:, :, :), kn(:, :, :), pL(:), pkk(:), pK(:), uid(:), slot(:), ulist(:)
-    real(dp), allocatable :: pf(:), x(:, :, :, :)
+    real(dp), allocatable :: pf(:), x(:, :, :, :), ct(:, :, :)
     na = ps%n; ms = tw%amax - na; nch = tw%lev(na)%nch
     rq%n = na; rq%A = tw%amax; rq%twoJ = twoJ
     rq%scale = b * sqrt(real(tw%amax - na, dp) / (real(na, dp) * tw%amax))
@@ -423,7 +424,10 @@ contains
         np = np - 1
       end do
       if (np < rq%b(ib)%np) then
-        rq%b(ib)%c = rq%b(ib)%c(:, :, 0:np - 1); rq%b(ib)%np = np
+        ! through ct: an assignment to c itself would start its last index at 1
+        allocate (ct(size(rq%b(ib)%c, 1), size(rq%b(ib)%c, 2), 0:np - 1))
+        ct = rq%b(ib)%c(:, :, 0:np - 1)
+        call move_alloc(ct, rq%b(ib)%c); rq%b(ib)%np = np
       end if
     end do
     ! remove the blocks that stayed zero; the moments are moved, not copied (they can fill half of the memory)
@@ -532,7 +536,7 @@ contains
     integer, intent(in) :: par, twoT, twoMT
     real(dp), intent(in) :: omega, b, e0
     integer :: u, ic, ib
-    open (newunit=u, file=fn, access='stream', form='unformatted', status='replace', action='write')
+    open (newunit=u, file=part_name(fn), access='stream', form='unformatted', status='replace', action='write')
     write (u) int([27183, 1, rq%A, rq%n, rq%twoJ, par, twoT, twoMT, tw%ntot, tw%lev(rq%n)%nch, rq%nb], int32)
     write (u) omega, b, rq%scale, e0
     do ic = 1, tw%lev(rq%n)%nch
@@ -544,5 +548,6 @@ contains
       end associate
     end do
     close (u)
+    call rename_file(part_name(fn), fn)
   end subroutine rhoq_write
 end module rhoq

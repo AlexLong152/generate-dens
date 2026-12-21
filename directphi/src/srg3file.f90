@@ -15,7 +15,7 @@ module srg3file
   use kinds, only: int32, dp
   implicit none
   private
-  public :: srg3hd, srg3_open
+  public :: srg3hd, srg3_open, srg3_check_states
 
   !> Header of a three-nucleon SRG file; for version 1, omb = omega and ukind = 1.
   !> nmax, d: largest N and number of the bare states; nlow, dlow: the same for the evolved states stored; ukind = 1:
@@ -52,4 +52,20 @@ contains
     h%omega = rh(1); h%lambda = rh(2); h%e0 = rh(3)
     h%e0l = rh(4); h%omb = ob
   end subroutine srg3_open
+
+  !> Stops unless the matrices of the file fn refer to the three-nucleon states of this run.  tf: the kinetic energy t of
+  !> the file, tm: the same matrix calculated between the states of the run.  The states are fixed only up to rotations
+  !> within the blocks (N, L, S), which the labels do not show; the elements of t between N and N + 2 do.
+  subroutine srg3_check_states(fn, tf, tm)
+    character(*), intent(in) :: fn
+    real(dp), intent(in) :: tf(:, :), tm(:, :)
+    real(dp) :: dev
+    if (size(tm) == 0) return
+    dev = maxval(abs(tf - tm)) / maxval(abs(tm))
+    if (dev < 1.0e-7_dp) return
+    write (*, '(3a,es9.2)') ' ', trim(fn), ': relative deviation of the kinetic energy', dev
+    write (*, '(a)') ' The file was made with other three-nucleon states (another folder cfp).  Use the folder it was made with, or'
+    write (*, '(a)') ' make the SRG files again.'
+    error stop 'srg3_check_states: the three-nucleon states of the SRG file are not those of this run'
+  end subroutine srg3_check_states
 end module srg3file
