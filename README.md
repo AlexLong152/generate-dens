@@ -40,9 +40,9 @@ writes the two-nucleon density of ⁶Li for Compton scattering at 60 MeV, one fi
 6Li-output/densities/twobody-6Li.060MeV-125deg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH16-srg3=from32-large-phi3-qrev-back3N.h5
 ```
 
-The script skips a step whose output exists. It asks before it makes a Φ that is not stored (unless `phi` is given
-`--Nmax`) and before the FC-SRG set; the time in the first question is that of Φ alone. All other steps start at
-once, and `--yes` answers both questions.
+The script skips a step whose output exists and was made from the same Φ and settings, also after an interrupted
+run. It asks before it makes a Φ that is not stored (unless `phi` is given `--Nmax`) and before the FC-SRG set; the
+time in the first question is that of Φ alone. All other steps start at once, and `--yes` answers both questions.
 
 1. The SRG evolution, once per computer: the NN potential (12 min), then the three-nucleon force. For ⁶Li that is
    the FC-SRG set (see Defaults): 55 min on 16 threads, 8.9 GB of memory, 6.1 GB of disk. For ⁴He it takes 20 min.
@@ -99,7 +99,7 @@ python3 generateDens.py status                                # settings and wha
 | `--omega W` | ħω in MeV. For ⁶Li the FC-SRG set is converted to W. |
 | `--srg-direct` | No FC-SRG: the three-nucleon SRG is evolved at ħω itself (24 MeV unless `--omega` is given). This was the ⁶Li set-up before FC-SRG. |
 | `--srg-omega W`, `--srg-cuts` | Source energy and N cuts of the FC-SRG set (⁶Li: 32 MeV, `large`). `--srg-omega 32` turns FC-SRG on for ⁴He. |
-| `--potential FILE` | Another NN potential, in the format of `SPEC.md` Sec. 3. |
+| `--potential FILE` | Another NN potential, in the format of `SPEC.md` Sec. 3. Its files carry its name and the start of its sha256. `density` without this option uses the standard potential only. |
 | `--rho3` | Also the moments of ρ₃(q) for all states (29 GB at N_max = 10). |
 | `--all-natural` | Keep all natural states of ρ₃ and all multipoles (default: weight above 1e-8, multipoles up to 8, which changes the density file by about 1e-5). |
 | `--threads N`, `--yes`, `--force` | Threads; no questions; repeat the Φ and density steps whose output exists. |

@@ -41,11 +41,12 @@ made with them.
 | `src/phi3_dens.f90` | ρ₃, ρ₃(q), Φ₂, ρ₂(q), Φ₁ and ρ₁(q) from a Φ₃ file |
 | `src/rho3_export.f90` | natural states of ρ₃ with the SRG transformation undone, ρ₃(q) between them (files of `INTERFACE.md`) |
 | `src/rho2_from3.f90` | pair density inside the transformed triples |
-| `src/a3_srg_t.f90`, `src/srg_dp.f90`, `run_srg_om.sh` | three-nucleon SRG in the oscillator basis; files `output/om<ħω>/` |
+| `src/a3_srg_t.f90`, `src/srg_dp.f90`, `run_srg_om.sh` | three-nucleon SRG in the oscillator basis; files `output/om<ħω>/`. The last argument of `a3_srg_t` names another block folder than `output/cfp` |
 | `src/a3_freqconv.f90`, `src/dilation.f90`, `run_freqconv.sh` | SRG files carried to another ħω (section "Three-nucleon SRG at another oscillator energy") |
 | `src/srg3file.f90` | the header of the SRG files (versions 1 and 2) |
 | `tools/read_rhoq.py`, `tools/rhoq_to_rd.py`, `tools/combine_2n_tables.py` | reader of the moment files; conversion to the layout of the two-nucleon files (called by `run_rho2.sh`) |
 | `tools/read_rho3.py`, `tools/check_rho3q.py`, `tools/rho3q_at.py` | reader and checks of the files of `INTERFACE.md`; ρ₃ at one kinematic point |
+| `tools/check_srg3.py` | tests that a three-nucleon SRG or force file is complete and the one wanted (called by `run_srg_om.sh` and `run_freqconv.sh`, which make it again otherwise) |
 | `run_rho2.sh` | two-nucleon density file at one angle |
 | `IDEA.md`, `INTERFACE.md` | the idea and its algebra; the files for three-nucleon operators |
 
@@ -111,10 +112,10 @@ Namelist `&run`:
 | `omega`, `wcoul` | oscillator energy in MeV; weight of the Coulomb force in the isospin-1 pairs (1/3 for T = 0) |
 | `fpot` | NN potential on the fine momentum mesh, charge-averaged and evolved (`../hobasis/output/vnn_sms450_fine_4He_srg1.88.bin`; the name is historical, the file is the average for T = 0). `oscillator`, `oscillator:C` or `oscillator:C:V0`: no file, the pair force C ħω ρ²/A − V0 of the tests, for which E = (N₀ + 3(A − 1)/2) ħω √C − V0 A(A − 1)/2 |
 | `srg1`, `srg3` | prefixes of the three-nucleon SRG files for T₃ = 1/2 and 3/2 (`output/om24/srg3_T1`, `output/om24/srg3_T3`, written by `run_srg_om.sh`, or files of `run_freqconv.sh`) |
-| `cfpdir`, `towerdir` | caches of the three- and four-nucleon tables, `output/cfp` and `output/tower`. Never a tower folder of `../inductiveN/output`: the five-nucleon tables there refer to their own four-nucleon states |
+| `cfpdir`, `towerdir` | caches of the three- and four-nucleon tables, `output/cfp` and `output/tower`. The program stops if the three-nucleon SRG files were made with other states than those of `cfpdir` or have another λ, or if one for J ≤ 9/2 is missing. A tower file made with other three-nucleon states is made again |
 | `out` | prefix of the output files |
 | `mode` | `dense` or `lanczos` |
-| `nlanc`, `every`, `tol` | Lanczos: largest number of iterations, steps between convergence checks, residual in MeV |
+| `nlanc`, `every`, `tol` | Lanczos: largest number of iterations, steps between convergence checks, residual in MeV. After `nlanc` steps without convergence the vector is written all the same, with a line `WARNING: not converged` |
 | `refphi` | Φ₃ file to compare with |
 | `eref` | reference energy, only printed |
 | `cache` | keep the coefficients of the step |
@@ -126,7 +127,7 @@ Namelist `&run`:
 | `capch` | with `capn`: that limit for every channel of the tables separately (default `.true.`) |
 | `hlazy` | h_n not lifted beyond level n − 1; the last lift is done inside every application of H (default `.false.`; little gain) |
 | `pcut`, `pclean` | P inside the iteration with the roots k ≤ 3 only (default `.true.`); first interval in steps between the cleanings of the other roots (6); section "Memory of the solver" |
-| `lbasis` | Lanczos vectors: `'disk'` (default; file `OUT_lanczos.tmp`, deleted at the end), `'memory'` (all kept, full reorthogonalisation), `'twopass'` (no file, the iteration twice) |
+| `lbasis` | Lanczos vectors: `'disk'` (default; a file `OUT_lanczos<process id>.tmp`, deleted at the end), `'memory'` (all kept, full reorthogonalisation), `'twopass'` (no file, the iteration twice) |
 | `single` | storage in single precision, arithmetic in double precision; letters `t` tables (converted where a level is loaded for the iteration; the files stay in double precision), `h` cluster Hamiltonian h_n, `c` coefficients of the step, `l` Lanczos basis with `lbasis = 'memory'` (the eigenvector gets P once more), `a` accepted, no effect. E moves by a few 10⁻⁶ MeV, \|Qφ − φ\| rises to about 10⁻⁸; with `t` or `c` the Lanczos iteration stops at a residual of max(`tol`, 10⁻⁵ MeV) (default `''`: all double precision) |
 | `nthreads` | number of threads |
 
@@ -562,7 +563,7 @@ for A; ⁶Li as 3 | 3 is the default and one case of it. What was tied to n = 3 
   eigenvector gets the full P. ⁸Be N ≤ 10: 61 applications of Q instead of 92, the same energy to 1e-10 MeV and the
   same Φ_n to 5e-14. Without the cleaning the iteration runs into the spurious states of k = 4 (−153.6 MeV at
   N ≤ 8 after 35 steps).
-- **Lanczos vectors.** `lbasis = 'disk'` (default) writes them to `OUT_lanczos.tmp` and reads them once for the
+- **Lanczos vectors.** `lbasis = 'disk'` (default) writes them to a temporary file and reads them once for the
   eigenvector; each new vector is orthogonalised against the last two only (the lowest Ritz pair converges before
   the loss of orthogonality matters). Four vectors of V in memory instead of all of them (⁸Be N ≤ 12: 2.1 GB).
   `'memory'`: the old full reorthogonalisation; `'twopass'`: no file, the iteration twice.

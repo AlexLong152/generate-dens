@@ -1,6 +1,6 @@
 # Running the programs by hand
 
-`generateDens.py` runs the steps below and skips a step whose output exists. Its namelists and the log of every
+`generateDens.py` runs the steps below and skips a step whose output exists and was made from the same inputs (`LOG.key` next to the log of the step). Its namelists and the log of every
 step are in `{nucName}-output/work/<parameters>/`, so a step can be repeated by hand with the same input. The
 programs of `faddeev/`, `hobasis/` and `directphi/` are started from the folders shown, and the paths in their
 namelists are relative to these folders. The READMEs of the folders describe the inputs.
@@ -30,7 +30,7 @@ cd nn; python3 make_mesh.py 200 48 5 10 36 MESH; python3 make_vnn.py --mesh MESH
 cd hobasis; ./vnn_avg BARE AVG 0.3333333333333333 0.3333333333333333 0.3333333333333333    # charge average
 cd hobasis; ../srg/srg_nn AVG 1.88 EVOLVED UFILE 200 48 5 10 36      # NN SRG (12 min)
 cd directphi; SRG_CUTS=large ./run_srg_om.sh 32 16 AVG output/om32-large-full full   # three-nucleon force and SRG at 32 MeV, whole space (55 min)
-cd directphi; ./run_freqconv.sh output/om32-large-full 16 output/om16-from32-large 16 EVOLVED   # converted to ħω = 16 MeV (21 s)
+cd directphi; ./run_freqconv.sh output/om32-large-full 16 output/om16-from32-large 16 EVOLVED   # converted to ħω = 16 MeV (below 1 min)
 cd directphi; ./phi3_solve solve.nml                                 # Φ₃ (9 s, 0.9 GB at N_max = 10)
 cd directphi; ./phi3_dens dens12.nml                                 # Φ₂, Φ₁, ρ₂(q), ρ₁(q)
 cd directphi; ./phi3_dens dens3nat.nml                               # ρ₃(q) between its natural states (1.4 GB; dens3.nml: all states, 29 GB)

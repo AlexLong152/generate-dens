@@ -28,13 +28,14 @@ Target folders.  '{nucName}' stands for the nucleus (3H, 3He, 4He, 6Li); a relat
                  6Li-output/phi-N_max=8-omegaH=16-lambdaSRG=1.880-LambdaCut=450-srg3=from32-large.h5
     DENSITY_DIR  default ./{nucName}-output/densities
                  6Li-output/densities/twobody-6Li.060MeV-125deg. ... omegaH16-srg3=from32-large-phi3-qrev-back3N.h5
-Namelists, logs and the files of the programs are in PHI_DIR/work/<parameters>/ (a cache: it is filled again from the
-stored Phi when something is missing).  Tables that are reused between runs (antisymmetric states, SRG files,
+Namelists, logs and the files of the programs are in PHI_DIR/work/<parameters>/ (a cache: a step is
+repeated when its output is missing or was made from another Phi or other settings, LOG.key).  Tables that are reused between runs (antisymmetric states, SRG files,
 potentials) stay in the output/ folders of the codes.
 
 A stored Phi is one HDF5 file (h5dump -A, h5py, or 'show'):
     /parameters   nucleus, quantum numbers, model space, interaction (files with their sha256), SRG, tables used
-    /result       energy, binding energy, kinetic energy, residual, dimensions, memory, time
+    /result       energy, binding energy, kinetic energy, residual, dimensions, memory, time; warnings of the solver (no
+                  convergence, no bound state), if any
     /provenance   date, computer, threads, compiler, revision of this repository, command
     /files        the amplitudes exactly as the programs wrote them (4He, 6Li: phi3.bin, phi2.bin, phi1.bin; 3He,
                   3H: wavefunction.wf, next to the arrays psi, p12, p3, ... of phi/phi_io.py)
@@ -56,7 +57,7 @@ default of each nucleus; docs/fc-srg.md gives the reasons and the checks.
           transformation are converted to the working hbar omega.  An SRG evolved at 16 MeV itself runs in too small
           an oscillator space, and at 24 MeV 6Li converges slowly in N_max (N_max 12: -29.20 MeV, against -31.12 MeV
           with FC-SRG 32->16).  The set at 32 MeV is made on first use, after a question: 55 min with 16 threads,
-          6.1 GB on disk, kept in directphi/output/.  A conversion to another hbar omega takes 21 s.
+          6.1 GB on disk, kept in directphi/output/.  A conversion to another hbar omega takes below 1 min.
     4He   hbar omega = 24 MeV with the three-nucleon SRG evolved at 24 MeV itself.
     --omega W       another working hbar omega; the SRG stays that of the nucleus (6Li: FC-SRG 32->W).
     --srg-omega W   FC-SRG from the set evolved at W MeV (4He: --srg-omega 32).
@@ -74,8 +75,8 @@ phi NUCLEUS
     --potential FILE [--label NAME]   NN potential to use instead of the SMS N4LO+ (450 MeV) table made by nn/:
              a file in the format of SPEC.md Sec. 3, for 4He and 6Li on the mesh radial_mesh(200, 48, 5, 10, 36),
              for 3He and 3H on nn/data/mesh_44_20_1_7_35.dat.  Everything derived from it is kept apart (folder
-             named by the sha256 of the file).  NAME replaces 'LambdaCut=450' in the file names (default: name of
-             FILE).  The same can be set for good in local.env: NN_POTENTIAL_FINE=..., NN_POTENTIAL_FADDEEV=...
+             named by the sha256 of the file).  'potential=NAME-' and ten digits of the sha256 replace 'LambdaCut=450' in
+             the file names (default of NAME: name of FILE).  'density' without it takes the standard potential.  The same can be set for good in local.env: NN_POTENTIAL_FINE=..., NN_POTENTIAL_FADDEEV=...
 density NUCLEUS
     4He, 6Li moments of rho_1(q) and rho_2(q) (they hold every momentum transfer); --rho3: moments of rho_3(q)
              (6Li: 29 GB at N_max 10; 4He: 11 GB at N_max 14); --angles TH ...: two-nucleon density file at
@@ -168,7 +169,7 @@ BUILD = (
     # A >= 4: SRG of the NN potential, oscillator basis and three-nucleon force, solution for Phi_3
     ('srg', [[]], ['srg_nn']),
     ('hobasis', [[]], ['a3_tnf', 'vnn_avg', 'rho2_table']),
-    ('directphi', [[]], ['phi3_solve', 'phi3_dens', 'rho3_export', 'rho2_from3', 'a3_srg_t']),
+    ('directphi', [[]], ['phi3_solve', 'phi3_dens', 'rho3_export', 'rho2_from3', 'a3_srg_t', 'a3_freqconv']),
 )
 NEEDS_MANTLE = ('construct',)
 
@@ -582,12 +583,41 @@ def need_built(*folders):
 
 
 # ---------------------------------------------------------------------------------------------------- helpers
-def step(name, cmd, cwd, log, outputs, env, force=False):
-    """Run cmd in cwd unless all outputs exist; standard output and errors go to log."""
-    if outputs and all(os.path.exists(o) for o in outputs) and not force:
+def same_key(old, new):
+    """True if two keys of step agree.  Of the three-nucleon blocks ('cfp') those of the old key must be there
+    unchanged; further ones do not matter."""
+    if not isinstance(old, dict) or set(old) != set(new):
+        return False
+    return all(all(new[k].get(f) == v for f, v in old[k].items()) if k == 'cfp' else old[k] == new[k] for k in new)
+
+
+def current(outputs, log, key):
+    """True if the outputs of a step exist and were made from the inputs described by key (file LOG.key of step)."""
+    if not all(os.path.exists(o) for o in outputs) or not os.path.isfile(log + '.key'):
+        return False
+    try:
+        return same_key(json.loads(read_text(log + '.key')), json.loads(json.dumps(key)))
+    except ValueError:
+        return False
+
+
+def step(name, cmd, cwd, log, outputs, env, force=False, key=None):
+    """Runs cmd in cwd unless its outputs exist; standard output and errors go to log.  key describes what the outputs
+    are made from (checksums, namelists): they are used again only if they were made with the same key, which is kept in
+    LOG.key.  Outputs with a key are removed before the run and after a failure, so that no old or incomplete file is
+    left, and the files of the target folders, which are links to them, keep their contents.  Without a key the
+    existence decides: tables shared by all runs, which the programs write under their name only when they are complete."""
+    if outputs and all(os.path.exists(o) for o in outputs) and not force and (key is None or current(outputs, log, key)):
         print('  %-18s exists' % name)
         return
     os.makedirs(os.path.dirname(log), exist_ok=True)
+
+    def clear():
+        """Removes the outputs and the key of a step with a key."""
+        for o in list(outputs) + [log + '.key'] if key is not None else []:
+            if os.path.lexists(o):
+                os.remove(o)
+    clear()
     for o in outputs:
         os.makedirs(os.path.dirname(o), exist_ok=True)
     print('  %-18s ...' % name, end='', flush=True)
@@ -596,10 +626,18 @@ def step(name, cmd, cwd, log, outputs, env, force=False):
         rc = subprocess.run(cmd, cwd=cwd, env=env, stdout=lf, stderr=subprocess.STDOUT).returncode
     miss = [o for o in outputs if not os.path.exists(o)]
     if rc or miss:
+        clear()
         print(' FAILED (exit %d%s), log %s' % (rc, ', missing ' + ', '.join(miss) if miss else '', log))
         print_tail(log, 12)
         sys.exit(1)
+    if key is not None:
+        write_text(log + '.key', json.dumps(key, indent=1))
     print(' %.0f s' % (time.time() - t0))
+
+
+def warnings_of(text):
+    """The lines ' WARNING: ...' of the log of a solver: a result that is not converged, or no bound state."""
+    return sorted(set(re.findall(r'^ WARNING: (.*\S)', text, re.M)))
 
 
 def rel(p):
@@ -607,15 +645,19 @@ def rel(p):
     return os.path.relpath(p, ROOT) if p.startswith(ROOT + os.sep) else p
 
 
-def place(src, dst):
-    """Final name of a product: a hard link to the file of the program, a copy where linking is not possible."""
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if os.path.lexists(dst):
-        os.remove(dst)
-    try:
-        os.link(src, dst)
-    except OSError:
-        shutil.copy2(src, dst)
+def publish(src, dst, info):
+    """Final name of a product: a hard link to the file of the program, a copy where linking is not possible, with the
+    record info (describe).  Nothing is done if dst is this file already with the record of the same Phi."""
+    if not (os.path.exists(dst) and os.path.samefile(src, dst)
+            and (recorded(dst) or {}).get('phi_sha256') == info['phi_sha256']):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.lexists(dst):
+            os.remove(dst)
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+        describe(dst, info)
     print('  -> %s' % rel(dst))
 
 
@@ -687,16 +729,24 @@ def confirm(question, yes):
 
 # ---------------------------------------------------------------------------------------------------- stored Phi
 FORMAT = 'generate-dens Phi record'
+# files that phi3_dens makes from Phi_3 with dens12.nml
+DENS12 = ('_phi2.bin', '_phi1.bin', '_rho.bin', '_rhoq_n2.bin', '_rhoq_n1.bin')
 
 
-def write_record(path, par, res, prov, files, texts, tables=None):
-    """Add the description to an HDF5 file (created if it does not exist): attributes of /parameters, /result,
+def write_record(path, par, res, prov, files, texts, tables=None, start=None):
+    """Writes a stored Phi: the HDF5 file start (if given; it is used up) with the description added.  The file has its
+    name only when it is complete; an older one is then replaced.  Attributes of /parameters, /result,
     /provenance; /files/<name> = the bytes of a program file; /text/<name> = inputs and logs; /tables/<name> =
     {file: sha256} of the tables the amplitudes refer to (JSON)."""
     import h5py
     import numpy as np
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with h5py.File(path, 'a') as f:
+    tmp = path + '.part'
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    if start:
+        os.replace(start, tmp)
+    with h5py.File(tmp, 'a') as f:
         f.attrs['format'], f.attrs['format_version'], f.attrs['nucleus'] = FORMAT, 1, par['nucleus']
         for name, d in (('parameters', par), ('result', res), ('provenance', prov)):
             g = f[name] if name in f else f.create_group(name, track_order=True)
@@ -711,6 +761,7 @@ def write_record(path, par, res, prov, files, texts, tables=None):
                 f.create_dataset('text/' + name, data=read_text(src, errors='replace'), dtype=h5py.string_dtype())
         for name, d in (tables or {}).items():
             f.create_dataset('tables/' + name, data=json.dumps(d), dtype=h5py.string_dtype())
+    os.replace(tmp, path)
 
 
 def plain(v):
@@ -759,9 +810,49 @@ def records(s, nuc):
     return [r for r in out if r and r['parameters'].get('nucleus') == nuc]
 
 
+def potential_tag(label, path, user):
+    """The NN potential in the name of a stored Phi: its label; for a file given by the user also the first ten digits of
+    its sha256, so that two files with one name are kept apart."""
+    return 'potential=%s-%s' % (label, sha256(path)[:10]) if user else label
+
+
+def stored_phi(path, potential):
+    """True if path is a stored Phi for the NN potential file potential; stops if it was made with another one."""
+    if not os.path.exists(path):
+        return False
+    old = read_record(path)
+    if not old:
+        print('  %s is damaged and is made again.' % rel(path))
+        return False
+    if old['parameters'].get('nn_potential_sha256') != sha256(potential):
+        sys.exit('%s was calculated with another NN potential than %s\n(sha256 %s...).  --force replaces it.'
+                 % (rel(path), rel(potential), str(old['parameters'].get('nn_potential_sha256'))[:10]))
+    print('  stored Phi exists: %s' % rel(path))
+    print_warnings(old['result'])
+    return True
+
+
+def print_warnings(res):
+    """Prints the warnings of the solver kept with a stored Phi (its /result)."""
+    if res.get('warnings'):
+        print('  WARNING: the solution is %s.' % res['warnings'])
+
+
 def stem_of(rec):
     """Name of a stored Phi without 'phi-' and '.h5': the label of the files derived from it."""
     return os.path.basename(rec['path'])[len('phi-'):-len('.h5')]
+
+
+def forces_name(p):
+    """The forces in the name of a two-nucleon density file, from the parameters of its Phi.  A potential given by the
+    user has its label and the first ten digits of its sha256 in place of the name of the SMS potential; a label with one
+    of the words at which the readers of these names split is replaced."""
+    if p.get('Lambda_MeV') is not None:
+        return 'chiralsmsN4LO+3nfN2LO-lambda450'
+    label = re.sub(r'[^A-Za-z0-9_+-]', '-', str(p.get('nn_potential_label')))
+    if any(x in label for x in ('lambda', 'MeV', 'deg', 'body', 'omegaH', 'Ntotmax', 'denshash', 'generated')):
+        label = 'potential'
+    return '%s-%s+3nfN2LO-lambda450' % (label, p['nn_potential_sha256'][:10])
 
 
 def density_info(rec, quantity, **kin):
@@ -785,6 +876,17 @@ def describe(path, info):
     else:
         with open(path + '.json', 'w') as f:
             json.dump(info, f, indent=1)
+
+
+def recorded(path):
+    """The record that describe has stored with a density file; None if there is none."""
+    if path.endswith('.h5'):
+        import h5py
+        with h5py.File(path, 'r') as f:
+            return json.loads(plain(f.attrs['generateDens'])) if 'generateDens' in f.attrs else None
+    if os.path.isfile(path + '.json'):
+        return json.loads(read_text(path + '.json'))
+    return json.loads(read_text(path)) if path.endswith('.json') else None
 
 
 def show(path):
@@ -814,16 +916,7 @@ def show(path):
         table('provenance', rec['provenance'])
         table('files (as written by the programs)', {k: '%d bytes, sha256 %s' % (v['bytes'], v['sha256']) for k, v in rec['files'].items()})
         return
-    info = None
-    if path.endswith('.h5'):
-        import h5py
-        with h5py.File(path, 'r') as f:
-            if 'generateDens' in f.attrs:
-                info = json.loads(plain(f.attrs['generateDens']))
-    elif os.path.isfile(path + '.json'):
-        info = json.loads(read_text(path + '.json'))
-    elif path.endswith('.json'):
-        info = json.loads(read_text(path))
+    info = recorded(path)
     if info is None:
         sys.exit('%s: no parameters of generateDens.py stored with this file.' % path)
     table('%s: density%s' % (path, setup(info.get('phi_parameters') or {})), info)
@@ -1016,6 +1109,22 @@ def srg_folders(top, key):
     return full, os.path.join(top, 'om' + om + ('' if cuts == 'stock' else '-' + cuts)), '' if cuts == 'stock' else 'srg3=' + cuts
 
 
+def check_blocks(folder, cfp):
+    """The files of a three-nucleon SRG folder refer to the three-nucleon states they were made with, which are fixed only
+    by the block files in cfp.  BLOCKS.json in the folder holds the sha256 of those files; it is written at the first use
+    of the folder.  Stops if one of them has changed or is missing."""
+    path, have = os.path.join(folder, 'BLOCKS.json'), manifest(cfp)
+    if not os.path.isfile(path):
+        write_text(path, json.dumps(have, indent=0))
+        return
+    want = json.loads(read_text(path))
+    bad = [k for k, v in want.items() if have.get(k) != v]
+    if bad:
+        sys.exit('The three-nucleon SRG files in %s were made with other three-nucleon states than those in\n%s (%d of %d files '
+                 'differ or are missing, e.g. %s).  Put the old files back, or remove\nthe SRG folder: the set is then made again.'
+                 % (rel(folder), rel(cfp), len(bad), len(want), bad[0]))
+
+
 def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False, direct=False):
     """NN potential (bare on the fine mesh, charge average, SRG) and three-nucleon SRG files; made if missing.
     user: potential file given by the user, None for the table made by nn/.  srg_om, cuts: srg_choice.  FC-SRG: the
@@ -1060,8 +1169,18 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
     full, srgdir, tag = srg_folders(os.path.dirname(srgdir), (om, src, cuts))
 
     def stored(folder):
-        """True if the folder holds every file of a three-nucleon SRG set."""
+        """True if the folder holds every file of a three-nucleon SRG set.  A file whose size does not follow from its
+        header, left by an interrupted run of an older version, is removed first."""
+        for path in (os.path.join(folder, x) for x in names):
+            if os.path.exists(path):
+                try:
+                    check.srg_header(path)
+                except check.Refused as err:
+                    print('  %s is made again: %s' % (rel(path), err))
+                    os.remove(path)
         return all(os.path.exists(os.path.join(folder, x)) for x in names)
+    sys.path.insert(0, os.path.join(d, 'tools'))
+    import check_srg3 as check
 
     def whole_space(who, why):
         """The set evolved for its whole space (folder full).  If it is missing it is made after a question, which says
@@ -1096,15 +1215,17 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
                         'oscillator energies (docs/fc-srg.md).')
             srgdir = full
         else:
+            stored(srgdir)
             cmd = ['./run_srg_om.sh', om, env['OMP_NUM_THREADS']] + ([avg, srgdir] if user else [])
             step('3N force and SRG', cmd, d, os.path.join(srgdir, 'run_srg_om.log'), [os.path.join(srgdir, x) for x in names],
                  dict(env, SRG_CUTS=cuts))
+    check_blocks(srgdir, os.path.join(d, 'output', 'cfp'))
     return dict(bare=bare, avg=avg, evo=evo, u=u, srgdir=srgdir, srg=[os.path.join(srgdir, x) for x in names], label=label,
                 desc=desc, lam=lam, user=bool(user), src=src, cuts=cuts, srcdir=full if src else None, tag=tag)
 
 
 def oscillator_namelists(nuc, w, pre, nt, omega, inp, natcut=True):
-    """Writes the namelists of phi3_solve and phi3_dens (solve, dens12, dens3, dens3nat) into the folder w.  natcut: the
+    """Writes the namelists of phi3_solve and phi3_dens into the folder w; returns {solve, dens12, dens3, dens3nat: text}.  natcut: the
     natural states of rho_3 in dens3nat are kept down to the weight 1e-8 and its moments up to the multipole 8 (at
     N_max 14 of 6Li: 7.8 times faster, a ninth of the disk space, density files changed by about 1e-5);
     False keeps all states and multipoles (defaults of phi3_dens)."""
@@ -1124,6 +1245,7 @@ def oscillator_namelists(nuc, w, pre, nt, omega, inp, natcut=True):
         if any(len(x) > 380 for x in text.split("'")):
             sys.exit('A path is too long for the programs (400 characters): choose a shorter target folder.')
         write_text(os.path.join(w, k + '.nml'), text)
+    return nml
 
 
 def found(pattern, text, cast=float, last=True):
@@ -1146,27 +1268,30 @@ def oscillator_phi(s, a):
     print('%s, N_max = %d, %s, %s threads' % (nuc, a.Nmax, setup_text(a.setup), env['OMP_NUM_THREADS']))
     inp = oscillator_inputs(s, env, om, a.potential or s.get('NN_POTENTIAL_FINE'), a.label, a.srg_omega, a.srg_cuts, a.yes,
                             a.srg_direct)
-    stem = 'N_max=%d-omegaH=%s-lambdaSRG=%.3f-%s' % (a.Nmax, om, SRG_LAMBDA,
-                                                     inp['label'] if not inp['user'] else 'potential=' + inp['label'])
+    stem = 'N_max=%d-omegaH=%s-lambdaSRG=%.3f-%s' % (a.Nmax, om, SRG_LAMBDA, potential_tag(inp['label'], inp['bare'], inp['user']))
     stem += '-' + inp['tag'] if inp['tag'] else ''
     nd = target(s, 'PHI_DIR', nuc)
     rec, w = os.path.join(nd, 'phi-%s.h5' % stem), os.path.join(nd, 'work', stem)
     pre = os.path.join(w, n['prefix'])
-    if os.path.exists(rec) and not a.force:
-        print('  stored Phi exists: %s' % rel(rec))
+    if not a.force and stored_phi(rec, inp['bare']):
         return rec
-    oscillator_namelists(nuc, w, pre, nt, a.omega, inp)
+    nml = oscillator_namelists(nuc, w, pre, nt, a.omega, inp)
     cfp = os.path.join(d, 'output', 'cfp')
-    step('Phi_3', ['./phi3_solve', os.path.join(w, 'solve.nml')], d, os.path.join(w, 'solve.log'), [pre + '_phi.bin'], env, a.force)
+    for f in glob.glob(pre + '_lanczos*.tmp'):            # left by an interrupted run
+        os.remove(f)
+    step('Phi_3', ['./phi3_solve', os.path.join(w, 'solve.nml')], d, os.path.join(w, 'solve.log'), [pre + '_phi.bin'], env, a.force,
+         dict(namelist=nml['solve'], nn_potential=sha256(inp['evo']), srg=manifest(inp['srgdir'], 'srg3_*.bin'), cfp=manifest(cfp)))
     step('Phi_2, Phi_1', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
-         [pre + x for x in ('_phi2.bin', '_phi1.bin', '_rhoq_n2.bin', '_rhoq_n1.bin')], env, a.force)
+         [pre + x for x in DENS12], env, a.force, dict(namelist=nml['dens12'], phi3=sha256(pre + '_phi.bin')))
     sl, dl = read_text(os.path.join(w, 'solve.log')), read_text(os.path.join(w, 'dens12.log'))
     it = found(r'iteration\s+(\d+): E =\s*(-?[\d.]+) MeV, residual\s*([\dE.+-]+)', sl, str)
     if not it:
         sys.exit('No energy in %s' % os.path.join(w, 'solve.log'))
     energy = float(it[1])
-    dims = found(r'dim V \(Phi_3\)\s+(\d+) \(\s*(\d+) sectors\), dim W \(Phi_4\)\s+(\d+)', sl, int) or (None, None, None)
-    states = found(r'states: level 3\s+(\d+), level 4\s+(\d+)', sl, int) or (None, None)
+    dims = found(r'dim V \(Phi_n\)\s+(\d+) \(\s*(\d+) sectors\), dim W \(Phi_n\+1\)\s+(\d+)', sl, int) or (None, None, None)
+    # level 4 is a product level where it is used by the projector only: then Phi_4 is written on its rows
+    states = found(r'states: level 3:\s*(\d+)', sl, int), found(r'level 4:\s+\d+ channels,\s+(\d+) antisymmetric states', sl, int)
+    warn = warnings_of(sl)
     end = found(r'\[end\] wall\s+([\d.]+) s; memory now\s+[\d.]+ GB, peak\s+([\d.]+) GB', sl) or (None, None)
     par = dict([
         ('nucleus', nuc), ('A', n['A']), ('Z', n['Z']), ('N', n['A'] - n['Z']), ('twoJ', n['twoJ']), ('parity', '+-'[n['parity']]),
@@ -1193,18 +1318,18 @@ def oscillator_phi(s, a):
     res = dict([
         ('energy_MeV', energy), ('binding_energy_MeV', -energy), ('residual_MeV', float(it[2])), ('lanczos_iterations', int(it[0])),
         ('kinetic_energy_MeV', found(r'<T> from rho_3:\s*([\d.]+) MeV', dl)),
-        ('dimension_Phi_3', dims[0]), ('sectors_Phi_3', dims[1]), ('dimension_Phi_4', dims[2]),
+        ('dimension_Phi_3', dims[0]), ('sectors_Phi_3', dims[1]),
+        ('dimension_Phi_4' if states[1] else 'dimension_Phi_4_product_basis', dims[2]),
         ('antisymmetric_states_3N', states[0]), ('antisymmetric_states_4N', states[1]),
         ('norm_Phi_2_minus_1', found(r'Phi_2 = S\^T Phi_3:.*?norm - 1 =\s*([\dE.+-]+)', dl)),
         ('norm_Phi_1_minus_1', found(r'Phi_1 = S\^T Phi_2.*?norm - 1 =\s*([\dE.+-]+)', dl)),
-        ('peak_memory_GB', end[1]), ('wall_time_s', end[0])])
-    if os.path.exists(rec):
-        os.remove(rec)
+        ('peak_memory_GB', end[1]), ('wall_time_s', end[0]), ('warnings', '; '.join(warn) or None)])
     write_record(rec, par, res, provenance(s),
                  {'phi3.bin': pre + '_phi.bin', 'phi2.bin': pre + '_phi2.bin', 'phi1.bin': pre + '_phi1.bin'},
                  {k: os.path.join(w, k) for k in ('solve.nml', 'solve.log', 'dens12.nml', 'dens12.log')},
                  {'three_nucleon_states': manifest(cfp), 'srg_files': manifest(inp['srgdir'], 'srg3_*.bin')})
     print('  E = %.6f MeV (residual %.1e MeV, %d iterations)' % (energy, float(it[2]), int(it[0])))
+    print_warnings(res)
     print('  -> %s' % rel(rec))
     return rec
 
@@ -1249,16 +1374,25 @@ def oscillator_density(s, a, rec):
     # a path in a stored Phi is relative to this folder if the file is inside it
     inp = oscillator_inputs(s, env, om, os.path.join(ROOT, p['nn_potential_file']) if p.get('Lambda_MeV') is None else None,
                             p.get('nn_potential_label'), p.get('srg_source_omega_MeV'), p.get('srg_cuts'), a.yes, a.srg_direct)
+    print_warnings(rec['result'])
+    if sha256(inp['bare']) != p.get('nn_potential_sha256'):
+        sys.exit('The NN potential %s is not the one of %s any more.' % (rel(inp['bare']), rel(rec['path'])))
     check_tables(rec, 'three_nucleon_states', os.path.join(d, 'output', 'cfp'))
+    if a.angles:
+        check_tables(rec, 'srg_files', inp['srgdir'])
     nd, dd = target(s, 'PHI_DIR', nuc), target(s, 'DENSITY_DIR', nuc)
     w = os.path.join(nd, 'work', stem)
     pre = os.path.join(w, n['prefix'])
     extract(rec, 'phi3.bin', pre + '_phi.bin')
-    oscillator_namelists(nuc, w, pre, nt, omega, inp, not a.all_natural)
+    nml = oscillator_namelists(nuc, w, pre, nt, omega, inp, not a.all_natural)
+    # what the outputs of the steps are made from (step): Phi_3 and the namelist
+    key = {k: dict(namelist=nml[k], phi3=rec['files']['phi3.bin']['sha256']) for k in ('dens12', 'dens3', 'dens3nat')}
+    log = {k: os.path.join(w, k + '.log') for k in key}
+    full, natural = [pre + '_rhoq_n3.bin'], [pre + '_natvec.bin', pre + '_nat_rho3q.bin']
     # The moments of rho_3(q) in the basis of the tower are a product of their own (--rho3).  A density file needs
     # them only between the natural states of rho_3 (natq of phi3_dens: a tenth of the disk space, less time and
     # memory); the full moments are used for it when they are asked for or already there.
-    rho3 = a.rho3 or (bool(a.angles) and os.path.exists(pre + '_rhoq_n3.bin'))
+    rho3 = a.rho3 or (bool(a.angles) and current(full, log['dens3'], key['dens3']))
     nat = bool(a.angles) and not rho3
     f = a.force
     # kinematic points of the density files, checked before the long steps
@@ -1279,42 +1413,38 @@ def oscillator_density(s, a, rec):
                      'It gives the momenta, the partial waves and the kinematics of the density file.  Found: %s.'
                      % (nuc, ', '.join('%d MeV %d deg' % k for k in miss), nuc, n['template'],
                         os.path.join(s['DENSITIES_ROOT'], 'densities-' + nuc, '2Ndensities'), listed))
-    if (rho3 and not os.path.exists(pre + '_rhoq_n3.bin')) or (nat and not os.path.exists(pre + '_nat_rho3q.bin')):
+    if (rho3 and not current(full, log['dens3'], key['dens3'])) or (nat and not current(natural, log['dens3nat'], key['dens3nat'])):
         need, free = rho3_size(nuc, int(p['N_max'])) * (1.0 if rho3 else 0.1), shutil.disk_usage(w).free / 1e9
         if need > 0.9 * free and not a.force:
             sys.exit('The moments of rho_3(q) for N_max = %d take about %.0f GB in %s; %.0f GB are free.\n'
                      'Use a smaller N_max or another PHI_DIR (--force starts anyway).' % (p['N_max'], need, rel(w), free))
-    step('rho_1(q), rho_2(q)', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, os.path.join(w, 'dens12.log'),
-         [pre + x for x in ('_rhoq_n2.bin', '_rhoq_n1.bin', '_rho.bin')], env, f)
+    step('rho_1(q), rho_2(q)', ['./phi3_dens', os.path.join(w, 'dens12.nml')], d, log['dens12'], [pre + x for x in DENS12], env, f,
+         key['dens12'])
     if rho3:
-        step('rho_3(q)', ['./phi3_dens', os.path.join(w, 'dens3.nml')], d, os.path.join(w, 'dens3.log'), [pre + '_rhoq_n3.bin'], env, f)
+        step('rho_3(q)', ['./phi3_dens', os.path.join(w, 'dens3.nml')], d, log['dens3'], full, env, f, key['dens3'])
     if nat:
-        step('rho_3(q), natural', ['./phi3_dens', os.path.join(w, 'dens3nat.nml')], d, os.path.join(w, 'dens3nat.log'),
-             [pre + '_natvec.bin', pre + '_nat_rho3q.bin'], env, f)
+        step('rho_3(q), natural', ['./phi3_dens', os.path.join(w, 'dens3nat.nml')], d, log['dens3nat'], natural, env, f, key['dens3nat'])
     products = [('_rhoq_n1.bin', 'rho-n=1-%s.bin', 'moments of rho_1(q): every momentum transfer (format: directphi/README.md)'),
                 ('_rhoq_n2.bin', 'rho-n=2-%s.bin', 'moments of rho_2(q): every momentum transfer (format: directphi/README.md)')]
     if rho3:
         products.append(('_rhoq_n3.bin', 'rho-n=3-%s.bin', 'moments of rho_3(q): every momentum transfer (format: directphi/README.md)'))
     for src, name, what in products:
-        dst = os.path.join(dd, name % stem)
-        place(pre + src, dst)
-        describe(dst, density_info(rec, what))
-    if points:
-        check_tables(rec, 'srg_files', inp['srgdir'])
+        publish(pre + src, os.path.join(dd, name % stem), density_info(rec, what))
     for energy, th in points:
         env2 = dict(env, ENERGY=str(energy), OMEGA=om, SRGDIR=inp['srgdir'], UFILE=inp['u'], NUCLEUS=nuc, NUC_A=str(n['A']),
-                    NUC_Z=str(n['Z']), TEMPLATE=n['template'], QDIR=str(n['qdir']))
-        name = ('twobody-%s.%03dMeV-%03ddeg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG%.3fsetNtotmax%02domegaH%s'
-                '-phi3%s-back3N.h5' % (nuc, energy, th, SRG_LAMBDA, nt, om, '-qrev' if n['qdir'] == -1 else ''))
+                    NUC_Z=str(n['Z']), TEMPLATE=n['template'], QDIR=str(n['qdir']), FORCES=forces_name(p),
+                    SRGTAG='-' + inp['tag'] if inp['tag'] else '')
+        name = ('twobody-%s.%03dMeV-%03ddeg.dens-%s-lambdaSRG%.3fsetNtotmax%02domegaH%s%s-phi3%s-back3N.h5'
+                % (nuc, energy, th, env2['FORCES'], SRG_LAMBDA, nt, om, env2['SRGTAG'], '-qrev' if n['qdir'] == -1 else ''))
         made = os.path.join(w, 'rho2', name)
         step('rho_2, %d MeV, %d deg' % (energy, th), ['./run_rho2.sh', pre, str(nt), str(th), os.path.join(w, 'rho2')], d,
-             os.path.join(w, 'rho2', 'run_%03d_%03d.log' % (energy, th)), [made], env2, f)
-        dst = os.path.join(dd, name.replace('-phi3', '-%s-phi3' % inp['tag']) if inp['tag'] else name)
-        place(made, dst)
-        describe(dst, density_info(rec, 'two-nucleon density in the layout of the downloaded files; SRG transformation undone with '
-                                   'three-nucleon clusters (%d rho_2[U_3] - %d rho_2[U_2]); q orientation of the downloaded %s files'
-                                   % (n['A'] - 2, n['A'] - 3, nuc),
-                                   energy_MeV=energy, angle_deg=th))
+             os.path.join(w, 'rho2', 'run_%03d_%03d.log' % (energy, th)), [made], env2, f,
+             dict(moments=key['dens3' if rho3 else 'dens3nat'], srg=rec['tables'].get('srg_files', {}), u=sha256(inp['u']),
+                  template=os.path.basename(have[(energy, th)])))
+        publish(made, os.path.join(dd, name),
+                density_info(rec, 'two-nucleon density in the layout of the downloaded files; SRG transformation undone with '
+                             'three-nucleon clusters (%d rho_2[U_3] - %d rho_2[U_2]); q orientation of the downloaded %s files'
+                             % (n['A'] - 2, n['A'] - 3, nuc), energy_MeV=energy, angle_deg=th))
 
 
 # ---------------------------------------------------------------------------- A = 3: Faddeev equation, bare forces
@@ -1334,7 +1464,7 @@ def faddeev_phi(s, a):
         if n != 64:
             sys.exit('%s: %d mesh points.  The Faddeev input uses the 64 points of nn/data/mesh_44_20_1_7_35.dat.' % (pot, n))
         label = a.label or os.path.splitext(os.path.basename(pot))[0]
-        name, tag, desc, lam = 'pot-%s_%s_%s' % (sha256(pot)[:10], nuc, st), 'potential=' + label, 'file given by the user: ' + pot, None
+        name, tag, desc, lam = 'pot-%s_%s_%s' % (sha256(pot)[:10], nuc, st), potential_tag(label, pot, True), 'file given by the user: ' + pot, None
         print('  NN potential %s' % pot)
         print('  Note: the three-nucleon force stays the N2LO force of Lambda = 450 MeV.')
     else:
@@ -1347,8 +1477,7 @@ def faddeev_phi(s, a):
     stem = 'j12max=5-lambdaSRG=0.000-%s-cE=%s' % (tag, st)
     nd = target(s, 'PHI_DIR', nuc)
     rec = os.path.join(nd, 'phi-%s.h5' % stem)
-    if os.path.exists(rec) and not a.force:
-        print('  stored Phi exists: %s' % rel(rec))
+    if not a.force and stored_phi(rec, pot):
         return rec
     ce = '-0.384809' if st == 'fit' else '-0.38595'
     # the input of the tables of nn/ is the tracked run/inputs/<name>.nml; that of another potential is an output
@@ -1358,7 +1487,7 @@ def faddeev_phi(s, a):
     potfile = pot if user else os.path.relpath(pot, rn)
     if len(potfile) > 500:
         sys.exit('The path of the potential file is too long for the program (512 characters).')
-    write_text(nml,                                     # as run/inputs/sms450_<nuc>_<set>.nml, other potential
+    text = (                                            # as run/inputs/sms450_<nuc>_<set>.nml, other potential
         "&input\n  nucleus = '%s', pot = 'FILE', potfile = '%s', t32 = .true., coulomb = .true.,\n"
         "  e1 = -8.0, e2 = -7.5, check_h = .true., check3d = 20, write_files = .true., full_wf = .true., lsumout = 99,\n"
         "  prefix = 'output/%s',\n"
@@ -1366,8 +1495,10 @@ def faddeev_phi(s, a):
         "  j12max = 5,\n"
         "  tnf = .true., tnf_lambda = 450.0, tnf_c1 = -1.23, tnf_c3 = -4.65, tnf_c4 = 3.28, tnf_cd = 0.8918, tnf_ce = %s\n/\n"
         % (nuc, potfile, name, ce))
+    write_text(nml, text)
     log = os.path.join(rn, 'logs', name + '.log')
-    step('wave function', ['../faddeev/fad3n_tnf', '%s/%s.nml' % (sub, name)], rn, log, [wf], env)
+    step('wave function', ['../faddeev/fad3n_tnf', '%s/%s.nml' % (sub, name)], rn, log, [wf], env, a.force,
+         dict(namelist=text, nn_potential=sha256(pot)))
     tmp = rec + '.tmp'
     if os.path.exists(tmp):
         os.remove(tmp)
@@ -1389,10 +1520,11 @@ def faddeev_phi(s, a):
         ('coulomb', 'point Coulomb force between the protons' if z == 2 else 'none'), ('lambda_SRG_fm^-1', 0.0), ('set', st)])
     energy = float(at['E_MeV'])
     res = dict([('energy_MeV', energy), ('binding_energy_MeV', -energy), ('kinetic_energy_MeV', at.get('T_MeV')),
-                ('VNN_MeV', at.get('VNN_MeV')), ('V3N_MeV', at.get('V3N_MeV')), ('norm', at.get('norm'))])
-    write_record(tmp, par, res, provenance(s), {'wavefunction.wf': wf}, {'faddeev.nml': nml, 'faddeev.log': log})
-    os.replace(tmp, rec)
+                ('VNN_MeV', at.get('VNN_MeV')), ('V3N_MeV', at.get('V3N_MeV')), ('norm', at.get('norm')),
+                ('warnings', '; '.join(warnings_of(read_text(log))) or None)])
+    write_record(rec, par, res, provenance(s), {'wavefunction.wf': wf}, {'faddeev.nml': nml, 'faddeev.log': log}, start=tmp)
     print('  E = %.6f MeV' % energy)
+    print_warnings(res)
     print('  -> %s' % rel(rec))
     return rec
 
@@ -1410,14 +1542,17 @@ def faddeev_density(s, a, rec):
     extract(rec, 'wavefunction.wf', os.path.join(w, 'sms450_%s_%s_full.wf' % (nuc, st)))
     env = dict(run_env(s), GENDENS_WFDIR=w)
     print('%s densities from %s (E = %.6f MeV), %s threads' % (nuc, rel(rec['path']), rec['result']['energy_MeV'], env['OMP_NUM_THREADS']))
+    print_warnings(rec['result'])
     ns = sorted(set(a.n))
     for th in a.angles:
         out = os.path.join(dd, 'rho-n=%s-E=%.3fMeV-theta=%.2fdeg-%s.bin' % (''.join(str(x) for x in ns), a.energy, th, stem))
-        cmd = ['./construct', '--energy', repr(float(a.energy)), '--angle', repr(float(th)), '--Z', str(p['Z']), '--N', str(p['N']), '--wfset', st]
+        cmd = ['./construct', '--energy', repr(float(a.energy)), '--angle', repr(float(th)), '--Z', str(p['Z']), '--N', str(p['N']), '--wfset', st,
+               '--fresh']                               # not from the store of construct, which other runs fill
         for x in ns:
             cmd += ['--n', str(x)]
         step('rho, %g MeV, %g deg' % (a.energy, th), cmd + ['--out', out], os.path.join(ROOT, 'construct'),
-             os.path.join(w, os.path.basename(out)[:-4] + '.log'), [out], env, a.force)
+             os.path.join(w, os.path.basename(out)[:-4] + '.log'), [out], env, a.force,
+             dict(command=cmd, wave_function=rec['files']['wavefunction.wf']['sha256']))
         print('  -> %s' % rel(out))
         describe(out, density_info(rec, 'densities with n = %s active nucleons in the layout of construct/ (construct/write_densfiles.py '
                                    'writes them in the layout of the downloaded files)' % ', '.join(str(x) for x in ns),
@@ -1458,9 +1593,19 @@ def cmd_density(s, a):
             pot = ' for the potential %s' % a.potential
         elif a.label:
             want, pot = [r for r in want if r['parameters'].get('nn_potential_label') == a.label], ' for the potential %s' % a.label
+        else:
+            # the potential that phi would take: the file named in local.env, or the table made by nn/
+            user = os.path.expanduser(s.get('NN_POTENTIAL_FINE' if oscillator(nuc) else 'NN_POTENTIAL_FADDEEV', ''))
+            digest = sha256(user) if os.path.isfile(user) else None
+            use = [r for r in want if (r['parameters'].get('nn_potential_sha256') == digest if user
+                                       else r['parameters'].get('Lambda_MeV') is not None)]
+            other = sorted({str(r['parameters'].get('nn_potential_label')) for r in want if r not in use})
+            if other:
+                notes = ['Stored for other NN potentials (--potential FILE or --label NAME takes them): ' + ', '.join(other)]
+            want = use
         if oscillator(nuc):
             # one set-up, the same as for phi; the stored Phi of the others are named if it has none
-            notes = other_setups(s, nuc, [r for r in want if setup_of(r['parameters']) != a.setup])
+            notes += other_setups(s, nuc, [r for r in want if setup_of(r['parameters']) != a.setup])
             want = [r for r in want if setup_of(r['parameters']) == a.setup]
             if a.Nmax is not None:
                 want, what = [r for r in want if r['parameters'].get('N_max') == a.Nmax], ' with N_max = %d' % a.Nmax

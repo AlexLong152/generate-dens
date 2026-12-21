@@ -55,9 +55,16 @@ The script does not yet write the one-nucleon density of ⁴He and ⁶Li in the 
 the densities in the format of `construct/`; `construct/write_densfiles.py` converts them and needs the downloaded
 files as templates.
 
+A Φ or density file that is not converged is written with a warning: the solvers print `WARNING: not converged` or
+`WARNING: not a bound state`, the text is kept with the stored Φ (`show FILE`), and `density` repeats it.
+
+A three-nucleon SRG folder belongs to the blocks in `cfp` it was made with. The script keeps their sha256 in
+`BLOCKS.json` in the folder, from its first use on, and stops if a block has changed.
+
 Another NN potential can be given with `--potential FILE`. The file has the format of `SPEC.md` Sec. 3, on the
 mesh `radial_mesh(200, 48, 5, 10, 36)` for ⁴He and ⁶Li and on `nn/data/mesh_44_20_1_7_35.dat` for ³He and ³H. The files
-derived from it are kept in a folder named after its sha256. The three-nucleon force remains the N²LO force with
+derived from it are kept in a folder named after its sha256, and the names of Φ and density files carry its label and the
+first ten digits of the sha256. The three-nucleon force remains the N²LO force with
 Λ = 450 MeV.
 
 ## Tests
@@ -67,11 +74,13 @@ python3 generateDens.py build
 python3 tests/run_tests.py
 ```
 
-runs in 20 s and needs no input files; use the `PYTHON` of `local.env` if that is not `python3`. It solves the Faddeev
+runs in about 20 s and needs no input files; use the `PYTHON` of `local.env` if that is not `python3`. It solves the Faddeev
 equation for the Malfliet–Tjon I-III and V potentials and for the Reid soft-core potential, computes the matrix of the
 three-nucleon force in the oscillator basis in two ways, and solves for Φ₃ of three, four, six, eight and ten nucleons
 bound by an oscillator force, for which the energy is known in closed form, and for three and four nucleons also the
-form factors of Φ₃, Φ₂ and Φ₁. One test reads the sources instead (see below). Each number is compared with the value
+form factors of Φ₃, Φ₂ and Φ₁. Further tests check the warnings and the refusal of files that do not fit together
+(`checks`, `convergence`, `srg`, `scripts`, `construct`), and when `generateDens.py` repeats a step (`driver`). One test reads the sources instead
+(see below). Each number is compared with the value
 this code gave before (to the digits a change of compiler or thread number may move), with the published value where
 there is one [11], with the exact value, or with an identity (⟨H⟩ = E, both routes give one matrix). The exit status
 is the number of failed comparisons. The comparisons with the downloaded densities need those files and are in

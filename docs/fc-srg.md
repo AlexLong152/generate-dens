@@ -206,8 +206,9 @@ of the script; `generateDens.py` takes `large` for FC-SRG:
 | `stock` (default) | 36, 33, 27, 26, 26, 25, 25, 24, 24, 23 | at 24 MeV: 23 min with 8 threads, 2.5 GB on disk |
 | `large` | 44, 37, 35, 34, 30, 33, 25, 24, 24, 23 | at 32 MeV: 55 min with 16 threads, at most 8.9 GB of memory (5/2⁻, d = 6449), 6.1 GB on disk |
 
-A conversion takes 21 s per target energy with 16 threads (2.3 GB of memory; 1–3 min beside other jobs) and the
-converted set 0.9 GB (16 MeV).
+A conversion took 21 s per target energy with 16 threads (2.3 GB of memory; 1–3 min beside other jobs). Since then it
+also compares the three-nucleon states of all stored rows with the block folder, which adds about 3 s for the largest
+channel (5/2⁻) and brings its memory to 3.0 GB. The converted set takes 0.9 GB (16 MeV).
 
 ### Checks of the conversion
 

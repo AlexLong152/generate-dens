@@ -84,7 +84,7 @@ and each further working ħω needs only a conversion.
 | NN potential, SRG to 1.88 fm⁻¹ | 12 min (10 threads) | | |
 | three-nucleon SRG at 24 MeV, stock cuts (⁴He; ⁶Li with `--omega 24 --srg-direct`) | 19 min (10 threads) | | |
 | three-nucleon SRG at 32 MeV, large cuts, stored for the whole space (source set of FC-SRG) | 55 min | 8.9 GB | 6.1 GB |
-| conversion of that set to 16 MeV, FC-SRG 32→16 (`directphi/run_freqconv.sh`) | 21 s | 2.3 GB | 0.9 GB |
+| conversion of that set to 16 MeV, FC-SRG 32→16 (`directphi/run_freqconv.sh`); without the comparison of the states over all rows added later | 21 s | 2.3 GB (now 3.0 GB) | 0.9 GB |
 
 ## What changed since 6 Dec 2026
 
