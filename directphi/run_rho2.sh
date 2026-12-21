@@ -42,46 +42,46 @@ TAG=${TEMPLATE:-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax14omegaH
 QD=${QDIR:--1}; QTAG=-qrev; [ "$QD" = -1 ] || QTAG=
 DL=${DENSITIES_ROOT:-$(cd -P ../.. && pwd)}/densities-$NUC/2Ndensities
 TN="twobody-$NUC.${E3}MeV-${T3}deg.dens-$TAG.denshash=*.v2.0.h5"
-TMPL=$(ls $DL/${EN}MeV/$TN 2>/dev/null || true)
+TMPL=$(ls "$DL/${EN}MeV/"$TN 2>/dev/null || true)
 [ -n "$TMPL" ] || TMPL=$(find "$DL" -name "$TN" -not -path '*/generated-*' -not -path '*/unphys/*' | sort)
 [ -n "$TMPL" ] && [ "$(echo "$TMPL" | wc -l)" = 1 ] || { echo "run_rho2.sh: need exactly one downloaded file $TN below $DL, found: ${TMPL:-none}" >&2; exit 1; }
 W=$OUT/work-$N2-$T3; [ "$EN" = 60 ] || W=$OUT/work-$N2-${E3}MeV-$T3
 mkdir -p "$W"
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-16}
-tm() { /usr/bin/time -f "%e s, %M kB: $1" -a -o $W/times.log "${@:2}"; }
-: > $W/times.log
+tm() { /usr/bin/time -f "%e s, %M kB: $1" -a -o "$W/times.log" "${@:2}"; }
+: > "$W/times.log"
 
 # states made with other SRG files (folder in PREFIX_nat_states.srgdir, or files changed since) are made again
-SRGA=$(cd $HERE && realpath "$SRGD"); NEWSRG=
-if [ -f ${PRE}_nat_states.bin ]; then
-  [ "$(cat ${PRE}_nat_states.srgdir 2>/dev/null)" = "$SRGA" ] || NEWSRG=yes
-  [ -n "$NEWSRG" ] || NEWSRG=$(find "$SRGA"/ -maxdepth 1 -name 'srg3_T*' -newer ${PRE}_nat_states.bin | head -1)
+SRGA=$(cd "$HERE" && realpath "$SRGD"); NEWSRG=
+if [ -f "${PRE}_nat_states.bin" ]; then
+  [ "$(cat "${PRE}_nat_states.srgdir" 2>/dev/null)" = "$SRGA" ] || NEWSRG=yes
+  [ -n "$NEWSRG" ] || NEWSRG=$(find "$SRGA"/ -maxdepth 1 -name 'srg3_T*' -newer "${PRE}_nat_states.bin" | head -1)
 fi
-if [ -f ${PRE}_natvec.bin ] && [ -f ${PRE}_nat_rho3q.bin ] && [ ! ${PRE}_natvec.bin -ot ${PRE}_rhoq_n3.bin ]; then
+if [ -f "${PRE}_natvec.bin" ] && [ -f "${PRE}_nat_rho3q.bin" ] && [ ! "${PRE}_natvec.bin" -ot "${PRE}_rhoq_n3.bin" ]; then
   # phi3_dens with natq = .true. has written the moments between the natural states and the states themselves
-  if [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_natvec.bin -nt ${PRE}_nat_states.bin ] || [ -n "$NEWSRG" ]; then
-    ( cd $HERE && tm rho3_export ./rho3_export ${PRE}_rho.bin $SRGD/srg3_T1 $SRGD/srg3_T3 ${PRE}_nat nat 1e-12 \
-        "$CFP" ${PRE}_natvec.bin $NXS > $W/rho3_export.log )
+  if [ ! -f "${PRE}_nat_states.bin" ] || [ "${PRE}_natvec.bin" -nt "${PRE}_nat_states.bin" ] || [ -n "$NEWSRG" ]; then
+    ( cd "$HERE" && tm rho3_export ./rho3_export "${PRE}_rho.bin" "$SRGD/srg3_T1" "$SRGD/srg3_T3" "${PRE}_nat" nat 1e-12 \
+        "$CFP" "${PRE}_natvec.bin" "$NXS" > "$W/rho3_export.log" )
   fi
-elif [ ! -f ${PRE}_nat_states.bin ] || [ ${PRE}_rhoq_n3.bin -nt ${PRE}_nat_states.bin ] || [ -n "$NEWSRG" ]; then
-  ( cd $HERE && tm rho3_export ./rho3_export ${PRE}_rho.bin $SRGD/srg3_T1 $SRGD/srg3_T3 ${PRE}_nat nat 1e-12 \
-      "$CFP" ${PRE}_rhoq_n3.bin $NXS > $W/rho3_export.log )
+elif [ ! -f "${PRE}_nat_states.bin" ] || [ "${PRE}_rhoq_n3.bin" -nt "${PRE}_nat_states.bin" ] || [ -n "$NEWSRG" ]; then
+  ( cd "$HERE" && tm rho3_export ./rho3_export "${PRE}_rho.bin" "$SRGD/srg3_T1" "$SRGD/srg3_T3" "${PRE}_nat" nat 1e-12 \
+      "$CFP" "${PRE}_rhoq_n3.bin" "$NXS" > "$W/rho3_export.log" )
 fi
-echo "$SRGA" > ${PRE}_nat_states.srgdir
+echo "$SRGA" > "${PRE}_nat_states.srgdir"
 
 # layout and kinematics of the downloaded file
-$PY -I $HOB/tools/dump_2N.py "$TMPL" $W/orig_dump.bin > $W/dump.log
-Q=$($PY -I -c "
+"$PY" -I "$HOB/tools/dump_2N.py" "$TMPL" "$W/orig_dump.bin" > "$W/dump.log"
+Q=$("$PY" -I -c "
 import numpy as np
 with open('$W/orig_dump.bin','rb') as f:
     np.fromfile(f, np.int32, 3); print(repr(float(np.fromfile(f, np.float64, 4)[2])))")
 echo "$EN MeV, theta $TH deg, q = $Q fm^-1"
 
 # evolved pair density, and the pair density inside the transformed triples (pair j <= 2)
-( cd $HERE && tm rhoq_to_rd $PY tools/rhoq_to_rd.py ${PRE}_rhoq_n2.bin $Q $EN $TH $MZ $MN $W/rd2.bin 5 $QD > $W/rhoq_to_rd.log )
-( cd $HERE && tm rho2_from3 ./rho2_from3 ${PRE}_nat_states.bin ${PRE}_nat_rho3q.bin $Q $EN $TH $MZ $MN $W/rd2u3.bin 2 $QD > $W/rho2_from3.log )
+( cd "$HERE" && tm rhoq_to_rd "$PY" tools/rhoq_to_rd.py "${PRE}_rhoq_n2.bin" "$Q" "$EN" "$TH" "$MZ" "$MN" "$W/rd2.bin" 5 "$QD" > "$W/rhoq_to_rd.log" )
+( cd "$HERE" && tm rho2_from3 ./rho2_from3 "${PRE}_nat_states.bin" "${PRE}_nat_rho3q.bin" "$Q" "$EN" "$TH" "$MZ" "$MN" "$W/rd2u3.bin" 2 "$QD" > "$W/rho2_from3.log" )
 
-cat > $W/back2.nml <<EOT
+cat > "$W/back2.nml" <<EOT
 &run
  load = '$W/rd2.bin'
  dump = '$W/orig_dump.bin'
@@ -91,21 +91,21 @@ cat > $W/back2.nml <<EOT
  npair = 80
 /
 EOT
-cat > $W/u3.nml <<EOT
+cat > "$W/u3.nml" <<EOT
 &run
  load = '$W/rd2u3.bin'
  dump = '$W/orig_dump.bin'
  table = '$W/u3'
 /
 EOT
-( cd $HOB && tm rho2_table_u2 ./rho2_table $W/back2.nml > $W/back2.log && tm rho2_table_u3 ./rho2_table $W/u3.nml > $W/u3.log )
-U2=$(ls $W/u2_*_backpairs.bin)
-U3=$(ls $W/u3_*_stored.bin)
+( cd "$HOB" && tm rho2_table_u2 ./rho2_table "$W/back2.nml" > "$W/back2.log" && tm rho2_table_u3 ./rho2_table "$W/u3.nml" > "$W/u3.log" )
+U2=$(ls "$W"/u2_*_backpairs.bin)
+U3=$(ls "$W"/u3_*_stored.bin)
 
 # back3N = (A-2) rho_2[U_3] - (A-3) rho_2[U_2], and the HDF5 file
-( cd $HERE && $PY tools/combine_2n_tables.py $MA 2 $U3 $U2 $W/back3N.bin > $W/combine.log )
+( cd "$HERE" && "$PY" tools/combine_2n_tables.py "$MA" 2 "$U3" "$U2" "$W/back3N.bin" > "$W/combine.log" )
 H5=$OUT/twobody-$NUC.${E3}MeV-${T3}deg.dens-chiralsmsN4LO+3nfN2LO-lambda450-lambdaSRG1.880setNtotmax${N2}omegaH${OMG}-phi3${QTAG}-back3N.h5
-$PY -I $HOB/tools/write_2N_h5.py "$TMPL" $W/back3N.bin "$H5" > $W/write_h5.log
-rm -f $W/u2_*_stored.bin $W/u2_*_backpairs.bin $W/u3_*_stored.bin $W/back3N.bin $W/orig_dump.bin
-cat $W/times.log
+"$PY" -I "$HOB/tools/write_2N_h5.py" "$TMPL" "$W/back3N.bin" "$H5" > "$W/write_h5.log"
+rm -f "$W"/u2_*_stored.bin "$W"/u2_*_backpairs.bin "$W"/u3_*_stored.bin "$W/back3N.bin" "$W/orig_dump.bin"
+cat "$W/times.log"
 echo "written $H5"

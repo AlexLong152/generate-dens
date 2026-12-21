@@ -24,7 +24,7 @@ case ${SRG_CUTS:-stock} in
   *) echo "run_srg_om.sh: SRG_CUTS is stock or large, not $SRG_CUTS" >&2; exit 1 ;;
 esac
 [ -n "$4" ] && { O=$4; L=$4/logs; }
-mkdir -p $O $L
+mkdir -p "$O" "$L"
 POT=${3:-$H/../hobasis/output/vnn_sms450_fine_4He.bin}; NLOW=${5:-20}
 IFS=,
 for spec in $CUTS; do
@@ -33,9 +33,9 @@ for spec in $CUTS; do
   P=p; [ "$2" = 1 ] && P=m
   T=$O/tnf_N$3_J$1$P.bin; NL=$NLOW; [ "$NLOW" = full ] && NL=$3
   # the force matrix in the three-nucleon states of output/cfp, the folder a3_srg_t uses (5 128 table: the defaults)
-  [ -f "$T" ] || "$H/../hobasis/a3_tnf" $OM $3 $1 $2 "$T" -0.38595 5 128 table "$H/output/cfp" > $L/a3_tnf_J$1$P.log 2>&1
-  [ -f "$O/srg3_T1_J$1$P.bin" ] || "$H/a3_srg_t" $OM $3 $1 $2 1 1.88 "$POT" $NL "$O/srg3_T1_J$1$P.bin" "$T" > $L/a3_srg_T1_J$1$P.log 2>&1
-  [ -f "$O/srg3_T3_J$1$P.bin" ] || "$H/a3_srg_t" $OM $3 $1 $2 3 1.88 "$POT" $NL "$O/srg3_T3_J$1$P.bin" > $L/a3_srg_T3_J$1$P.log 2>&1
-  echo "J = $1/2$P: $(grep -h 'flow' $L/a3_srg_T1_J$1$P.log | cut -c1-60) | $(grep -h 'flow' $L/a3_srg_T3_J$1$P.log | cut -c1-60)"
+  [ -f "$T" ] || "$H/../hobasis/a3_tnf" "$OM" $3 $1 $2 "$T" -0.38595 5 128 table "$H/output/cfp" > "$L/a3_tnf_J$1$P.log" 2>&1
+  [ -f "$O/srg3_T1_J$1$P.bin" ] || "$H/a3_srg_t" "$OM" $3 $1 $2 1 1.88 "$POT" $NL "$O/srg3_T1_J$1$P.bin" "$T" > "$L/a3_srg_T1_J$1$P.log" 2>&1
+  [ -f "$O/srg3_T3_J$1$P.bin" ] || "$H/a3_srg_t" "$OM" $3 $1 $2 3 1.88 "$POT" $NL "$O/srg3_T3_J$1$P.bin" > "$L/a3_srg_T3_J$1$P.log" 2>&1
+  echo "J = $1/2$P: $(grep -h 'flow' "$L/a3_srg_T1_J$1$P.log" | cut -c1-60) | $(grep -h 'flow' "$L/a3_srg_T3_J$1$P.log" | cut -c1-60)"
 done
 echo done
