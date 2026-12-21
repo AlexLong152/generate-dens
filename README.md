@@ -74,15 +74,16 @@ The calculation itself then takes the following times and memory (16 threads, me
 | N_max (`Ntotmax`) | Φ₃ | Φ₂, Φ₁, moments of ρ₁(q), ρ₂(q) | moments of ρ₃(q) | density file, one angle | disk space during the run | total time without the SRG evolution |
 |---|---|---|---|---|---|---|
 | 6 (08) | 1 s, 0.1 GB | 1 s, 0.1 GB | 3 s, 0.1 GB | 11 s, 0.6 GB | 0.1 GB | 15 s |
-| 8 (10) | 3 s, 0.2 GB | 2 s, 0.4 GB | 12 s, 0.2 GB | 15 s, 0.7 GB | 0.6 GB | 31 s |
-| 10 (12) | 11 s, 0.9 GB | 5 s, 1.4 GB | 104 s, 0.6 GB | 20 s, 0.9 GB | 2.6 GB | 2.3 min |
-| 12 (14) | 39 s, 3.1 GB | 12 s, 3.7 GB | 19 min, 1.8 GB | 28 s, 1.7 GB | 11 GB | 20 min |
+| 8 (10) | 3 s, 0.2 GB | 2 s, 0.4 GB | 12 s, 0.1 GB | 13 s, 0.6 GB | 0.5 GB | 29 s |
+| 10 (12) | 11 s, 0.9 GB | 5 s, 1.4 GB | 55 s, 0.4 GB | 16 s, 0.7 GB | 1.4 GB | 1.4 min |
+| 12 (14) | 39 s, 3.0 GB | 12 s, 3.7 GB | 3.9 min, 0.8 GB | 19 s, 0.9 GB | 2.9 GB | 5.1 min |
 
 The total is the time from nothing to the first density file. The moments of ρ₃(q) are those between the natural
-states of ρ₃, which is all a density file needs (`--rho3` writes them for all states: 0.7, 5, 29, 131 GB). At
-N_max = 10 the density file includes 2 s for the natural states with the SRG transformation undone, which are made
-once. Φ₃, Φ₂, Φ₁ and the moments are also made once for an N_max, so a further angle
-or energy needs only the density file. The
+states of ρ₃ with a weight above 1e-8 and with multipoles up to 8; the density file changes by about 1e-5 against
+all states and multipoles (`--all-natural`: 104 s and 2.6 GB of disk at N_max = 10, 19 min and 11 GB at N_max = 12).
+`--rho3` writes the moments for all states of the basis: 0.7, 5, 29, 131 GB. Φ₃, Φ₂, Φ₁ and the moments are made
+once for an N_max, so a further angle or energy needs only the density file. The times at ħω = 16 MeV
+(`--srg-omega 32`, next section) and up to N_max = 16 are in the section Timings. The
 downloaded ⁶Li file of the same energy and angle has to be in `DENSITIES_ROOT/densities-6Li/2Ndensities/60MeV/`.
 For the command above the output is
 
@@ -165,7 +166,7 @@ The three-nucleon SRG runs in an oscillator space whose cuts were chosen at 24 M
 too small: ⁴He comes out −27.32 MeV with the SRG done directly at 18 MeV, and −28.27 MeV with the SRG done at 32 MeV
 and converted. `--srg-omega 32` makes the SRG set once at 32 MeV with larger cuts (`--srg-cuts large`, the default
 with `--srg-omega`), stored for its whole space: 55 min with 16 threads, 8.9 GB of memory, 6.1 GB on disk in
-`directphi/output/om32-large-full`. It then converts the set to `--omega` (`directphi/run_freqconv.sh`, 1–3 min,
+`directphi/output/om32-large-full`. It then converts the set to `--omega` (`directphi/run_freqconv.sh`, 21 s,
 `directphi/output/om16-from32-large`), and the solver and the density files use the converted set. The Φ and
 density files carry `-srg3=from32-large` in their names; `list` shows the SRG of each stored Φ. Without
 `--srg-omega`, a run at ħω other than 24 MeV prints a warning. The method and its checks are in
@@ -362,7 +363,7 @@ J = 1⁺, T = 0, ħω = 24 MeV, λ_SRG = 1.88 fm⁻¹:
 |---|---|---|---|---|---|
 | E (MeV) | −27.1563 | −28.2550 | −28.8506 | −29.1988 | −31.994 |
 
-The energy is not converged at N_max = 12, which takes 26 min and 26 GB.
+The energy is not converged at N_max = 12, which takes 5 min and 3.7 GB up to the first density file (Timings).
 
 At ħω = 16 MeV, with the three-nucleon SRG made at 32 MeV with the large cuts and converted (`--srg-omega 32`).
 A is the amplitude A(1,1,++) of the two-nucleon Compton amplitude at 60 MeV and 40° in 1e-4 MeV⁻¹. It comes from
@@ -381,14 +382,14 @@ N ≤ 20 (`run_freqconv.sh`); with the source states up to N = 36, E is 1.4 and 
 −28.268 MeV at N_max 16). N_max 16 takes 6 min and 15.7 GB for Φ₃ (16 threads, `single = 'thc'` of `phi3_solve`). At N_max = 6 and 8 the energy, Φ₃ and
 the densities agree to 3e-10 or better with a calculation through the six-nucleon wave function
 (`directphi/README.md`). At N_max = 8 that calculation takes 19.5 min and 54 GB, and the solution for Φ₃ takes
-41 s and 1.8 GB. For N_max = 10 and 12 we have filed the two-nucleon densities at 60 MeV for ten angles, Φ₃, Φ₂
+2.6 s and 0.24 GB. For N_max = 10 and 12 we have filed the two-nucleon densities at 60 MeV for ten angles, Φ₃, Φ₂
 and the three-nucleon density between its natural states (1834 and 3293 states).
 
 ## Timings
 
-Wall times with 16 threads on a computer with 32 cores and 62 GB (6 Dec 2026). The column Φ_n gives the time to
-make Φ_n and the size of its file. The next columns give the time for ρ_n once Φ_n exists, the total time from
-nothing, and the size of ρ_n.
+Wall times with 16 threads on a computer with 32 cores and 62 GB (³He: 6 Dec 2026, ⁶Li: 20 Dec 2026). For ³He the
+column Φ_n gives the time to make Φ_n and the size of its file. The next columns give the time for ρ_n once Φ_n
+exists, the total time from nothing, and the size of ρ_n.
 
 ³He in momentum space (Faddeev, 62 channels with j12 ≤ 5, set `fit`), at 131.857 MeV and 59.98° (q = 0.668 fm⁻¹)
 with 110 directions of p⃗₃. Here ρ_n is the density at this one kinematic point.
@@ -399,26 +400,66 @@ with 110 directions of p⃗₃. Here ρ_n is the density at this one kinematic p
 | 2 | the same array | 137.5 s | 143.5 s | 4.3 GB (float64); downloaded layout 131 MB (the downloaded file: 138 MB) |
 | 3 | 5.5 s (Faddeev solution; Φ₃ is the wave function); 1.8 MB | none: ρ₃ = \|Ψ⟩⟨Ψ\| | 5.5 s | the wave function |
 
-⁶Li at N_max = 10 and ħω = 24 MeV (E = −28.8506 MeV, 976 337 amplitudes in Φ₃). Here ρ_n is stored as moments
-that do not depend on q, from which ρ_n(q) is evaluated for any momentum transfer.
+⁶Li: wall time and peak resident memory of the four steps that `generateDens.py` runs, each timed alone on the
+machine, with the three-nucleon blocks of `directphi/output/cfp` present. The steps are Φ₃ (`phi3_solve`); Φ₂ and
+Φ₁ with the moments of ρ₂(q) and ρ₁(q) (`phi3_dens`); the moments of ρ₃(q) between the natural states of ρ₃
+(`phi3_dens`; the third entry is the size of their file); and the two-nucleon density file for 60 MeV and 40° with
+the SRG transformation undone for clusters of three nucleons (`directphi/run_rho2.sh`). The moments do not depend
+on q, so a further angle or energy needs only the last step. `Ntotmax` = N_max + 2.
 
-| n | Φ_n: time, file | Φ_n → ρ_n: time | total | ρ_n |
-|---|---|---|---|---|
-| 3 | 160 s, of which tables 64 s (4.3 GB on disk) and Lanczos 93 s; 8.4 MB | 118 s | 279 s | 29.3 GB in the oscillator basis; 2.6 GB between the natural states with the SRG transformation undone (+22 s) |
-| 2 | 1.3 s (Φ₂ = SᵀΦ₃); 6.3 MB | 24 s | 187 s | 12 MB |
-| 1 | 0.1 s (Φ₁ = SᵀΦ₂); 11.7 MB | 0.1 s | 164 s | 0.7 kB |
+ħω = 16 MeV with the three-nucleon SRG made at 32 MeV and converted (`--omega 16 --srg-omega 32`):
 
-The peak memory is 5.5 GB for Φ₃, 4.6 GB for Φ₂ and ρ₂, and 2.9 GB for ρ₃(q), which is written channel by
-channel. At N_max = 8, the size we use for tests, the tables take 7 s, Φ₃ 13 s (2.3 MB), Φ₂ 0.2 s, ρ₂(q) 5.5 s
-(4.8 MB), Φ₁ and ρ₁(q) 0.1 s each, ρ₃(q) 26 s (5.1 GB) and the natural states 5 s (0.54 GB).
+| N_max (`Ntotmax`) | E (MeV) | Φ₃ | Φ₂, Φ₁, ρ₂(q), ρ₁(q) | ρ₃(q): time, memory, file | density file, one angle | total | peak memory | disk |
+|---|---|---|---|---|---|---|---|---|
+| 6 (08) | −29.2318 | 0.7 s, 0.08 GB | 0.6 s, 0.09 GB | 2.5 s, 0.06 GB, 0.07 GB | 23 s, 1.2 GB | 27 s | 1.2 GB | 0.13 GB |
+| 8 (10) | −30.3448 | 2.6 s, 0.24 GB | 1.8 s, 0.38 GB | 12 s, 0.13 GB, 0.4 GB | 40 s, 1.2 GB | 56 s | 1.2 GB | 0.5 GB |
+| 10 (12) | −30.8705 | 9.1 s, 0.89 GB | 4.7 s, 1.4 GB | 63 s, 0.38 GB, 1.4 GB | 63 s, 1.2 GB | 2.3 min | 1.4 GB | 1.7 GB |
+| 12 (14) | −31.1174 | 37 s, 3.0 GB | 12 s, 3.7 GB | 5.3 min, 0.90 GB, 3.3 GB | 86 s, 1.4 GB | 7.6 min | 3.7 GB | 3.9 GB |
+| 14 (16) | −31.2399 | 2.3 min, 9.4 GB | 32 s, 9.6 GB | 19.5 min, 1.9 GB, 5.6 GB | 109 s, 1.6 GB | 24 min | 9.6 GB | 7.0 GB |
+| 16 (18) | −31.3020 | 6.2 min, 15.7 GB | 79 s, 25.4 GB | not run | | | | |
 
-A two-nucleon density file of ⁶Li for one energy and angle (`directphi/run_rho2.sh`) takes 67 s at N_max = 10 and
-46 s at N_max = 8, almost all of it in `rho2_from3`, and has 10 MB. For ³He it is the ρ₂ row above, 138 s per
-point.
+At N_max = 14 the moments of ρ₃(q) and the density file are from a run of the same day beside small jobs of at
+most 4 threads. N_max = 16 ran with `single = 'thc'` of `phi3_solve`.
+
+ħω = 24 MeV with the stock SRG files (the default):
+
+| N_max (`Ntotmax`) | E (MeV) | Φ₃ | Φ₂, Φ₁, ρ₂(q), ρ₁(q) | ρ₃(q): time, memory, file | density file, one angle | total | peak memory | disk |
+|---|---|---|---|---|---|---|---|---|
+| 6 (08) | −27.1563 | 0.9 s, 0.08 GB | 0.6 s, 0.09 GB | 2.6 s, 0.06 GB, 0.07 GB | 11 s, 0.57 GB | 15 s | 0.6 GB | 0.11 GB |
+| 8 (10) | −28.2550 | 2.6 s, 0.24 GB | 1.8 s, 0.38 GB | 12 s, 0.13 GB, 0.4 GB | 13 s, 0.63 GB | 29 s | 0.6 GB | 0.5 GB |
+| 10 (12) | −28.8506 | 11 s, 0.89 GB | 5.0 s, 1.4 GB | 55 s, 0.35 GB, 1.2 GB | 16 s, 0.74 GB | 1.4 min | 1.4 GB | 1.4 GB |
+| 12 (14) | −29.1988 | 39 s, 3.0 GB | 12 s, 3.7 GB | 3.9 min, 0.80 GB, 2.5 GB | 19 s, 0.86 GB | 5.1 min | 3.7 GB | 2.9 GB |
+
+Φ₃, Φ₂ and Φ₁ cost the same at the two energies. At 16 MeV more natural states pass the cut (1969 against 1716 at
+N_max = 12), and the density file takes longer because the states are written in the basis of the bare energy
+(32 MeV, N ≤ 44).
+
+The SRG evolution is made once and used for every N_max:
+
+| step | time | peak memory | files |
+|---|---|---|---|
+| NN potential, SRG to 1.88 fm⁻¹ | 12 min (10 threads) | | |
+| three-nucleon SRG at 24 MeV, stock cuts | 19 min (10 threads) | | |
+| three-nucleon SRG at 32 MeV, large cuts, stored for the whole space (`--srg-omega 32`) | 55 min | 8.9 GB | 6.1 GB |
+| conversion of that set to 16 MeV (`directphi/run_freqconv.sh`) | 21 s | 2.3 GB | 0.9 GB |
+
+Against 6 Dec 2026, at ħω = 24 MeV and N_max = 10 (976 337 amplitudes in Φ₃):
+
+| step | 6 Dec 2026 | 20 Dec 2026 |
+|---|---|---|
+| Φ₃ | 160 s, 5.5 GB | 11 s, 0.89 GB |
+| Φ₂, Φ₁, ρ₂(q), ρ₁(q) | 26 s, 4.6 GB | 5 s, 1.4 GB |
+| ρ₃(q) between the natural states | 140 s, 2.9 GB; 29.3 GB on disk for the moments in the oscillator basis | 55 s, 0.35 GB; 1.2 GB on disk |
+| density file, one angle | 67 s | 16 s |
+| total to the first density file | 6.6 min | 1.4 min |
+| Φ₃ at N_max = 12 | 26 min, 26 GB | 39 s, 3.0 GB |
+
+What changed is in `directphi/README.md`, sections of 19 and 20 Dec 2026. The density file of ⁶Li has 9 MB. For ³He
+it is the ρ₂ row above, 138 s per point.
 
 Only Φ₃ has to be kept. Its file (8 MB at N_max = 10) is enough to make Φ₂, Φ₁ and all densities again with
-`directphi/phi3_dens`, so the 29 GB of ρ₃(q) moments in the oscillator basis need not be stored. For ⁶Li nothing
-up to the moments depends on the photon energy or the angle. The kinematics enters in the last step, which
+`directphi/phi3_dens`, so the moments of ρ₃(q) (1.2 GB between the natural states) need not be stored. For ⁶Li
+nothing up to the moments depends on the photon energy or the angle. The kinematics enters in the last step, which
 evaluates the moments at q and projects them onto the momentum mesh of the density file. In momentum space (³He,
 ³H), Φ is the wave function at shifted momenta, so Φ, ρ₁ and ρ₂ are calculated again for each kinematic point
 (140 s) and only the wave function (5.5 s) is reused.

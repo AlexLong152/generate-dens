@@ -862,7 +862,8 @@ other than the stock one goes to a folder of its own, by default `output/om<ħω
 | `stock` (default) | 36, 33, 27, 26, 26, 25, 25, 24, 24, 23 | at 24 MeV: 23 min with 8 threads, 2.5 GB on disk |
 | `large` | 44, 37, 35, 34, 30, 33, 25, 24, 24, 23 | at 32 MeV: 55 min with 16 threads, at most 8.9 GB of memory (5/2⁻, d = 6449), 6.1 GB on disk |
 
-A conversion takes 1–3 min per target energy and the converted set 0.9 GB (16 MeV). With the large set at 32 MeV the
+A conversion takes 21 s per target energy with 16 threads (2.3 GB of memory; 1–3 min beside other jobs) and the
+converted set 0.9 GB (16 MeV). With the large set at 32 MeV the
 SRG part no longer depends on ħω: ⁴He (N = 20) has −28.2679, −28.2680, −28.2680, −28.2679 MeV at 16, 18, 20, 24 MeV
 (−28.268 at N = 16 and 18 MeV, against −27.321 directly at 18 MeV with the stock cuts), and the triton on N ≤ 20 moves by
 1.4 keV between the targets 14 and 18 MeV (−8.4579 and −8.4564 MeV). `rho2_from3` needs the quadrature of section "Radial integrals at
