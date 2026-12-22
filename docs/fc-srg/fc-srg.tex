@@ -1,0 +1,246 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm,top=2cm,bottom=2.1cm]{geometry}
+\usepackage{amsmath}
+\usepackage{braket}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{array,booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[skip=6pt]{caption}
+\usepackage{fancyvrb}
+\usepackage[backend=biber,style=numeric-comp,sorting=none,maxbibnames=99]{biblatex}
+\usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
+\usepackage[capitalise]{cleveref}
+
+\addbibresource{fc-srg.bib}
+\renewcommand*{\bibfont}{\small}
+\graphicspath{{../figures/}}
+\sisetup{range-phrase={\text{--}},range-units=single,exponent-product=\times,group-digits=integer,retain-explicit-plus}
+\DeclareSIUnit\fm{fm}
+\setlist{itemsep=2pt,topsep=3pt,parsep=2pt}
+\fvset{fontsize=\small,xleftmargin=1.5em}
+
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\nuc}[2]{{}^{#1}\mathrm{#2}}
+\newcommand{\Nmax}{N_{\max}}
+\newcommand{\hw}{\hbar\omega}
+\newcommand{\GB}{\,\mathrm{GB}}
+% file of the repository, linked to its page
+\newcommand{\repo}[1]{\href{https://github.com/AlexLong152/generate-dens/blob/main/#1}{\nolinkurl{#1}}}
+
+\title{\vspace{-1.6cm}FC-SRG: how to use it and why it works}
+\author{Alexander P. Long, Ph.D.}
+\date{22 December 2026\vspace{-0.3cm}}
+
+\begin{document}
+\maketitle
+
+\section{What it is}
+We solve $\nuc{6}{Li}$ in an oscillator basis, which converges only if the forces are softened with the SRG first.
+The NN force is evolved in momentum space. The three-nucleon system is evolved in an oscillator basis of its own,
+and at the low $\hw$ that $\nuc{6}{Li}$ needs, that basis is too small. The energy of $\nuc{6}{Li}$ then comes out
+about \qty{1.8}{\MeV} too high.
+
+The way around this is to evolve the three-nucleon system once at $\hw=\qty{32}{\MeV}$ and to convert the result to
+the $\hw$ of the calculation. We call it the frequency-converted SRG, FC-SRG, and write FC-SRG $32\to16$ for a set
+evolved at \qty{32}{\MeV} and used at \qty{16}{\MeV}. The conversion is the one of Roth et al.~\cite{roth2014}. We
+apply it to the three-nucleon part of the Hamiltonian and to the SRG transformation $U$, which the densities need.
+
+$\nuc{6}{Li}$ uses FC-SRG by default, and for $\nuc{4}{He}$ you can switch it on. $\nuc{3}{H}$ and $\nuc{3}{He}$ are
+solved in momentum space with the bare forces and have no use for it.
+
+\section{How to run it}
+\label{sec:run}
+Start with a small case. From the top folder of the repository:
+\begin{Verbatim}
+python3 generateDens.py phi 6Li --Nmax 6
+python3 generateDens.py density 6Li --Nmax 6 --angles 40
+\end{Verbatim}
+The first line solves for $\Phi$ at $\hw=\qty{16}{\MeV}$ with FC-SRG $32\to16$ and should end at
+$E=\qty{-29.2318}{\MeV}$. The second writes the density file for \qty{60}{\MeV} and \ang{40}. Then raise
+$\Nmax$; \cref{tab:runs} says what to expect.
+
+If the source set at \qty{32}{\MeV} is missing, the script asks before it makes it. This takes \qty{55}{\minute} on 16
+threads, $8.9\GB$ of memory and $6.1\GB$ of disk, and has to be done once. Another $1.6\GB$ of force matrices
+(\texttt{tnf\_N*.bin}) can be deleted afterwards. Converting the set to a new $\hw$ takes about \qty{20}{\s} and
+$0.9\GB$ of disk.
+
+\begin{table}[htb]
+\centering
+\caption{$\nuc{6}{Li}$ with FC-SRG $32\to16$ on 16 threads. Time and memory are for everything from $\Phi$ to the first
+density file, without the SRG. At $\Nmax=16$ only $\Phi$ has been calculated.}
+\label{tab:runs}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$\Nmax$ & 6 & 8 & 10 & 12 & 14 & 16\\
+\midrule
+$E$ (MeV) & $-29.2318$ & $-30.3448$ & $-30.8705$ & $-31.1174$ & $-31.2399$ & $-31.3020$\\
+time & \qty{27}{\s} & \qty{56}{\s} & \qty{2.3}{\minute} & \qty{7.6}{\minute} & \qty{24}{\minute} & ---\\
+peak memory (GB) & 1.2 & 1.2 & 1.4 & 3.7 & 9.6 & ---\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Other set-ups}
+These options change the set-up. Give \texttt{density} the same ones as \texttt{phi}, so that it finds the right
+$\Phi$; \texttt{python3 generateDens.py list} shows what is stored.
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\texttt{-{}-omega W} & run at $\hw=W$; the set of \qty{32}{\MeV} is converted to $W$\\
+\texttt{-{}-srg-omega W} & evolve the SRG at $W$ and convert it; for $\nuc{4}{He}$ use $W=32$\\
+\texttt{-{}-srg-direct} & no FC-SRG; $\hw$ is then \qty{24}{\MeV} unless \texttt{-{}-omega} is given\\
+\texttt{-{}-srg-cuts large|stock} & size of the SRG basis; default \texttt{large} with FC-SRG, \texttt{stock} without\\
+\bottomrule
+\end{tabular}
+\end{center}
+Without options $\nuc{4}{He}$ runs at \qty{24}{\MeV} with the SRG evolved there, because its checks against the
+four-nucleon wave function were made that way. Its energy is then \qty{-28.11}{\MeV}, \qty{0.16}{\MeV} above the
+FC-SRG value.
+
+\subsection{Files}
+All of these are below \texttt{directphi/output}, except $\Phi$ and the densities:
+\begin{itemize}
+\item \texttt{om32-large-full} is the source set. Keep it: every new $\hw$ is converted from it.
+\item \texttt{om16-from32-large} is the converted set that the solver and the density programs read.
+\item \texttt{cfp} has the antisymmetric three-nucleon states. The SRG files are matrices between exactly these
+states. If you delete the folder and let it be made again, some states come back rotated, and the old SRG files no
+longer fit. The programs stop when they notice this, but the SRG has to be run again.
+\item $\Phi$ and density files made with FC-SRG have \texttt{srg3=from32-large} in their names.
+\end{itemize}
+
+\subsection{By hand}
+\texttt{generateDens.py} runs two scripts for FC-SRG. To run them yourself, in \texttt{directphi/}:
+\begin{Verbatim}
+SRG_CUTS=large ./run_srg_om.sh 32 16 '' output/om32-large-full full
+./run_freqconv.sh output/om32-large-full 16 output/om16-from32-large 16
+\end{Verbatim}
+The last 16 of the second line and the 16 of the first are numbers of threads; the other 16 is the target $\hw$. Do
+not forget \texttt{full}. Without it $U$ is stored only in part, and the converted set gives energies but no
+densities with the SRG undone at the three-nucleon level. The converted folder goes into the namelist of
+\texttt{phi3\_solve} (\texttt{srg1}, \texttt{srg3}) and into \texttt{SRGDIR} of \texttt{run\_rho2.sh}, which also needs
+\texttt{OMEGA=16}. The remaining steps are in \repo{docs/by-hand.md}.
+
+\section{How to check a result}
+\begin{enumerate}
+\item Compare your energy with \cref{tab:runs}. With the same forces it should agree in all digits shown.
+\item Look at the triton in \texttt{logs/srg3\_T1\_J1p.log} of the converted folder (one line in the file):
+\begin{Verbatim}
+lowest eigenvalue, N <= NLOW: converted   -8.45728770, source   -8.41957820 MeV
+                              (bare, whole source space:   -8.45748192)
+\end{Verbatim}
+The SRG is unitary and must not change the energy, so the converted value has to be close to the bare one.
+Here they differ by \qty{0.2}{\keV}.
+\item Run $\nuc{4}{He}$ at two values of $\hw$. The energy must not depend on it, and both runs should give
+\qty{-28.268}{\MeV} to within \qty{1}{\keV}:
+\begin{Verbatim}
+python3 generateDens.py phi 4He --Nmax 16 --omega 18 --srg-omega 32
+python3 generateDens.py phi 4He --Nmax 16 --omega 24 --srg-omega 32
+\end{Verbatim}
+\item $\nuc{6}{Li}$ has to be bound against break-up into $\alpha+d$, which is at \qty{-30.49}{\MeV} for these
+forces. This holds from $\Nmax=10$ on. Do not use the density of a smaller basis for anything but tests.
+\item Repeat your observable at two or three values of $\Nmax$ and quote the steps. The energy alone is not enough:
+from $\Nmax=12$ to 14 the two-nucleon Compton amplitude at \qty{60}{\MeV} and \ang{40} moves by \qty{0.02}{\percent},
+but the density at zero pair momentum by \qty{2.5}{\percent}. We do not extrapolate in $\Nmax$.
+\end{enumerate}
+
+\section{Why it works}
+\label{sec:why}
+\subsection{The SRG and the nucleus want different oscillators}
+A basis with at most $N$ quanta and oscillator length $b=\hbar/\sqrt{m\,\hw}$ covers momenta up to about
+$\sqrt{2N}/b$ and distances up to about $\sqrt{2N}\,b$. A larger $\hw$ gives more momentum and less distance.
+
+The SRG starts from the bare forces, which reach high momenta, so it wants a large $\hw$. $\nuc{6}{Li}$ is bound by
+only \qty{1.47}{\MeV} against $\alpha+d$ and has a long tail, so it wants a small one. At the $\hw$ that suits
+the nucleus, the basis of the SRG is too small. $\nuc{4}{He}$ shows this. With the SRG evolved at the $\hw$ of the calculation its energy is
+$-27.32$, $-28.11$ and \qty{-28.26}{\MeV} at $\hw=18$, 24 and \qty{32}{\MeV}. With the NN force alone, which never
+sees the three-nucleon basis, it is \qty{-29.8466}{\MeV} at both 18 and \qty{24}{\MeV}. The dependence on $\hw$
+therefore comes from the three-nucleon SRG and not from the solver.
+
+\subsection{Changing the oscillator afterwards}
+The evolved operators do not belong to a basis. Once they are known at the source frequency $\omega_s$, they can
+be expanded in the basis of the target frequency $\omega_t$. The two sets of states differ by a scale factor
+$\varrho=b_s/b_t=\sqrt{\omega_t/\omega_s}$, and their radial functions have the overlap
+\begin{equation}
+\braket{n_sl;\omega_s|n_tl;\omega_t}=\varrho^{3/2}\int_0^\infty\!\dd x\,x^2\,R_{n_tl}(x)\,R_{n_sl}(\varrho x).
+\label{eq:overlap}
+\end{equation}
+The integrand is a Gaussian times a polynomial, so Gauss--Laguerre quadrature is exact. One such factor for each
+Jacobi momentum, combined with the antisymmetrisation (which does not depend on $\omega$), gives the overlap
+matrix $O$ of the three-nucleon states.
+
+We do not convert the whole Hamiltonian. First the kinetic energy $T$ and the evolved NN force of the three pairs
+are taken out,
+\begin{equation}
+V_{3,s}=H_s(\lambda)-T_s-V_{NN,s}(\lambda),
+\label{eq:v3}
+\end{equation}
+which leaves the three-nucleon force and what the SRG has induced. Then
+\begin{equation}
+H_t(\lambda)=T_t+V_{NN,t}(\lambda)+O^T\,V_{3,s}\,O,\qquad U_t=O^T\,U_s .
+\label{eq:conv}
+\end{equation}
+The reason is the truncation. $V_3$ has a short range and sits in the states with few quanta, so source states with
+$N\le20$ are enough. Taking them up to $N=36$ moves $E(\nuc{6}{Li})$ by \qty{1.4}{\keV} at $\Nmax=14$. The matrix
+elements of $T$ grow with $N$, and converting it would need far more source states. There is no need to: $T$ is
+known in closed form at any $\omega$, and $V_{NN}$ is calculated from its file.
+
+\subsection{What is lost}
+A target state that does not fit into the source basis is cut off, and $U_t$ is then not quite unitary. The log files
+print the largest part cut off in each channel (\texttt{outside}). For the states that $\nuc{6}{Li}$ uses at
+$\Nmax=14$ it is below \qty{1}{\percent} for $J=\tfrac12$ and $\tfrac32^-$, but 32 to \qty{42}{\percent} for
+$J=\tfrac72$ and $\tfrac92$, where the source basis is smallest. This does little harm, because $\nuc{6}{Li}$ hardly
+occupies those states: weighted with the occupations, the part cut off is \num{5.4e-6}.
+
+\section{What you gain}
+\Cref{tab:gain} compares the two set-ups. The published energy of $\nuc{6}{Li}$ for these forces is
+\qty{-31.32(6)}{\MeV}~\cite{lenpic2022}. With FC-SRG we reach it, and each step of 2 in $\Nmax$ changes the energy
+by about half as much as the one before (\cref{fig:conv}). With the SRG undone for pairs only, as in the downloaded
+densities~\cite{sun2025}, our density gives a cross section at \qty{60}{\MeV} and \ang{40} within
+\qty{0.4}{\percent} of theirs.
+
+\begin{table}[htb]
+\centering
+\caption{The same forces with and without FC-SRG. The cross section is that of Compton scattering on $\nuc{6}{Li}$ at
+\qty{60}{\MeV} with one- and two-nucleon currents; the last step computed is $\Nmax=10\to12$ without and $12\to14$ with
+FC-SRG.}
+\label{tab:gain}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & SRG evolved at the $\hw$ used & FC-SRG\\
+\midrule
+$E(\nuc{6}{Li})$ at $\Nmax=16$ & \qty{-29.54}{\MeV} & \qty{-31.302}{\MeV}\\
+$\nuc{6}{Li}$ relative to $\alpha+d$ & \qty{0.8}{\MeV} above & \qty{0.81}{\MeV} below\\
+$E(\nuc{4}{He})$ at $\hw=\qty{18}{\MeV}$ & \qty{-27.32}{\MeV} & \qty{-28.268}{\MeV}\\
+$E(\nuc{4}{He})$ at $\hw=\qty{24}{\MeV}$ & \qty{-28.11}{\MeV} & \qty{-28.268}{\MeV}\\
+cross section, last step at \ang{1} & \qty{-0.69}{\percent} & \qty{+0.01}{\percent}\\
+cross section, last step at \ang{180} & \qty{-1.19}{\percent} & \qty{-0.34}{\percent}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\textwidth]{6Li-convergence.png}
+\caption{$\nuc{6}{Li}$ against $\Nmax$ at $\hw=\qty{16}{\MeV}$ with FC-SRG (blue) and at \qty{24}{\MeV} without
+(orange). The band is the published energy.}
+\label{fig:conv}
+\end{figure}
+
+\section{What is still open}
+\begin{itemize}
+\item The cross section has been calculated at $\hw=\qty{16}{\MeV}$ only. The two-nucleon Compton amplitude at 16 and at
+\qty{18}{\MeV} differs by \qty{0.9}{\percent} at $\Nmax=12$, more than it changes with $\Nmax$.
+\item At \qty{60}{\MeV} and \ang{180} the last two steps of the cross section are $-0.21$ and
+\qty{-0.34}{\percent}. They are small but do not shrink.
+\item We estimate that the finite SRG basis still costs about \qty{0.1}{\MeV} in $E(\nuc{6}{Li})$. A source set with
+larger cuts would test this.
+\end{itemize}
+The checks of the conversion, the cuts of every channel and the file formats are in \repo{directphi/README.md}.
+
+\printbibliography
+\end{document}

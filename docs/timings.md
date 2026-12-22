@@ -24,7 +24,7 @@ the third entry is the size of their file); and the two-nucleon density file for
 transformation undone for clusters of three nucleons (`directphi/run_rho2.sh`). The moments do not depend on q, so
 a further angle or energy needs only the last step. `Ntotmax` = N_max + 2.
 
-ħω = 16 MeV with FC-SRG 32→16 (the default; [fc-srg.md](fc-srg.md)):
+ħω = 16 MeV with FC-SRG 32→16 (the default; [fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf)):
 
 | N_max (`Ntotmax`) | E (MeV) | Φ₃ | Φ₂, Φ₁, ρ₂(q), ρ₁(q) | ρ₃(q): time, memory, file | density file, one angle | total | peak memory | disk |
 |---|---|---|---|---|---|---|---|---|

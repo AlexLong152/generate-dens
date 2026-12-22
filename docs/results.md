@@ -72,7 +72,7 @@ J = 0⁺, T = 0, λ_SRG = 1.88 fm⁻¹, ħω = 24 MeV with the three-nucleon SRG
 The energy changes by 0.15 keV from N_max = 18 to 20. With ħω = 32 MeV and the three-nucleon SRG files made for it
 the result is −28.2560 MeV at N_max = 20, 0.15 MeV lower. The dependence on ħω comes from the space of the
 three-nucleon SRG: with the SRG set of 32 MeV and the large cuts, converted to the working ħω, ⁴He has −28.268 MeV
-at ħω = 16, 18, 20 and 24 MeV ([fc-srg.md](fc-srg.md)).
+at ħω = 16, 18, 20 and 24 MeV ([fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf)).
 
 The ⁴He programs that were removed in December 2026 worked with a four-nucleon wave function; the solution for Φ₃
 reproduces their energies to the ten digits printed and their two-nucleon densities to 2e-10
@@ -86,7 +86,7 @@ J = 1⁺, T = 0, λ_SRG = 1.88 fm⁻¹. Experiment: −31.994 MeV.
 
 ### ħω = 16 MeV with FC-SRG 32→16 (the default)
 
-The three-nucleon SRG is evolved at 32 MeV with the large cuts and converted to 16 MeV ([fc-srg.md](fc-srg.md)). A
+The three-nucleon SRG is evolved at 32 MeV with the large cuts and converted to 16 MeV ([fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf)). A
 is the amplitude A(1,1,++) of the two-nucleon Compton amplitude at 60 MeV and 40° in 1e-4 MeV⁻¹. It comes from the
 pair-level density files (U₂ only), and the last row from the files of `density` (back3N):
 
@@ -118,7 +118,7 @@ This was the default until 21 Dec 2026. The three-nucleon SRG runs at 24 MeV its
 The energy is not converged at N_max = 12, which takes 5 min and 3.7 GB up to the first density file
 ([timings.md](timings.md)). N_max = 14 gives −29.4103 MeV (`directphi/README.md`) and N_max = 16 −29.54 MeV. The space
 of the three-nucleon SRG is too small in this set-up, and the energies are 1.8 to 1.9 MeV too high
-([fc-srg.md](fc-srg.md)).
+([fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf)).
 
 At N_max = 6 and 8 the energy, Φ₃ and the densities agree to 3e-10 or better with a calculation through the
 six-nucleon wave function (`directphi/README.md`). At N_max = 8 that calculation takes 19.5 min and 54 GB. Φ₃ with its

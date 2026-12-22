@@ -49,7 +49,7 @@ CLAUDE.md
 # --- amplitudes and densities written by generateDens.py: one folder per nucleus (default ./{nucName}-output)
 /*-output/
 
-# --- LaTeX build files of the notes (docs/direct-phi/, inductiveApproach/)
+# --- LaTeX build files of the notes (docs/direct-phi/, docs/fc-srg/, inductiveApproach/)
 *.aux
 *.bbl
 *.bcf
@@ -65,3 +65,9 @@ CLAUDE.md
 !/docs/direct-phi/*.tex
 !/docs/direct-phi/*.bib
 !/docs/direct-phi/*.pdf
+
+# --- docs/fc-srg/: the guide to FC-SRG, tracked in the same way
+/docs/fc-srg/*
+!/docs/fc-srg/*.tex
+!/docs/fc-srg/*.bib
+!/docs/fc-srg/*.pdf

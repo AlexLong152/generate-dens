@@ -2,7 +2,7 @@
 
 How the ground state and the densities are calculated. The derivation is in the note
 [`docs/direct-phi/directphi.pdf`](direct-phi/directphi.pdf); the frequency-converted SRG of ⁶Li is in
-[fc-srg.md](fc-srg.md). Numbers in brackets refer to [references.md](references.md).
+[fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf). Numbers in brackets refer to [references.md](references.md).
 
 ## Interaction and model space
 
@@ -52,7 +52,7 @@ is a further line of it.
 The SRG is used where the basis needs it. The oscillator basis does not converge with the bare forces in the model
 spaces that fit into memory, so for A ≥ 4 the forces are evolved as described above. In the density file the
 transformation is undone with clusters of up to three nucleons ("SRG-and-back", Ref. [7]). For ⁶Li the three-nucleon
-SRG is evolved at ħω = 32 MeV and converted to the ħω of the calculation ([FC-SRG](fc-srg.md)). In momentum space
+SRG is evolved at ħω = 32 MeV and converted to the ħω of the calculation ([FC-SRG](fc-srg/fc-srg.pdf)). In momentum space
 three nucleons are solved with the bare forces and nothing has to be undone. `phi3_solve` takes any A ≥ 3 (`phi3_dens`
 makes Φ₂ and Φ₁ for A ≤ 6), and for A = 3 it diagonalises h₃ (`tests/` has this case with a force for which the result
 is known). ³H and ³He stay with the Faddeev equation, which needs no SRG and keeps the charge dependence of the forces

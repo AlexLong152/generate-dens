@@ -12,7 +12,7 @@
 #   stock (default)  36 33 27 26 26 25 25 24 24 23   the set of ../hobasis, chosen at 24 MeV (about 3000 states each)
 #   large            44 37 35 34 30 33 25 24 24 23   the source set of FC-SRG at 32 MeV for a3_freqconv, which
 #                                                    ../generateDens.py takes for 6Li (whole space: 55 min with 16 threads,
-#                                                    8.9 GB of memory, 6.1 GB on disk; ../docs/fc-srg.md)
+#                                                    8.9 GB of memory, 6.1 GB on disk; ../docs/fc-srg/fc-srg.pdf)
 #   The default folder is then output/om<OMEGA>-large: the file names do not carry the cuts.
 # A file that exists is kept if tools/check_srg3.py finds in it the channel, OMEGA, lambda, the N cut and the rows wanted
 # here and the complete size (the header does not tell the potential POT); otherwise it is made again, and a line says

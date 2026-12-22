@@ -13,7 +13,7 @@ either data set, and the disagreement has opposite signs at the two energies. Th
   of the laboratory frame for ⁶Li). No three-nucleon kernel: with the amplitudes we have for N_max = 8 it changes
   the cross section by less than 0.1 %.
 - Two-nucleon density: `generateDens.py density 6Li` at N_max = 14 (`Ntotmax16`), ħω = 16 MeV with FC-SRG 32→16
-  ([fc-srg.md](fc-srg.md)), SRG transformation undone at the three-nucleon level.
+  ([fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf)), SRG transformation undone at the three-nucleon level.
 - One-nucleon density: the downloaded files (N_totmax 14, ħω = 18 MeV). `generateDens.py` does not yet write the
   one-nucleon density of ⁶Li in the downloaded layout.
 

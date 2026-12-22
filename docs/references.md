@@ -35,6 +35,6 @@ The numbers are those used in the documents of this folder.
 14. L. S. Myers et al., *Compton scattering from ⁶Li at 86 MeV*, Phys. Rev. C 90, 027603 (2014),
     [arXiv:1405.5049](https://arxiv.org/abs/1405.5049).
 
-Reference 12 has the frequency conversion of [fc-srg.md](fc-srg.md); 13 and 14 are the data of
+Reference 12 has the frequency conversion of [fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf); 13 and 14 are the data of
 [compton-6Li.md](compton-6Li.md), which numbers its own short list. The READMEs of the folders give further
 references for individual benchmarks.

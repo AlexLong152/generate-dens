@@ -51,7 +51,7 @@ The table NUCLEI of this script says how Phi_3 is obtained and, with that, wheth
               evolved by the SRG to lambda = 1.88 fm^-1; the transformation is undone in the density files.
 
 Set-up of 4He and 6Li: the oscillator energy hbar omega of the basis and the three-nucleon SRG.  NUCLEI holds the
-default of each nucleus; docs/fc-srg.md gives the reasons and the checks.
+default of each nucleus; docs/fc-srg/fc-srg.pdf gives the reasons.
     6Li   hbar omega = 16 MeV with the frequency-converted SRG, written FC-SRG 32->16: the three-nucleon SRG is
           evolved once at 32 MeV with the 'large' cuts for its whole space, and its three-nucleon part and its
           transformation are converted to the working hbar omega.  An SRG evolved at 16 MeV itself runs in too small
@@ -125,13 +125,13 @@ SRG_LAMBDA = 1.88
 # Three-nucleon SRG (directphi/run_srg_om.sh, SRG_CUTS): N cuts for J = 1/2+, 1/2-, 3/2-, 3/2+, 5/2+, 5/2-, 7/2-, 7/2+,
 # 9/2+, 9/2-, the oscillator energy in MeV they were chosen at, and the cost of a set stored for its whole space
 # (source of directphi/run_freqconv.sh).  The stock cuts were chosen at SRG_OMEGA; below it their space is too small
-# (docs/fc-srg.md).
+# (docs/fc-srg/fc-srg.pdf).
 SRG_OMEGA = 24.0
 SRG_CUTS = {'stock': dict(N='36 33 27 26 26 25 25 24 24 23', omega=SRG_OMEGA,
                           cost='23 min with 8 threads, 2.5 GB on disk at 24 MeV'),
             'large': dict(N='44 37 35 34 30 33 25 24 24 23', omega=32.0,
                           cost='55 min with 16 threads, 8.9 GB of memory, 6.1 GB on disk at 32 MeV')}
-# Frequency-converted SRG (FC-SRG, docs/fc-srg.md): the three-nucleon SRG is evolved once at the oscillator energy
+# Frequency-converted SRG (FC-SRG, docs/fc-srg/fc-srg.pdf): the three-nucleon SRG is evolved once at the oscillator energy
 # 'srg_omega' with the large cuts for its whole space (directphi/run_srg_om.sh ... full), and its three-nucleon part
 # and its transformation are converted to the oscillator energy of the run (directphi/run_freqconv.sh).  FC_SRG is
 # the set-up of the nuclei with A >= 6, written FC-SRG 32->16: the nucleus is solved at 16 MeV, where its energy is
@@ -987,7 +987,8 @@ def list_records(s, nuclei):
         print('  no stored Phi in %s' % ', '.join(rel(target(s, 'PHI_DIR', x)) for x in nuclei))
     if osc:
         print("3N SRG: 'FC a->b' = FC-SRG, the three-nucleon SRG evolved at a MeV and converted to omega = b MeV\n"
-              "        (docs/fc-srg.md); 'at omega' = evolved at omega itself (--srg-direct), stock cuts if none is named.")
+              "        (docs/fc-srg/fc-srg.pdf); 'at omega' = evolved at omega itself (--srg-direct), stock cuts if none\n"
+              "        is named.")
 
 
 # ---------------------------------------------------------------------------------------------------- memory
@@ -1217,7 +1218,7 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
                 '  %s: the three-nucleon SRG evolved once at %s MeV (%s cuts) and kept in\n  %s, about %s.\n  %s\n  Start it?'
                 % (who, src or om, cuts, rel(full), SRG_CUTS[cuts]['cost'], why), yes):
             sys.exit('Not started.  --yes starts it without the question.  --srg-direct does without this set: the SRG is then\n'
-                     'evolved at the working hbar omega itself (docs/fc-srg.md).')
+                     'evolved at the working hbar omega itself (docs/fc-srg/fc-srg.pdf).')
         step('3N SRG, %s MeV' % (src or om), ['./run_srg_om.sh', src or om, env['OMP_NUM_THREADS'], avg, full, 'full'], d,
              os.path.join(full, 'run_srg_om.log'), [os.path.join(full, x) for x in names], dict(env, SRG_CUTS=cuts))
     if src:
@@ -1226,7 +1227,7 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
             print('  %-18s exists (FC-SRG %s->%s, %s)' % ('3N SRG', src, om, rel(srgdir)))
         else:
             whole_space('FC-SRG needs its source set', 'It is converted to the working hbar omega because the SRG space at %s MeV '
-                        'itself is too small (docs/fc-srg.md).' % om)
+                        'itself is too small (docs/fc-srg/fc-srg.pdf).' % om)
             step('3N SRG to %s MeV' % om, ['./run_freqconv.sh', full, om, srgdir, env['OMP_NUM_THREADS'], evo,
                                            os.path.join(d, 'output', 'cfp')], d, os.path.join(srgdir, 'run_freqconv.log'),
                  [os.path.join(srgdir, x) for x in names], env)
@@ -1234,13 +1235,13 @@ def oscillator_inputs(s, env, om, user, label, srg_om=None, cuts=None, yes=False
         if all(abs(float(om) - e) > 1e-9 for e in (SRG_OMEGA, SRG_CUTS[cuts]['omega'])):
             print('  Warning: the three-nucleon SRG is evolved at %s MeV itself%s (%s cuts, chosen at %g MeV).\n'
                   '  Its oscillator space is too small there: 4He comes out -27.32 MeV this way at 18 MeV, -28.27 MeV with\n'
-                  '  FC-SRG 32->18.  FC-SRG avoids it: --srg-omega 32%s (docs/fc-srg.md).'
+                  '  FC-SRG 32->18.  FC-SRG avoids it: --srg-omega 32%s (docs/fc-srg/fc-srg.pdf).'
                   % (om, ', as --srg-direct asks' if direct else '', cuts, SRG_CUTS[cuts]['omega'],
                      ' in place of --srg-direct' if direct else ''))
         if cuts != 'stock' and not stored(srgdir) and (stored(full) or srg_om is not None):
             # the set stored for its whole space is read as it is: with srg_om = om it is the source set of FC-SRG
             whole_space('This set-up needs the source set of FC-SRG', 'It is read as it is here; FC-SRG converts it to the other '
-                        'oscillator energies (docs/fc-srg.md).')
+                        'oscillator energies (docs/fc-srg/fc-srg.pdf).')
             srgdir = full
         else:
             stored(srgdir)
@@ -1701,7 +1702,7 @@ def check_options(a):
         bad.append('%s: not an option of %s' % (', '.join(other), a.nucleus))
     if a.srg_direct and a.srg_omega is not None:
         bad.append('--srg-direct and --srg-omega exclude each other: --srg-direct evolves the three-nucleon SRG at the working '
-                   'hbar omega itself, --srg-omega W evolves it at W MeV and converts it (FC-SRG, docs/fc-srg.md)')
+                   'hbar omega itself, --srg-omega W evolves it at W MeV and converts it (FC-SRG, docs/fc-srg/fc-srg.pdf)')
     for name, least in (('omega', 'positive'), ('srg_omega', 'positive'), ('threads', 'positive'), ('energy', 'zero or more'),
                         ('Nmax', 'zero or more')):
         v = getattr(a, name, None)
@@ -1740,21 +1741,22 @@ def main():
     both = ', '.join(osc)
     setups = ';  '.join('%s: %s' % (k, setup_text(srg_setup(k)[2])) for k in osc)
     for name, text in (('phi', 'amplitudes Phi of a nucleus, stored once'), ('density', 'densities from the stored Phi')):
-        p = sub.add_parser(name, help=text, description='%s.  Set-up of %s if no option names another (docs/fc-srg.md):  %s.%s'
-                           % (text, both, setups, '  --omega, --srg-omega, --srg-direct and --srg-cuts choose the stored Phi of '
-                              'their set-up.' if name == 'density' else ''))
+        p = sub.add_parser(name, help=text, description='%s.  Set-up of %s if no option names another (docs/fc-srg/fc-srg.pdf):  '
+                           '%s.%s' % (text, both, setups, '  --omega, --srg-omega, --srg-direct and --srg-cuts choose the stored '
+                                      'Phi of their set-up.' if name == 'density' else ''))
         p.add_argument('nucleus', choices=NUCLEI)
         p.add_argument('--Nmax', type=int, help='%s: size of the oscillator basis (default: proposed from the free '
                        'memory; density: the largest stored)' % both)
         p.add_argument('--omega', type=float, metavar='W', help='%s: oscillator energy hbar omega of the basis in MeV '
                        '(default: %s; %g with --srg-direct)'
                        % (both, ', '.join('%s %g' % (k, NUCLEI[k]['omega']) for k in osc), SRG_OMEGA))
-        p.add_argument('--srg-omega', type=float, metavar='W', help='%s: frequency-converted SRG (FC-SRG, docs/fc-srg.md): the '
-                       'three-nucleon SRG is evolved once at W MeV for its whole space and converted to --omega (default: %s)'
+        p.add_argument('--srg-omega', type=float, metavar='W', help='%s: frequency-converted SRG (FC-SRG, '
+                       'docs/fc-srg/fc-srg.pdf): the three-nucleon SRG is evolved once at W MeV for its whole space and '
+                       'converted to --omega (default: %s)'
                        % (both, '; '.join('%s %s' % (k, 'none (the SRG is evolved at --omega)' if NUCLEI[k]['srg_omega'] is None
                                                      else '%g' % NUCLEI[k]['srg_omega']) for k in osc)))
         p.add_argument('--srg-direct', action='store_true', help='%s: no FC-SRG: the three-nucleon SRG is evolved at --omega '
-                       'itself, and --omega is %g if it is not given (6Li: the set-up before FC-SRG, docs/fc-srg.md)'
+                       'itself, and --omega is %g if it is not given (6Li: the set-up before FC-SRG, docs/fc-srg/fc-srg.pdf)'
                        % (both, SRG_OMEGA))
         p.add_argument('--srg-cuts', choices=sorted(SRG_CUTS), help='%s: N cuts of the space of the three-nucleon SRG '
                        '(directphi/run_srg_om.sh; default: large with FC-SRG, stock with an SRG evolved at --omega)' % both)

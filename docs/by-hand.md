@@ -23,7 +23,7 @@ python3 construct/write_densfiles.py OURS.bin TEMPLATE1N TEMPLATE2N OUTDIR   # f
 Here ⁶Li (N_max = 10 is `ntot = 12` in the namelists). ⁴He differs in the namelists (`ma = 4, twoJ = 0`,
 `ntot` = N_max) and in the environment of the last step (`NUCLEUS=4He NUC_A=4 NUC_Z=2 QDIR=1 ENERGY=133` and
 `TEMPLATE`, see the head of `run_rho2.sh`). The three-nucleon SRG is the frequency-converted one, FC-SRG 32→16
-([fc-srg.md](fc-srg.md)):
+([fc-srg/fc-srg.pdf](fc-srg/fc-srg.pdf)):
 
 ```
 cd nn; python3 make_mesh.py 200 48 5 10 36 MESH; python3 make_vnn.py --mesh MESH --lambda 450 --out BARE

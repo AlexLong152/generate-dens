@@ -80,7 +80,7 @@ the density file up to the three-nucleon level.
 FC-SRG (frequency-converted SRG) is our name for evolving the three-nucleon SRG once at ħω = 32 MeV and converting
 it to the ħω of the calculation [12]. ⁶Li does not converge without it (part 3), so it is the default for ⁶Li and
 the set-up intended for heavier nuclei; the density programs stop at A = 6 for now.
-[`docs/fc-srg.md`](docs/fc-srg.md) explains it.
+[`docs/fc-srg/fc-srg.pdf`](docs/fc-srg/fc-srg.pdf) is a short guide to it.
 
 ### Other commands and options
 
@@ -158,7 +158,7 @@ checkout.
 ### Directory layout
 
 ```
-docs/               documentation; docs/direct-phi/ is the note on the method
+docs/               documentation; docs/direct-phi/ is the note on the method, docs/fc-srg/ the guide to FC-SRG
 nn/                 SMS N⁴LO⁺ NN potential on a momentum mesh
 srg/                SRG evolution of the NN potential
 tnf/                N²LO three-nucleon force in partial waves
@@ -226,7 +226,7 @@ changes per step of N_max by
 
 We do not extrapolate in N_max. Two points are open: the steps at back angles are small but do not shrink, and the
 cross section has been calculated at ħω = 16 MeV only (the amplitude at 16 and at 18 MeV differs by 0.9 % at
-N_max = 12). See [`docs/fc-srg.md`](docs/fc-srg.md).
+N_max = 12). See [`docs/fc-srg/fc-srg.pdf`](docs/fc-srg/fc-srg.pdf).
 
 ### ⁶Li Compton scattering against experiment
 
@@ -253,7 +253,8 @@ Numbers and fits are in [`docs/compton-6Li.md`](docs/compton-6Li.md).
 
 ## Documentation
 
-- [`docs/fc-srg.md`](docs/fc-srg.md): FC-SRG, what it does, how to use it, the method, checks and open points
+- [`docs/fc-srg/fc-srg.pdf`](docs/fc-srg/fc-srg.pdf): guide to FC-SRG, how to use it, how to check a result and why it
+  works
 - [`docs/method.md`](docs/method.md): interaction, model space and the steps of the calculation
 - [`docs/direct-phi/directphi.pdf`](docs/direct-phi/directphi.pdf): note on solving for Φ₃
 - [`docs/results.md`](docs/results.md), [`docs/timings.md`](docs/timings.md): energies and comparisons with the

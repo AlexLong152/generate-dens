@@ -23,7 +23,7 @@
 # then carries 'qrev'), +1 for those of 4He, 3He and 3H (tools/rhoq_to_rd.py).
 # OMEGA and SRGDIR are those of the files PREFIX_*.  The defaults fit a calculation at 24 MeV with the SRG evolved
 # there; FC-SRG 32->16, the set-up of ../generateDens.py for 6Li, needs OMEGA=16 SRGDIR=output/om16-from32-large
-# (../docs/fc-srg.md).  ../generateDens.py sets both from the stored Phi.
+# (../docs/fc-srg/fc-srg.pdf).  ../generateDens.py sets both from the stored Phi.
 #
 # Steps: rho3_export (natural states of rho_3 with the transformation undone, rho_3(q) between them; skipped
 # if PREFIX_nat_states.bin exists and is not older than PREFIX_rhoq_n3.bin, and was made from the same SRG files),
